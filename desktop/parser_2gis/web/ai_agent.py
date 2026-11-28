@@ -3607,6 +3607,18 @@ def register(app, base_url: str = 'http://127.0.0.1:8666') -> None:
             build = False
             build_edit = False
             build_new = False
+        # Страховка: модель написала «запускаю/собираю», но забыла поставить маркер [BUILD_*] —
+        # раньше в этом случае чат вечно «собирал» без реальной сборки. Если в ответе нет вопроса,
+        # а он обещает сборку (или пользователь спрашивает «собрал?» без макета) — стартуем сами.
+        claims_build = bool(re.search(r'запуска|собира|сборк|приступ|делаю\s+сайт|готовлю', low_reply))
+        status_ping = bool(re.match(r'^\s*(?:ну\s+)?(?:собрал|готов[оа]?|где\s+(?:сайт|превью|макет))\b', low_msg))
+        if not build and '?' not in text and not has_job and (claims_build or status_ping):
+            build = True
+            build_new = True
+            build_edit = False
+        elif not build and '?' not in text and has_job and not pure_question and claims_build and (has_imperative or editing):
+            build = True
+            build_edit = True
         is_edit_out = bool(build and (build_edit or (editing and not build_new)))
         return jsonify({
             'ok': True,
