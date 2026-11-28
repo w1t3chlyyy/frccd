@@ -326,9 +326,12 @@ function prepareUpstreamBody(baseBody: any, targetModel: string, stripExtra = fa
 // Точные id моделей подтягиваем из GET /models (кэш 10 минут); при недоступности каталога берём id из env.
 const RUSAPIX_CATALOG_TTL = 10 * 60_000;
 // Модели RusApix отвечают и собирают сайт медленно — таймауты у него больше, чем у остальных (меняются через env, мс).
-const RUSAPIX_FIRST_TOKEN_MS = envNum('RUSAPIX_FIRST_TOKEN_MS', process.env.VERCEL ? 40_000 : 90_000); // ждать первый ответ
-const RUSAPIX_REASONING_MS = envNum('RUSAPIX_REASONING_MS', process.env.VERCEL ? 45_000 : 120_000);    // ждать текст после «размышлений»
-const RUSAPIX_IDLE_MS = envNum('RUSAPIX_IDLE_MS', 60_000);                                             // пауза между чанками стрима
+const RUSAPIX_FIRST_TOKEN_MS = envNum('RUSAPIX_FIRST_TOKEN_MS', process.env.VERCEL ? 120_000 : 150_000); // ждать первый ответ
+const RUSAPIX_REASONING_MS = envNum('RUSAPIX_REASONING_MS', process.env.VERCEL ? 180_000 : 240_000);    // ждать текст после «размышлений»
+const RUSAPIX_IDLE_MS = envNum('RUSAPIX_IDLE_MS', 120_000);                                             // пауза между чанками стрима
+// RusApix — единственный движок Fracs AI. Остальные провайдеры (Ollama, OpenRouter, Qwen, Cohere, free:*) НЕ удалены,
+// просто не попадают в цепочку. Вернуть их: FRACS_AI_RUSAPIX_ONLY=0 в env (или при пустом RUSAPIX_API_KEY они включаются сами).
+const RUSAPIX_ONLY = !/^(0|false|no|off)$/i.test((process.env.FRACS_AI_RUSAPIX_ONLY || '1').trim());
 let rusapixCatalog: { at: number; ids: string[] } = { at: 0, ids: [] };
 const normModelId = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, '');
 
@@ -420,6 +423,7 @@ function buildFallbackModels(primaryModel: string, imageCount: number, mode: AiM
   const rest = interleaveByProvider(Array.from(new Set(list)));
   const rus = rusapixCandidates(imageCount, mode);
   if (!rus.length) return rest;
+  if (RUSAPIX_ONLY) return rus;   // остальные провайдеры отключены флагом, код сохранён
   // RusApix — первым (сайты, правки, чат); для фраз Telegram — последним «на подхвате».
   return mode === 'phrase' ? [...rest, ...rus] : [...rus, ...rest];
 }
@@ -948,7 +952,7 @@ appRouter.post('/ai', h(async (req, res) => {
     // Если хотя бы один провайдер «жив», недавно упавших пропускаем сразу, не тратя на них дедлайн.
     const anyProviderUp = candidates.some((c) => { const u = resolveUpstream(body, false, c, false); return !!u && !isProviderDown(u.via); });
     const isVercel = Boolean(process.env.VERCEL);
-    const deadline = reqStartedAt + envNum('AI_DEADLINE_MS', isVercel ? 54_000 : 155_000);
+    const deadline = reqStartedAt + envNum('AI_DEADLINE_MS', isVercel ? 280_000 : 300_000);
     let okUpstream: { status: number; parsed: any; model: string } | null = null;
     let lastStatus = 502;
 

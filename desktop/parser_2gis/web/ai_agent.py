@@ -1628,7 +1628,7 @@ def _call_llm(provider: str, api_key: str, model: str, prompt: str, extra: str =
 
     if req_timeout is None:
         if via_proxy:
-            req_timeout = 90 if (task in _COHERE_TASKS or system is not _SYSTEM_PROMPT) else 170   # дольше серверного дедлайна прокси (RusApix отвечает медленно)
+            req_timeout = 200 if (task in _COHERE_TASKS or system is not _SYSTEM_PROMPT) else 320   # дольше серверного дедлайна прокси (280 с; RusApix отвечает медленно)
         else:
             req_timeout = 180
     r = None
@@ -3584,7 +3584,7 @@ def register(app, base_url: str = 'http://127.0.0.1:8666') -> None:
                   + ctx_rule)
         res = _call_llm(provider, api_key, model, '\n'.join(lines), base_url=base_url,
                         temperature=0.55, max_tokens=800, system=system,
-                        req_timeout=90 if provider == 'Fracs AI' else None)
+                        req_timeout=200 if provider == 'Fracs AI' else None)
         if not res.get('ok'):
             return jsonify({'ok': False, 'error': str(res.get('error') or 'model_error'),
                             'error_code': res.get('error_code', ''),
