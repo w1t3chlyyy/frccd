@@ -60,6 +60,15 @@ export const config = {
   openrouterApiKey: cleanToken(env.OPENROUTER_API_KEY),
   openrouterUrl: 'https://openrouter.ai/api/v1',
 
+  // RusApix (OpenAI-совместимый шлюз, баланс в рублях) — ПЕРВЫЙ движок Fracs AI: делает генерацию сайтов,
+  // правки и чат; для фраз Telegram вызывается только если остальные провайдеры не справились.
+  // Модели берём недорогие. Если точный id модели отличается — задайте его переменной ниже
+  // (список id: GET <RUSAPIX_BASE_URL>/models). Ключ — только на сервере.
+  rusapixApiKey: cleanToken(env.RUSAPIX_API_KEY),
+  rusapixUrl: ((v) => (/^https:\/\//i.test(v) ? v : 'https://rusapix.ru/v1'))(cleanToken(env.RUSAPIX_BASE_URL)).replace(/\/$/, ''),
+  rusapixBuildModel: cleanToken(env.RUSAPIX_BUILD_MODEL) || 'kimi-k2.7-code',      // сайты, правки (понимает картинки)
+  rusapixFastModel: cleanToken(env.RUSAPIX_FAST_MODEL) || 'deepseek-v4.1-flash',   // чат, тексты, фразы (дёшево)
+
   // Cohere (Command A) работает ВМЕСТЕ с OpenRouter внутри Fracs AI: пишет тексты/арт-дирекшн и
   // вычитывает готовый сайт, а вёрстку собирает основная модель. Ключ — только на сервере.
   cohereApiKey: cleanToken(env.COHERE_API_KEY),
