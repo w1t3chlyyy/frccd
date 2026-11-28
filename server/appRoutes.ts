@@ -681,6 +681,7 @@ function sanitizeAiBody(raw: any): { body: any; inChars: number; imageCount: num
 }
 
 appRouter.post('/ai', h(async (req, res) => {
+  const reqStartedAt = Date.now();   // дедлайн считаем от начала запроса: Vercel убивает функцию через maxDuration (60 с)
   const rawKey = orAuthKey(req);
   const preUid = rawKey.length <= 256 ? parseKey(rawKey) : null;
   if (!preUid && !(await rateLimit(`app-ai-bad:${req.ip}`, 60, 10 * 60_000, true))) {
@@ -947,7 +948,7 @@ appRouter.post('/ai', h(async (req, res) => {
     // Если хотя бы один провайдер «жив», недавно упавших пропускаем сразу, не тратя на них дедлайн.
     const anyProviderUp = candidates.some((c) => { const u = resolveUpstream(body, false, c, false); return !!u && !isProviderDown(u.via); });
     const isVercel = Boolean(process.env.VERCEL);
-    const deadline = Date.now() + envNum('AI_DEADLINE_MS', isVercel ? 55_000 : 155_000);
+    const deadline = reqStartedAt + envNum('AI_DEADLINE_MS', isVercel ? 54_000 : 155_000);
     let okUpstream: { status: number; parsed: any; model: string } | null = null;
     let lastStatus = 502;
 
