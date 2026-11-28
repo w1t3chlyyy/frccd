@@ -431,7 +431,11 @@ function buildFallbackModels(primaryModel: string, imageCount: number, mode: AiM
 // на время (circuit breaker) — переключение на следующего происходит сразу.
 const providerDownUntil: Partial<Record<Via, number>> = {};
 const isProviderDown = (v: Via): boolean => (providerDownUntil[v] || 0) > Date.now();
-function markProviderFailure(v: Via, status: number): void {
+const providerLastErr: Partial<Record<Via, string>> = {};   // почему провайдер отключён — виден админу в диагностике
+function markProviderFailure(v: Via, status: number, detail = ''): void {
+  providerLastErr[v] = `${status}${detail ? ' ' + detail : ''}`.slice(0, 160);
+  // RusApix медленный: таймаут одной модели не должен отключать провайдера целиком (иначе следующая модель и повтор пропускаются).
+  if (v === 'rusapix' && status === 599) { console.warn('[ai] RusApix: таймаут/обрыв, провайдер не отключаю —', providerLastErr[v]); return; }
   // 401/402/403 — ключ/баланс: надолго; 429 — перегрузка: ненадолго; 5xx/таймаут/сеть — на минуту
   const ms = status === 401 || status === 402 || status === 403 ? 10 * 60_000 : status === 429 ? 30_000 : 60_000;
   providerDownUntil[v] = Date.now() + ms;
@@ -564,7 +568,7 @@ function resolveUpstreamCore(body: any, forceOpenRouter = false, overrideModel?:
 const FRACS_TASKS = new Set(['copy', 'critique', 'build']);
 const priceOf = (model: string): [number, number] => (
   model.startsWith('free:') ? [0, 0]
-    : model.startsWith('rusapix:') ? (AI_PRICE[model.slice(8)] || [0.3, 1.2])
+    : model.startsWith('rusapix:') ? (AI_PRICE[model.slice(8)] || AI_PRICE[model.slice(8).split('/').pop() || ''] || [0.3, 1.2])
       : AI_PRICE[model] || [1, 4]
 );
 const aiErr = (status: number, error: string, message: string, extra: object = {}): [number, any] => [status, { ok: false, error, message, ...extra }];
@@ -969,7 +973,7 @@ appRouter.post('/ai', h(async (req, res) => {
       for (const route of attempts) {
         if (anyProviderUp && isProviderDown(route.via)) {
           console.warn('[ai] пропускаю', route.via, '— провайдер недавно падал');
-          trace.push(`${route.via}: пропущен, недавно падал`);
+          trace.push(`${route.via}: пропущен, недавно падал (${providerLastErr[route.via] || '?'})`);
           continue;
         }
         const canStream = route.via === 'openrouter' || route.via === 'ollama' || route.via === 'qwen' || route.via === 'rusapix' || route.via.startsWith('free:');
@@ -1008,7 +1012,7 @@ appRouter.post('/ai', h(async (req, res) => {
           lastStatus = resUp.status;
           if (!(resUp.status >= 200 && resUp.status < 300)) {
             if ([401, 402, 403, 429].includes(resUp.status) || resUp.status >= 500) {
-              markProviderFailure(route.via, resUp.status);
+              markProviderFailure(route.via, resUp.status, redact(String(resUp.rawText)).slice(0, 110));
               reasons.add(failReason(resUp.status));
             }
           }
@@ -1032,7 +1036,7 @@ appRouter.post('/ai', h(async (req, res) => {
           }
         } catch (err: any) {
           console.error('[ai] upstream fetch failed:', candidate, route.via, err?.message || err);
-          markProviderFailure(route.via, 599);
+          markProviderFailure(route.via, 599, redact(String(err?.message || err)));
           reasons.add(/timeout/.test(String(err?.message)) ? 'timeout' : 'network');
           trace.push(`${route.via}/${route.model} → ${redact(String(err?.message || err))}`);
         }
