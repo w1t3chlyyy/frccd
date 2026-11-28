@@ -240,7 +240,7 @@ const isOllamaActive = (): boolean => (
       ? false
       : Boolean(config.ollamaApiKey)
 );
-const hasAnyAiKey = (): boolean => Boolean(config.ollamaApiKey || config.openrouterApiKey || config.cohereApiKey || config.qwenApiKey || config.freeProviders.length);
+const hasAnyAiKey = (): boolean => Boolean(config.rusapixApiKey || config.ollamaApiKey || config.openrouterApiKey || config.cohereApiKey || config.qwenApiKey || config.freeProviders.length);
 
 const COHERE_MODEL = 'command-a-03-2025';
 const FRACS_BUILD_MODEL = (process.env.FRACS_AI_BUILD_MODEL || (isOllamaActive() ? 'kimi-k2.7-code' : 'anthropic/claude-sonnet-4')).trim();
@@ -319,7 +319,72 @@ function prepareUpstreamBody(baseBody: any, targetModel: string, stripExtra = fa
   return out;
 }
 
-function buildFallbackModels(primaryModel: string, imageCount: number): string[] {
+// ── RusApix: первый движок Fracs AI ──────────────────────────────────────────
+// Кандидаты в цепочке имеют вид 'rusapix:<id модели>' (как 'free:<id>'), чтобы не путаться с одноимёнными
+// моделями Ollama. Для сайтов/правок первой идёт «строительная» модель, для чата/текстов — быстрая;
+// для фраз Telegram RusApix ставится В КОНЕЦ цепочки (только если остальные не справились).
+// Точные id моделей подтягиваем из GET /models (кэш 10 минут); при недоступности каталога берём id из env.
+const RUSAPIX_CATALOG_TTL = 10 * 60_000;
+// Модели RusApix отвечают и собирают сайт медленно — таймауты у него больше, чем у остальных (меняются через env, мс).
+const RUSAPIX_FIRST_TOKEN_MS = envNum('RUSAPIX_FIRST_TOKEN_MS', process.env.VERCEL ? 40_000 : 90_000); // ждать первый ответ
+const RUSAPIX_REASONING_MS = envNum('RUSAPIX_REASONING_MS', process.env.VERCEL ? 45_000 : 120_000);    // ждать текст после «размышлений»
+const RUSAPIX_IDLE_MS = envNum('RUSAPIX_IDLE_MS', 60_000);                                             // пауза между чанками стрима
+let rusapixCatalog: { at: number; ids: string[] } = { at: 0, ids: [] };
+const normModelId = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, '');
+
+async function refreshRusapixCatalog(): Promise<void> {
+  if (!config.rusapixApiKey || Date.now() - rusapixCatalog.at < RUSAPIX_CATALOG_TTL) return;
+  rusapixCatalog.at = Date.now(); // при сбое не долбим каталог на каждом запросе
+  try {
+    const r = await fetch(config.rusapixUrl + '/models', {
+      headers: { Authorization: `Bearer ${config.rusapixApiKey}` },
+      signal: AbortSignal.timeout(2_500),
+    });
+    if (!r.ok) return;
+    const d: any = await r.json();
+    const ids: string[] = (Array.isArray(d?.data) ? d.data : []).map((m: any) => String(m?.id || '')).filter(Boolean);
+    if (ids.length) rusapixCatalog = { at: Date.now(), ids };
+  } catch { /* каталог недоступен — работаем с моделями из конфига */ }
+}
+
+/** id модели в каталоге RusApix: точное совпадение, затем по нормализованному имени. null — каталог загружен, но такой модели в нём нет. */
+function rusapixModelId(wanted: string): string | null {
+  const ids = rusapixCatalog.ids;
+  if (!ids.length || ids.includes(wanted)) return wanted;
+  const w = normModelId(wanted);
+  const exact = ids.find((id) => normModelId(id) === w);
+  if (exact) return exact;
+  const starts = ids.filter((id) => normModelId(id).startsWith(w)).sort((a, b) => a.length - b.length)[0];
+  if (starts) return starts;
+  console.warn('[ai] RusApix: модели', wanted, 'нет в каталоге — пропускаю');
+  return null;
+}
+
+type AiMode = 'build' | 'light' | 'phrase';
+function rusapixCandidates(imageCount: number, mode: AiMode): string[] {
+  if (!config.rusapixApiKey) return [];
+  const build = rusapixModelId(config.rusapixBuildModel);
+  const fast = rusapixModelId(config.rusapixFastModel);
+  // DeepSeek на RusApix без картинок: при вложениях остаётся только build-модель (Kimi, у неё есть vision).
+  const order = mode === 'phrase' ? [fast] : mode === 'build' ? [build, fast] : [fast, build];
+  const out: string[] = [];
+  for (const m of order) {
+    if (!m || (imageCount > 0 && m === fast && m !== build)) continue;
+    const id = `rusapix:${m}`;
+    if (!out.includes(id)) out.push(id);
+  }
+  return out;
+}
+
+function resolveRusapix(body: any, model: string): Upstream | null {
+  if (!config.rusapixApiKey) return null;
+  const b: any = { ...body, model };
+  delete b.usage; delete b.reasoning;   // расширения OpenRouter — шлюзы их не знают
+  b.max_tokens = Math.min(Number(b.max_tokens) || 12000, 16000);
+  return { url: config.rusapixUrl + '/chat/completions', key: config.rusapixApiKey, body: b, via: 'rusapix', model };
+}
+
+function buildFallbackModels(primaryModel: string, imageCount: number, mode: AiMode = 'build'): string[] {
   const list: string[] = [primaryModel];
   if (isOllamaActive()) {
     if (primaryModel === COHERE_MODEL) {
@@ -352,7 +417,11 @@ function buildFallbackModels(primaryModel: string, imageCount: number): string[]
   // Бесплатные запасные провайдеры — в конец цепочки; без vision их пропускаем, если в запросе есть картинки.
   for (const fp of config.freeProviders) if (imageCount === 0 || fp.vision) list.push(`free:${fp.id}`);
   if (config.openrouterApiKey && imageCount === 0) list.push('free:orfree');
-  return interleaveByProvider(Array.from(new Set(list)));
+  const rest = interleaveByProvider(Array.from(new Set(list)));
+  const rus = rusapixCandidates(imageCount, mode);
+  if (!rus.length) return rest;
+  // RusApix — первым (сайты, правки, чат); для фраз Telegram — последним «на подхвате».
+  return mode === 'phrase' ? [...rest, ...rus] : [...rus, ...rest];
 }
 
 // ── Отказоустойчивость по ПРОВАЙДЕРАМ, а не по моделям ───────────────────────
@@ -429,6 +498,7 @@ function resolveFree(body: any, id?: string): Upstream | null {
 
 function resolveUpstream(body: any, forceOpenRouter = false, overrideModel?: string, stripExtra = false): Upstream | null {
   const target = overrideModel || body.model;
+  if (typeof target === 'string' && target.startsWith('rusapix:')) return resolveRusapix(body, target.slice(8));
   if (typeof target === 'string' && target.startsWith('free:')) return resolveFree(body, target.slice(5));
   return resolveUpstreamCore(body, forceOpenRouter, overrideModel, stripExtra) || resolveFree(body);
 }
@@ -492,7 +562,11 @@ function resolveUpstreamCore(body: any, forceOpenRouter = false, overrideModel?:
   return null;
 }
 const FRACS_TASKS = new Set(['copy', 'critique', 'build']);
-const priceOf = (model: string): [number, number] => (model.startsWith('free:') ? [0, 0] : AI_PRICE[model] || [1, 4]);
+const priceOf = (model: string): [number, number] => (
+  model.startsWith('free:') ? [0, 0]
+    : model.startsWith('rusapix:') ? (AI_PRICE[model.slice(8)] || [0.3, 1.2])
+      : AI_PRICE[model] || [1, 4]
+);
 const aiErr = (status: number, error: string, message: string, extra: object = {}): [number, any] => [status, { ok: false, error, message, ...extra }];
 
 interface AiComplexity {
@@ -621,7 +695,7 @@ appRouter.post('/ai', h(async (req, res) => {
   const clean = sanitizeAiBody(req.body?.body ?? req.body);
   if ('err' in clean) return void res.status(clean.err[0]).json(clean.err[1]);
   const { body, inChars, imageCount } = clean;
-  if (!resolveUpstream(body)) {
+  if (!resolveUpstream(body) && !config.rusapixApiKey) {
     return void res.status(503).json({ ok: false, error: 'not_configured', message: 'Fracs AI временно недоступен. Попробуйте позже.' });
   }
   // copy/critique — лёгкие текстовые задачи (тексты и вычитка) с потолком 8000 токенов и без картинок.
@@ -735,6 +809,7 @@ appRouter.post('/ai', h(async (req, res) => {
       overallTimeoutMs: number,
       firstTokenTimeoutMs: number,
       useStream: boolean,
+      slow = false,   // медленный провайдер (RusApix): длинные паузы между чанками и на «размышления»
     ): Promise<{ status: number; rawText: string; parsed?: any }> => {
       const ac = new AbortController();
       let timerReason = '';
@@ -775,7 +850,7 @@ appRouter.post('/ai', h(async (req, res) => {
         let gotContent = false;
         const resetIdle = () => {
           if (idleTimer) clearTimeout(idleTimer);
-          idleTimer = setTimeout(() => { timerReason = 'stream_idle_timeout'; ac.abort(); }, 20_000);
+          idleTimer = setTimeout(() => { timerReason = 'stream_idle_timeout'; ac.abort(); }, slow ? RUSAPIX_IDLE_MS : 20_000);
         };
         resetIdle();
 
@@ -809,7 +884,7 @@ appRouter.post('/ai', h(async (req, res) => {
             sawReasoning = true;
             if (firstTokenTimer) {
               clearTimeout(firstTokenTimer);
-              firstTokenTimer = setTimeout(() => { timerReason = 'first_content_timeout'; ac.abort(); }, Math.min(overallTimeoutMs, 24_000));
+              firstTokenTimer = setTimeout(() => { timerReason = 'first_content_timeout'; ac.abort(); }, Math.min(overallTimeoutMs, slow ? RUSAPIX_REASONING_MS : 24_000));
             }
           }
         };
@@ -858,7 +933,9 @@ appRouter.post('/ai', h(async (req, res) => {
       }
     };
 
-    const candidates = buildFallbackModels(body.model, imageCount);
+    await refreshRusapixCatalog();
+    const aiMode: AiMode = isPhraseGen ? 'phrase' : isSiteBuild ? 'build' : 'light';
+    const candidates = buildFallbackModels(body.model, imageCount, aiMode);
     const reasons = new Set<string>();   // коды причин для диагностики (без имён провайдеров и моделей)
     // Если хотя бы один провайдер «жив», недавно упавших пропускаем сразу, не тратя на них дедлайн.
     const anyProviderUp = candidates.some((c) => { const u = resolveUpstream(body, false, c, false); return !!u && !isProviderDown(u.via); });
@@ -891,9 +968,12 @@ appRouter.post('/ai', h(async (req, res) => {
           console.warn('[ai] пропускаю', route.via, '— провайдер недавно падал');
           continue;
         }
-        const canStream = route.via === 'openrouter' || route.via === 'ollama' || route.via === 'qwen' || route.via.startsWith('free:');
+        const canStream = route.via === 'openrouter' || route.via === 'ollama' || route.via === 'qwen' || route.via === 'rusapix' || route.via.startsWith('free:');
         try {
-          let resUp = await callUpstreamSmart(route, overallMs, Math.max(4_000, firstTokMs), canStream);
+          const slow = route.via === 'rusapix';
+          const rOverall = slow ? Math.max(4_000, deadline - Date.now()) : overallMs;   // без урезания до 75 с
+          const rFirstTok = slow ? Math.min(rOverall - 2_000, hasMore ? RUSAPIX_FIRST_TOKEN_MS : rOverall) : firstTokMs;
+          let resUp = await callUpstreamSmart(route, rOverall, Math.max(4_000, rFirstTok), canStream, slow);
           // На HTTP 400/422 пробуем один раз без лишних параметров и с безопасным max_tokens <= 8192.
           if (resUp.status === 400 || resUp.status === 422) {
             const safeMaxTok = Math.min(Number(route.body.max_tokens) || 8192, 8192);
@@ -905,7 +985,7 @@ appRouter.post('/ai', h(async (req, res) => {
             );
             if (stripped) {
               const rem2 = Math.max(4_000, deadline - Date.now());
-              resUp = await callUpstreamSmart(stripped, rem2, Math.min(rem2, firstTokMs), canStream);
+              resUp = await callUpstreamSmart(stripped, rem2, Math.min(rem2, slow ? rFirstTok : firstTokMs), canStream, slow);
             }
           }
           // На HTTP 402 на последнем кандидате пробуем с пониженным лимитом токенов.
@@ -918,7 +998,7 @@ appRouter.post('/ai', h(async (req, res) => {
             );
             if (capped) {
               const rem2 = Math.max(4_000, deadline - Date.now());
-              resUp = await callUpstreamSmart(capped, rem2, rem2, canStream);
+              resUp = await callUpstreamSmart(capped, rem2, rem2, canStream, slow);
             }
           }
           lastStatus = resUp.status;
@@ -962,9 +1042,15 @@ appRouter.post('/ai', h(async (req, res) => {
       // фактический расход: cost от OpenRouter, иначе по токенам и таблице цен фактически сработавшей модели
       try {
         const u = parsed?.usage || {};
-        const tokens = Number(u.total_tokens) || (Number(u.prompt_tokens) || 0) + (Number(u.completion_tokens) || 0);
-        const cost = Number(u.cost) > 0 ? Number(u.cost)
-          : ((Number(u.prompt_tokens) || totalInChars / 3.5) * usedIn + (Number(u.completion_tokens) || complexity.reserveOutputTokens) * usedOut) / 1e6;
+        // Если провайдер не вернул usage (часто бывает в стриме) — оцениваем по длине текста, чтобы квота не обнулялась.
+        const outText = parsed?.choices?.[0]?.message?.content;
+        const outChars = typeof outText === 'string' ? outText.length : 0;
+        const promptTok = Number(u.prompt_tokens) || Math.round(totalInChars / 3.5);
+        const compTok = Number(u.completion_tokens) || (outChars ? Math.round(outChars / 3.5) : complexity.reserveOutputTokens);
+        const tokens = Number(u.total_tokens) || promptTok + compTok;
+        // cost от OpenRouter — в долларах; у RusApix поле может быть в другой валюте, поэтому считаем по таблице цен.
+        const cost = Number(u.cost) > 0 && !okUpstream.model.startsWith('rusapix:') ? Number(u.cost)
+          : (promptTok * usedIn + compTok * usedOut) / 1e6;
         await aiUsageAdd(uid, tokens, cost);
         if (!isAdmin) {
           // Списание с купленного баланса: только дельта, на которую текущий запрос вышел за дневную квоту.
