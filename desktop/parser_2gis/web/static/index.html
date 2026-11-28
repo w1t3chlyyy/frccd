@@ -337,6 +337,23 @@
   @keyframes fracs-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
   .ai-greet{font-family:Jost,Montserrat,sans-serif;font-size:clamp(20px,2.4vw,26px);font-weight:700;
     color:var(--text);text-align:center;line-height:1.28;letter-spacing:-.015em}
+  /* Чаты: панель над перепиской */
+  .ai-chats-bar{position:relative;display:flex;align-items:center;gap:8px;width:100%;max-width:760px;flex:none}
+  .ai-chats-title{flex:1;min-width:0;font-size:12.5px;color:#8e8e98;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
+  .ai-chats-btn{border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.03);color:#c4c4cc;border-radius:9px;
+    padding:6px 11px;font-size:12.5px;font-weight:550;cursor:pointer;white-space:nowrap;transition:border-color .15s,color .15s,background .15s}
+  .ai-chats-btn:hover{border-color:rgba(242,101,34,.5);color:#fff;background:rgba(242,101,34,.08)}
+  .ai-chats-btn.primary{border-color:rgba(242,101,34,.45);color:#ffb48a}
+  .ai-chats-panel{position:absolute;z-index:30;top:calc(100% + 6px);left:0;width:min(380px,100%);max-height:340px;overflow-y:auto;
+    background:#131318;border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:6px;box-shadow:0 14px 40px rgba(0,0,0,.55)}
+  .ai-chat-item{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;cursor:pointer;color:#c4c4cc;font-size:13px}
+  .ai-chat-item:hover{background:rgba(255,255,255,.05)}
+  .ai-chat-item.active{background:rgba(242,101,34,.12);color:#fff}
+  .ai-chat-item-t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ai-chat-item-d{font-size:11px;color:#787882;flex:none}
+  .ai-chat-item-x{border:none;background:transparent;color:#787882;font-size:15px;line-height:1;cursor:pointer;padding:2px 5px;border-radius:5px;flex:none}
+  .ai-chat-item-x:hover{color:#f87171;background:rgba(248,113,113,.1)}
+  .ai-chats-empty{padding:12px;color:#787882;font-size:12.5px;text-align:center}
   .ai-starters{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:6px;max-width:640px}
   .ai-starter{border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.03);color:#b4b4bd;
     border-radius:10px;padding:8px 13px;font-size:12.5px;font-weight:500;cursor:pointer;
@@ -800,6 +817,12 @@
       <div class="work-panel" data-panel="ai" hidden>
         <div class="ai-wrap">
           <div class="ai-chat-col">
+            <div class="ai-chats-bar" id="aiChatsBar">
+              <button type="button" class="ai-chats-btn" id="aiChatsToggle" aria-expanded="false">☰ Чаты</button>
+              <span class="ai-chats-title" id="aiChatTitle">Новый чат</span>
+              <button type="button" class="ai-chats-btn primary" id="aiNewChat">＋ Новый чат</button>
+              <div class="ai-chats-panel" id="aiChatsPanel" hidden></div>
+            </div>
             <div class="ai-mascot" id="aiMascot">
               <svg viewBox="0 0 220 150" aria-hidden="true">
                 <defs>
@@ -2413,7 +2436,7 @@
   /* ── статус и опрос задачи ── */
   var currentJob=null, poller=null, seenLogs=0, previewShown=false, previewMsgShown=false, doneShown=false, approvingJob='';
   var editMode=false;
-  var chatHistory=[];
+  var chatHistory=[], threadStart=0, chatEpoch=0;   // threadStart — с какого хода начинается ТЕКУЩЕЕ ТЗ на новый сайт
 
   function setEditMode(on){
     editMode=Boolean(on&&currentJob);
@@ -2498,7 +2521,9 @@
 
   function poll(){
     if(!currentJob)return;
+    var jobAt=currentJob;
     fetch('/api/ai/status/'+currentJob).then(function(r){return r.json()}).then(function(d){
+      if(jobAt!==currentJob)return;
       if(!d.ok){
         clearInterval(poller);poller=null;
         failActiveBotTurn(d.error||'Ошибка статуса',true);
@@ -2595,7 +2620,7 @@
 
   function buildPromptFromThread(latest){
     var parts=[];
-    var userTurns=chatHistory.filter(function(m){return m.role==='user'&&m.content;});
+    var userTurns=chatHistory.slice(threadStart).filter(function(m){return m.role==='user'&&m.content;});
     for(var i=Math.max(0,userTurns.length-4);i<userTurns.length;i++){
       var c=String(userTurns[i].content||'').trim();
       if(c&&c!==latest)parts.push(c);
@@ -2612,7 +2637,9 @@
     }
     lastRetryAction={kind:'start',prompt:prompt,cardMeta:cardMeta||null,isEditFlag:isEditFlag};
     ensureActiveBotTurn('thinking','Думаю над задачей',['Анализирую задачу и параметры макета…']);
+    var ep0=chatEpoch;
     resolveReadyProvider(false).then(function(info){
+      if(ep0!==chatEpoch)return;
       var key=activeKey();
       if(info.pro_only&&!info.allowed){
         failActiveBotTurn('Fracs AI доступен только на тарифе Ultra. Оформите Ultra в кабинете или выберите своего провайдера (доступно на PRO).',false);
@@ -2640,6 +2667,7 @@
         max_tokens:parseInt(ls('fracsAiMaxTok'))||12000};
       fetch('/api/ai/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
         .then(function(r){return r.json()}).then(function(d){
+          if(ep0!==chatEpoch)return;
           if(!d.ok){
             failActiveBotTurn((d.error==='pro_required'?'Fracs AI доступен только на тарифе Ultra.':(d.error||'Не удалось запустить агент.')),d.error!=='pro_required');
             handleAiQuotaError(d.error||'',d.reset_at||0,d.error_code||'');
@@ -2656,7 +2684,7 @@
           var ex=$('aiExport');if(ex)ex.style.display='none';
           syncComposerExtras();
           if(poller)clearInterval(poller);poller=setInterval(poll,1100);poll();
-        }).catch(function(e){failActiveBotTurn('Нет связи с бэкендом: '+e,true);});
+        }).catch(function(e){if(ep0!==chatEpoch)return;failActiveBotTurn('Нет связи с бэкендом: '+e,true);});
     });
   }
 
@@ -2665,7 +2693,9 @@
     lastRetryAction={kind:'chat',v:v,forceNew:Boolean(forceNew)};
     activeBotTurn=null;
     ensureActiveBotTurn('thinking','Думаю',['Думаю над запросом…']);
+    var ep1=chatEpoch;
     resolveReadyProvider(false).then(function(info){
+      if(ep1!==chatEpoch)return;
       if(info.pro_only&&!info.allowed){
         failActiveBotTurn('Fracs AI доступен только на тарифе Ultra. Оформите Ultra в кабинете или выберите своего провайдера (доступно на PRO).',false);
         return;
@@ -2675,13 +2705,14 @@
       var model=currentModel();
       var isEditingNow=Boolean(editMode&&currentJob&&!forceNew);
       var hasActiveJob=Boolean(currentJob&&!forceNew);
-      var hist=isEditingNow?[{role:'user',content:v}]:(currentJob&&!forceNew?[]:chatHistory.slice(-8));
+      var hist=forceNew?[]:chatHistory.slice(-16);   // контекст чата сохраняется и после сборки макета
       fetch('/api/ai/chat',{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({message:v,api_key:key,model:model,provider:currentProvider,
           base_url:ls('fracsAiBaseUrl'),history:hist,editing:isEditingNow,has_job:hasActiveJob})})
         .then(function(r){return r.json()})
         .then(function(d){
           refreshAiUsage();
+          if(ep1!==chatEpoch)return;
           if(d&&d.ok){
             var reply=d.reply||'…';
             if(d.build){
@@ -2690,11 +2721,8 @@
               }
               var wantEdit=Boolean(!forceNew&&currentJob&&(isEditingNow||d.is_edit===true));
               var fullBrief=wantEdit?v:(currentJob?v:buildPromptFromThread(v));
-              if(!wantEdit){
-                chatHistory=[{role:'user',content:v},{role:'assistant',content:reply}];
-              }else{
-                chatHistory.push({role:'user',content:v},{role:'assistant',content:reply});
-              }
+              chatHistory.push({role:'user',content:v},{role:'assistant',content:reply});
+              if(!wantEdit)threadStart=chatHistory.length;   // новый сайт: следующее ТЗ копится с чистого листа, а контекст чата остаётся
               startAgent(fullBrief,true,null,wantEdit);
             }else{
               if(activeBotTurn&&activeBotTurn.isConnected){
@@ -2725,6 +2753,7 @@
           failActiveBotTurn('Модель сейчас не отвечает ('+((d&&d.error)||'ошибка')+'). Опишите задачу текстом — например: «Сделай сайт для кофейни в Москве» — и я соберу демо.',true);
         })
         .catch(function(e){
+          if(ep1!==chatEpoch)return;
           var looksLikePureQ=/^\s*(?:почему|где|зачем|что\s+(?:за|такое|это)|как\s+так)\b/i.test(v)&&!/\b(?:сделай|создай|сгенерируй|собери|измени|поменяй|переделай|почини|добавь|убери|удали)\b/i.test(v);
           if(!looksLikePureQ&&/сделай|создай|сгенерируй|собери|измени|правк|сайт|лендинг|макет|карточк/i.test(v)){
             var fbEdit=Boolean(isEditingNow&&currentJob&&!/сайт\s+(для|под)\s+|лендинг\s+(для|под)\s+|новый сайт/i.test(v));
@@ -2779,7 +2808,7 @@
       var p=b.getAttribute('data-prompt')||b.textContent||'';
       if(!p)return;
       setEditMode(false);
-      chatHistory=[];
+      chatHistory=[];threadStart=0;
       addMsg('user',p);
       aiChatSend(p,true);
     });
@@ -2799,6 +2828,228 @@
     window.location='/api/ai/download/'+currentJob+'?type=zip';
   });
 
+
+  /* ══ Чаты: несколько переписок; у каждой своя история, контекст модели и привязанный макет (хранится в localStorage) ══ */
+  var CHATS_KEY='fracs_ai_chats_v1', CHAT_ACTIVE_KEY='fracs_ai_chat_active_v1';
+  var chats=[], activeChatId='', chatSaveTimer=null;
+
+  function chatsLoad(){
+    try{var a=JSON.parse(localStorage.getItem(CHATS_KEY)||'[]');chats=Array.isArray(a)?a.filter(function(c){return c&&c.id;}):[];}catch(_){chats=[];}
+    try{activeChatId=localStorage.getItem(CHAT_ACTIVE_KEY)||'';}catch(_){activeChatId='';}
+  }
+  function chatsPersist(){
+    chats.sort(function(a,b){return (b.updated||0)-(a.updated||0);});
+    for(var tries=0;tries<30;tries++){
+      try{
+        localStorage.setItem(CHATS_KEY,JSON.stringify(chats));
+        localStorage.setItem(CHAT_ACTIVE_KEY,activeChatId);
+        return;
+      }catch(_){
+        var idx=-1;
+        for(var i=chats.length-1;i>=0;i--){if(chats[i].id!==activeChatId){idx=i;break;}}   // не влезло — выбрасываем самый старый чат
+        if(idx<0)return;
+        chats.splice(idx,1);
+      }
+    }
+  }
+  function activeChat(){for(var i=0;i<chats.length;i++){if(chats[i].id===activeChatId)return chats[i];}return null;}
+  function chatIsBusy(){
+    return Boolean(document.querySelector('#aiChat .ai-msg.bot.is-working')||(poller&&!previewShown));
+  }
+  function chatFmtDate(ts){
+    var d=new Date(ts||Date.now()),n=new Date();
+    var hm=('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);
+    if(d.toDateString()===n.toDateString())return hm;
+    return ('0'+d.getDate()).slice(-2)+'.'+('0'+(d.getMonth()+1)).slice(-2);
+  }
+
+  /* снимок текущей переписки из DOM (готовые ответы бота + реплики пользователя) */
+  function chatSnapshot(){
+    var c=activeChat(),box=$('aiChat'); if(!c||!box)return;
+    var msgs=[];
+    [].forEach.call(box.children,function(el){
+      if(!el.classList||!el.classList.contains('ai-msg'))return;
+      if(el.classList.contains('is-working'))return;   // незавершённый ход не сохраняем — он не восстановится «живым»
+      var html=el.innerHTML;
+      if(html.length>24000)return;
+      msgs.push({cls:el.className.replace(/\bis-working\b/g,'').trim(),html:html});
+    });
+    var changed=JSON.stringify(msgs)!==JSON.stringify(c.msgs||[]);
+    c.msgs=msgs;
+    c.history=chatHistory.slice(-60);
+    c.threadStart=Math.max(0,threadStart-Math.max(0,chatHistory.length-60));
+    c.jobId=currentJob||'';
+    c.previewShown=Boolean(previewShown);
+    c.doneShown=Boolean(doneShown);
+    var firstUser=box.querySelector('.ai-msg.user');
+    if(firstUser){c.title=(firstUser.textContent||'').trim().replace(/\s+/g,' ').slice(0,48)||'Новый чат';}
+    if(changed)c.updated=Date.now();
+    chatsPersist();
+    chatsRenderUi();
+  }
+  function chatSaveSoon(){if(chatSaveTimer)clearTimeout(chatSaveTimer);chatSaveTimer=setTimeout(function(){chatSaveTimer=null;chatSnapshot();},450);}
+
+  function chatSanitize(root){
+    [].forEach.call(root.querySelectorAll('script,iframe,object,embed,style,link,meta'),function(n){n.remove();});
+    [].forEach.call(root.querySelectorAll('*'),function(n){
+      [].slice.call(n.attributes).forEach(function(a){
+        if(/^on/i.test(a.name)||(/^(href|src)$/i.test(a.name)&&/^\s*javascript:/i.test(a.value)))n.removeAttribute(a.name);
+      });
+    });
+  }
+  function chatRender(c){
+    var box=$('aiChat'),m=$('aiMascot'); if(!box)return;
+    box.innerHTML='';
+    if(!c||!c.msgs||!c.msgs.length){box.hidden=true;if(m)m.style.display='';return;}
+    box.hidden=false;if(m)m.style.display='none';
+    c.msgs.forEach(function(x){
+      var d=document.createElement('div');
+      d.className=x.cls||'ai-msg bot';
+      d.innerHTML=x.html||'';
+      chatSanitize(d);
+      box.appendChild(d);
+    });
+    box.scrollTop=box.scrollHeight;
+  }
+
+  /* привязанный к чату макет: возвращаем кнопки и (если ещё идёт) опрос статуса */
+  function chatRestoreJob(c){
+    var id=c&&c.jobId;
+    if(!id){setEditMode(false);return;}
+    currentJob=id;previewShown=Boolean(c.previewShown);previewMsgShown=previewShown;doneShown=Boolean(c.doneShown);
+    var ep=chatEpoch;
+    fetch('/api/ai/status/'+id).then(function(r){return r.json()}).then(function(d){
+      if(ep!==chatEpoch||currentJob!==id)return;
+      if(!d||!d.ok){currentJob=null;previewShown=false;previewMsgShown=false;doneShown=false;setEditMode(false);return;}   // макет пропал (сервер перезапускали)
+      var target=safePreviewHref(d.local_url||d.preview_url);
+      if(target){
+        var op=$('aiOpenPreview');if(op){op.style.display='';op.href=target;op.target='_blank';}
+        var eb=$('aiEditLayout');if(eb)eb.style.display='';
+        var ap=$('aiApprove');if(ap&&d.status!=='done'){ap.style.display='';ap.disabled=false;}
+      }
+      var files=d.files||[];
+      if(files.length)setAgentFiles(files);
+      var ex=$('aiExport');if(ex&&files.some(function(f){return f.type==='zip';}))ex.style.display='';
+      var finished=(d.status==='done'||d.status==='failed'||d.status==='cancelled');
+      if(!finished){if(poller)clearInterval(poller);poller=setInterval(poll,1100);poll();}
+      syncComposerExtras();
+    }).catch(function(){});
+  }
+
+  function chatSwitch(id,force){
+    if(id===activeChatId)return true;
+    var target=null;for(var i=0;i<chats.length;i++){if(chats[i].id===id)target=chats[i];}
+    if(!target)return false;
+    if(!force&&chatIsBusy()&&!confirm('В этом чате сейчас идёт генерация. Переключиться? Макет продолжит собираться, к нему можно вернуться в этом чате.'))return false;
+    if(chatSaveTimer){clearTimeout(chatSaveTimer);chatSaveTimer=null;}
+    chatSnapshot();
+    chatEpoch++;
+    resetActiveBuildUi();
+    lastRetryAction=null;
+    activeChatId=id;
+    chatHistory=(target.history||[]).slice();
+    threadStart=Math.min(target.threadStart||0,chatHistory.length);
+    chatRender(target);
+    chatRestoreJob(target);
+    chatsPersist();chatsRenderUi();
+    return true;
+  }
+  function chatCreate(force){
+    var cur=activeChat();
+    if(cur&&!force){
+      var hasMsgs=Boolean(document.querySelector('#aiChat .ai-msg'));
+      if(!hasMsgs){var inp0=$('aiPrompt');if(inp0)inp0.focus();return;}   // текущий чат и так пустой
+    }
+    if(cur&&force&&!document.querySelector('#aiChat .ai-msg')){   // для карточки используем пустой чат, а не плодим новые
+      chatEpoch++;resetActiveBuildUi();lastRetryAction=null;chatHistory=[];threadStart=0;
+      return;
+    }
+    if(!force&&chatIsBusy()&&!confirm('В этом чате сейчас идёт генерация. Начать новый чат? Макет продолжит собираться, к нему можно вернуться.'))return;
+    if(chatSaveTimer){clearTimeout(chatSaveTimer);chatSaveTimer=null;}
+    if(cur)chatSnapshot();
+    chatEpoch++;
+    resetActiveBuildUi();
+    lastRetryAction=null;
+    var c={id:'c'+Date.now()+Math.random().toString(36).slice(2,6),title:'Новый чат',created:Date.now(),updated:Date.now(),msgs:[],history:[],threadStart:0,jobId:''};
+    chats.unshift(c);activeChatId=c.id;
+    chatHistory=[];threadStart=0;
+    chatRender(c);
+    chatsPersist();chatsRenderUi();
+    var inp=$('aiPrompt');if(inp)inp.focus();
+  }
+  function chatDelete(id){
+    var c=null;for(var i=0;i<chats.length;i++){if(chats[i].id===id)c=chats[i];}
+    if(!c||!confirm('Удалить чат «'+(c.title||'Новый чат')+'»? Переписка исчезнет (готовые файлы сайта останутся на диске).'))return;
+    var wasActive=(id===activeChatId);
+    chats=chats.filter(function(x){return x.id!==id;});
+    if(wasActive){
+      chatEpoch++;resetActiveBuildUi();lastRetryAction=null;
+      if(chats.length){
+        chats.sort(function(a,b){return (b.updated||0)-(a.updated||0);});
+        activeChatId=chats[0].id;
+        chatHistory=(chats[0].history||[]).slice();threadStart=Math.min(chats[0].threadStart||0,chatHistory.length);
+        chatRender(chats[0]);chatRestoreJob(chats[0]);
+      }else{
+        var n={id:'c'+Date.now(),title:'Новый чат',created:Date.now(),updated:Date.now(),msgs:[],history:[],threadStart:0,jobId:''};
+        chats=[n];activeChatId=n.id;chatHistory=[];threadStart=0;chatRender(n);
+      }
+    }
+    chatsPersist();chatsRenderUi();
+  }
+
+  function chatsRenderUi(){
+    var c=activeChat(),tt=$('aiChatTitle'),panel=$('aiChatsPanel');
+    if(tt)tt.textContent=c?(c.title||'Новый чат'):'Новый чат';
+    if(!panel||panel.hidden)return;
+    panel.innerHTML='';
+    var list=chats.slice().sort(function(a,b){return (b.updated||0)-(a.updated||0);});
+    if(!list.length){var e=document.createElement('div');e.className='ai-chats-empty';e.textContent='Чатов пока нет';panel.appendChild(e);return;}
+    list.forEach(function(ch){
+      var row=document.createElement('div');row.className='ai-chat-item'+(ch.id===activeChatId?' active':'');row.setAttribute('data-chat',ch.id);
+      var t=document.createElement('span');t.className='ai-chat-item-t';t.textContent=ch.title||'Новый чат';
+      var d=document.createElement('span');d.className='ai-chat-item-d';d.textContent=chatFmtDate(ch.updated);
+      var x=document.createElement('button');x.type='button';x.className='ai-chat-item-x';x.title='Удалить чат';x.setAttribute('data-del',ch.id);x.textContent='×';
+      row.appendChild(t);row.appendChild(d);row.appendChild(x);panel.appendChild(row);
+    });
+  }
+  function chatsTogglePanel(open){
+    var panel=$('aiChatsPanel'),btn=$('aiChatsToggle'); if(!panel)return;
+    var want=(typeof open==='boolean')?open:panel.hidden;
+    panel.hidden=!want;
+    if(btn)btn.setAttribute('aria-expanded',want?'true':'false');
+    if(want)chatsRenderUi();
+  }
+
+  (function initChats(){
+    chatsLoad();
+    var cur=activeChat();
+    if(!cur&&chats.length){chats.sort(function(a,b){return (b.updated||0)-(a.updated||0);});cur=chats[0];activeChatId=cur.id;}
+    if(!cur){
+      cur={id:'c'+Date.now(),title:'Новый чат',created:Date.now(),updated:Date.now(),msgs:[],history:[],threadStart:0,jobId:''};
+      chats=[cur];activeChatId=cur.id;
+    }
+    chatHistory=(cur.history||[]).slice();threadStart=Math.min(cur.threadStart||0,chatHistory.length);
+    chatRender(cur);chatRestoreJob(cur);
+    chatsPersist();chatsRenderUi();
+    var box=$('aiChat');
+    if(box&&window.MutationObserver){
+      new MutationObserver(function(){chatSaveSoon();}).observe(box,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['class','hidden']});
+    }
+    window.addEventListener('beforeunload',function(){try{chatSnapshot();}catch(_){}});
+    var tg=$('aiChatsToggle'),nb=$('aiNewChat'),panel=$('aiChatsPanel');
+    if(tg)tg.addEventListener('click',function(e){e.stopPropagation();chatsTogglePanel();});
+    if(nb)nb.addEventListener('click',function(){chatsTogglePanel(false);chatCreate(false);});
+    if(panel)panel.addEventListener('click',function(e){
+      e.stopPropagation();
+      var del=e.target.closest('[data-del]');
+      if(del){chatDelete(del.getAttribute('data-del'));return;}
+      var row=e.target.closest('[data-chat]');
+      if(row){chatsTogglePanel(false);chatSwitch(row.getAttribute('data-chat'),false);}
+    });
+    document.addEventListener('click',function(){chatsTogglePanel(false);});
+  })();
+  window.aiNewChat=function(){chatCreate(false);};
+
   /* ── наружу для карточек бизнеса и Telegram-вкладки ── */
   window.aiGetConfig=function(){
     var info=providerInfo(currentProvider)||{};
@@ -2814,8 +3065,7 @@
   window.aiRunFromCard=function(rec){
     try{
       if(window.setTab)window.setTab('ai');
-      resetActiveBuildUi();
-      chatHistory=[];
+      chatCreate(true);   // сайт по карточке бизнеса — в новом чате
       var c=rec.contacts||{}, ow=rec.owner||{};
       var cardPhotos=Array.isArray(rec.photos)?rec.photos.filter(Boolean):[];
       var cardMeta={name:rec.name||'',photos:cardPhotos,card_url:rec.url||'',ymaps_url:rec.ymaps||''};

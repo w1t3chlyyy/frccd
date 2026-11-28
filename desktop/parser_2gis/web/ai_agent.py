@@ -3557,7 +3557,7 @@ def register(app, base_url: str = 'http://127.0.0.1:8666') -> None:
         if not _has_feature(need):
             return jsonify({'ok': False, 'error': 'pro_required', 'pro_required': True}), 403
         lines = []
-        for m in (data.get('history') or [])[-8:]:
+        for m in (data.get('history') or [])[-20:]:
             if isinstance(m, dict) and str(m.get('role')) in ('user', 'assistant') and m.get('content'):
                 who = 'Пользователь' if m.get('role') == 'user' else 'Ты'
                 lines.append(who + ': ' + str(m.get('content'))[:2000])
