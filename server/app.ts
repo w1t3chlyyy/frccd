@@ -32,6 +32,20 @@ export function buildApp() {
   }));
 
   app.post('/api/bot/webhook', webhookHandler);
+  // Субдомены вида <slug>.fracs.pro — отдаём видеообзор по слагу (QR ведёт на pekarnya.fracs.pro).
+  // DNS: wildcard *.fracs.pro → этот сервер (Vercel). Без wildcard — /v/:id работает как раньше.
+  const DEMO_DOMAIN = (process.env.FRACS_DEMO_DOMAIN || 'fracs.pro').trim().toLowerCase();
+  app.use(async (req, res, next) => {
+    const host = String(req.headers.host || '').split(':')[0].toLowerCase();
+    if (host !== DEMO_DOMAIN && host.endsWith('.' + DEMO_DOMAIN)) {
+      const slug = host.slice(0, -(DEMO_DOMAIN.length + 1));
+      if (/^[a-z0-9-]{3,48}$/.test(slug)) {
+        (req as any).params = { id: slug };
+        return demoPage(req as any, res, next);
+      }
+    }
+    next();
+  });
   app.get('/v/:id', demoPage);   // публичная ссылка из QR на открытке
   app.use('/api', noStoreApi, csrfGuard);
   app.use('/api/cities', limit('cities', 60, 60_000));

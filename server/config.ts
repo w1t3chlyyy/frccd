@@ -38,7 +38,7 @@ export const config = {
   isProd,
   port,
   appUrl: (cleanToken(env.APP_URL) || vercelUrl || `http://localhost:${port}`).replace(/\/$/, ''),
-  sessionSecret: env.SESSION_SECRET || (isProd ? crypto.randomBytes(32).toString('hex') : 'dev-secret-change-me'),
+  sessionSecret: env.SESSION_SECRET || crypto.randomBytes(32).toString('hex'),
 
   supabaseUrl: cleanToken(env.SUPABASE_URL).replace(/\/$/, ''),
   supabaseKey: cleanToken(env.SUPABASE_SERVICE_ROLE_KEY),
@@ -66,9 +66,11 @@ export const config = {
   // (список id: GET <RUSAPIX_BASE_URL>/models). Ключ — только на сервере.
   rusapixApiKey: cleanToken(env.RUSAPIX_API_KEY),
   rusapixUrl: ((v) => (/^https:\/\//i.test(v) ? v : 'https://rusapix.ru/v1'))(cleanToken(env.RUSAPIX_BASE_URL)).replace(/\/$/, ''),
-  rusapixBuildModel: cleanToken(env.RUSAPIX_BUILD_MODEL) || 'deepseek/deepseek-v4.1-flash',  // сайты, правки (быстрее Kimi)
+  // Сайты/правки — СПИСОК через запятую (перебираются по очереди при ошибке первой).
+  // По умолчанию: GPT-6.1 Terra → GPT-6 Luna (обе «Дёшево», OpenAI via RusApix).
+  // Env: RUSAPIX_BUILD_MODEL=openai/gpt-6.1-terra,openai/gpt-6-luna
+  rusapixBuildModel: (env.RUSAPIX_BUILD_MODEL || 'openai/gpt-6.1-terra,openai/gpt-6-luna').trim(),
   rusapixFastModel: cleanToken(env.RUSAPIX_FAST_MODEL) || 'deepseek/deepseek-v4.1-flash',   // чат, тексты, фразы (дёшево)
-  rusapixVisionModel: cleanToken(env.RUSAPIX_VISION_MODEL) || 'moonshotai/kimi-k2.7-code',  // запросы с картинками + запасная для сборки (у DeepSeek нет vision)
 
   // Cohere (Command A) работает ВМЕСТЕ с OpenRouter внутри Fracs AI: пишет тексты/арт-дирекшн и
   // вычитывает готовый сайт, а вёрстку собирает основная модель. Ключ — только на сервере.
@@ -109,6 +111,11 @@ export const config = {
   usdtRubRate: Number(env.USDT_RUB_RATE || 95),
   supportUsername: (env.SUPPORT_TG_USERNAME || 'HelpManage').replace(/^@/, ''),
 
+  // Минимальная версия desktop-программы (semver). Если version.py < appMinVersion —
+  // сервер требует обновления (блокировка работы, данные сохраняются).
+  // Env: APP_MIN_VERSION=2.0.0 (пусто = проверка отключена).
+  appMinVersion: cleanToken(env.APP_MIN_VERSION),
+  appLatestVersion: cleanToken(env.APP_LATEST_VERSION),
   dailySearchLimit: Number(env.DAILY_SEARCH_LIMIT || 40),
 
   // Telegram ID админа (число, не @username): подписка ему не нужна, всё открыто.

@@ -212,12 +212,12 @@ export const isSubscribed = (u: User) => !!u.subscriptionUntil && Date.parse(u.s
 export async function getActiveFeatures(u: User): Promise<string[]> {
   if (isAdminTg(u.tgId)) return [...ALL_FEATURES];
   if (!isSubscribed(u)) return [];
-  if (!u.planId) return ['base'];
+  if (!u.planId) return ['start'];   // подписчик без тарифа (legacy / /grant без planId) — даём Start, не пустой 'base'
   const plans = await getPlans();
   // Подписки, купленные до перехода на Start/PRO/Ultra: month/quarter = уровень Start.
   const planId = u.planId === 'month' || u.planId === 'quarter' ? 'start' : u.planId;
   const plan = plans.find((p) => p.id === planId);
-  return plan?.features ?? ['base'];
+  return plan?.features ?? ['start'];   // неизвестный/устаревший planId — тоже Start (не пустой base)
 }
 
 export async function extendSubscription(userId: string, days: number, planId?: string): Promise<User> {
@@ -226,7 +226,7 @@ export async function extendSubscription(userId: string, days: number, planId?: 
   if (isAdminTg(u.tgId)) return u; // админу продлевать нечего
   const base = isSubscribed(u) ? Date.parse(u.subscriptionUntil!) : Date.now();
   const until = new Date(base + days * 86400000).toISOString();
-  const nextPlanId = planId ?? u.planId ?? null;
+  const nextPlanId = planId ?? u.planId ?? 'start';   // Б1: без тарифа — Start, не null (иначе features=['base'], ничего не работает)
 
   if (useSupabase) {
     const patch: Record<string, unknown> = { subscription_until: until };
@@ -759,7 +759,21 @@ export async function aiTokensSpend(userId: string, tokens: number): Promise<voi
 const memDemos = new Map<string, { userId: string; html: string; at: number }>();
 const DEMO_TTL_DAYS = 45;
 
-export async function demoCreate(userId: string, html: string): Promise<string> {
+export async function demoCreate(userId: string, html: string, slug?: string): Promise<string> {
+  // Свой slug (name.fracs.pro) — транслитерация, 3-48 символов [a-z0-9-].
+  // Если занят ДРУГИМ пользователем — ошибка 'slug_taken' (409). Своим — перезаписывается (новая версия макета).
+  const want = slug && /^[a-z0-9-]{3,48}$/.test(slug) ? slug : '';
+  if (want) {
+    if (useSupabase) {
+      const ex = await sb().from('demos').select('user_id').eq('id', want).gt('created_at', ago(DEMO_TTL_DAYS * 86400_000)).maybeSingle();
+      if (ex.data && ex.data.user_id !== userId) throw new Error('slug_taken');
+      const r = await sb().from('demos').upsert({ id: want, user_id: userId, size: html.length, html }, { onConflict: 'id' }).select('id').single();
+      if (r.error) throw new Error(`[db] demoCreate: ${r.error.message}`);
+      return want;
+    }
+    memDemos.set(want, { userId, html, at: Date.now() });
+    return want;
+  }
   const id = crypto.randomBytes(9).toString('base64url');
   if (useSupabase) {
     const r = await sb().from('demos').insert({ id, user_id: userId, size: html.length, html });

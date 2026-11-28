@@ -303,8 +303,10 @@ function verifyXRocketSig(
     return false;
   }
 
-  // Если задан XROCKET_WEBHOOK_TOKEN, подпись обязательна
-  return !config.xrocketWebhookToken;
+  // Если XROCKET_WEBHOOK_TOKEN не задан — fail-closed: подпись не проверяем, вебхук отклоняется.
+  // Раньше тут было `return !config.xrocketWebhookToken` (true при пустом токене) — это позволяло
+  // принимать произвольное тело без аутентификации.
+  return false;
 }
 
 /** Проверка подписи xRocket webhook (Webhook Token / API Key) + проверка статуса счёта через API. */

@@ -27,13 +27,22 @@ async function tg(method: string, body: Record<string, unknown> = {}, timeoutMs 
   return r.json();
 }
 
-export async function notify(tgId: number | null, text: string, extra: Record<string, unknown> = {}) {
+export async function notify(tgId: number | null, text: string, extra: Record<string, unknown> = {}): Promise<boolean> {
   // Аккаунт без Telegram (вход по email-коду) уведомить некуда — молча пропускаем.
-  if (tgId == null || !config.botToken) return;
+  if (tgId == null || !config.botToken) return false;
   try {
-    await tg('sendMessage', { chat_id: tgId, text, ...extra });
+    const r = await tg('sendMessage', { chat_id: tgId, text, ...extra });
+    if (r && r.ok === false) {
+      // 403 — юзер заблокировал бота; 429 — Telegram rate limit. Не ретраим: markReminded сработает в любом случае,
+      // чтобы cron не пытался снова слать заблокированному юзеру каждые N часов.
+      if (r.error_code === 403) console.warn(`[bot] user ${tgId} blocked the bot — skip future notifies`);
+      else if (r.error_code === 429) console.warn(`[bot] TG rate limited, retry_after=${r.parameters?.retry_after}s`);
+      return false;
+    }
+    return true;
   } catch (e) {
     console.error('[bot] sendMessage', e);
+    return false;
   }
 }
 
@@ -102,9 +111,10 @@ export async function checkChannelSubs(tgId: number | null): Promise<boolean> {
       if (!['creator', 'administrator', 'member', 'restricted'].includes(st)) { ok = false; break; }
     }
   } catch (e) {
-    // Сбой Telegram API: не блокируем всех (fail-open), но логируем — поймать отписку важнее, чем сломать вход при сбое TG.
-    console.warn('[bot] checkChannelSubs', tgId, e);
-    ok = true;
+    // Сбой Telegram API: fail-open (не блокируем всех при кратковременном сбое TG), но положительный
+    // результат НЕ кэшируем — при восстановлении TG сразу перечитаем и поймаем отписку (Б2: раньше кэшили ok=true на 60с).
+    console.warn('[bot] checkChannelSubs (fail-open, no-cache)', tgId, e);
+    return true;
   }
   subsCache.set(tgId, { at: Date.now(), ok });
   return ok;
@@ -168,7 +178,7 @@ async function finalizeStart(chatId: number, user: User, intent: 'ref' | 'login'
 }
 
 const publicUrl = () =>
-  /^https:\/\/(?!localhost\b|127\.0\.0\.1\b)/i.test(config.appUrl) ? config.appUrl : 'https://fracs.cc.cd';
+  /^https:\/\/(?!localhost\b|127\.0\.0\.1\b)/i.test(config.appUrl) ? config.appUrl : 'https://fracs.pro';
 
 function docsMarkup(includeCabinet = true) {
   const base = publicUrl();

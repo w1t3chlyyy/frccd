@@ -16,6 +16,7 @@ from typing import Any
 import requests
 
 from .paths import user_path
+from .version import version as APP_VERSION
 
 # Подставляется при сборке (см. .github/workflows/build-app.yml); для разработки — переменная окружения.
 SITE_URL = os.environ.get('FRACS_SITE_URL') or '__FRACS_SITE_URL__'
@@ -30,6 +31,23 @@ OWNER_ENV = 'FRACS_OWNER_MODE'
 _ALL_FEATURES = ['base', 'telegram', 'cards', 'owners', 'training', 'ai_provider',
                  'fracs_ai', 'ai', 'business', 'pro', 'tg_broadcast']
 _OWNER_UNTIL = '2099-12-31T00:00:00.000Z'
+
+
+def _ver_lt(a: str, b: str) -> bool:
+    """True если semver a < b (например '2.0.0' < '2.1.0'). Пустые/нечислительные → False."""
+    if not a or not b:
+        return False
+    try:
+        pa = [int(x) for x in a.split('.')]
+        pb = [int(x) for x in b.split('.')]
+    except ValueError:
+        return False
+    # Дополняем до одинаковой длины нулями: '2.0' vs '2.0.1' → [2,0,0] vs [2,0,1].
+    while len(pa) < len(pb):
+        pa.append(0)
+    while len(pb) < len(pa):
+        pb.append(0)
+    return pa < pb
 
 
 def _owner_mode() -> bool:
@@ -131,6 +149,12 @@ def check(force: bool = False) -> dict:
                     data.update(checked_at=now, until=res.get('until'), name=res.get('name'), features=features)
                     _save(data)
                     state.update(ok=True, reason='', until=res.get('until'), name=res.get('name'), features=features)
+                    # Проверка минимальной версии: если version.py < minVersion — блокировка до обновления.
+                    min_ver = res.get('minVersion') or res.get('min_version')
+                    if min_ver and _ver_lt(APP_VERSION, min_ver):
+                        state['update_required'] = True
+                        state['latest_version'] = res.get('latestVersion') or res.get('latest_version') or min_ver
+                        state['download_url'] = _site() + '/app'
                 else:
                     reason = res.get('reason') or 'expired'
                     # Сбрасываем кэшированное подтверждение, чтобы оффлайн-режим не обходил блокировку.
@@ -148,6 +172,12 @@ def check(force: bool = False) -> dict:
                 elif checked_ts is not None and 0 <= now - checked_ts < OFFLINE_GRACE_S:
                     state.update(ok=True, reason='', until=until, name=data.get('name'), offline=True,
                                  features=list(data.get('features') or []))
+                    # Блокировка обновления сохраняется даже в offline grace (из последнего онлайн-ответа сервера).
+                    cs = _cache.get('state')
+                    if isinstance(cs, dict) and cs.get('update_required'):
+                        state['update_required'] = True
+                        state['latest_version'] = cs.get('latest_version', '')
+                        state['download_url'] = cs.get('download_url', _site() + '/app')
                 else:
                     state.update(reason='offline')
         _cache.update(at=now, state=state)

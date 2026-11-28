@@ -15,12 +15,15 @@ export async function cronHandler(req: Request, res: Response) {
 
   await cleanup(config.searchRetentionDays);
 
-  let reminded = 0;
+  let reminded = 0, blocked = 0;
   for (const u of await usersToRemind()) {
     const left = Math.max(1, Math.ceil((Date.parse(u.subscriptionUntil!) - Date.now()) / 86400_000));
-    await notify(u.tgId, `⏳ Подписка Fracs закончится через ${left} дн. (${new Date(u.subscriptionUntil!).toLocaleDateString('ru-RU')}). Продлить: ${config.appUrl}/app`);
+    const ok = await notify(u.tgId, `⏳ Подписка Fracs закончится через ${left} дн. (${new Date(u.subscriptionUntil!).toLocaleDateString('ru-RU')}). Продлить: ${config.appUrl}/app`);
+    // Помечаем в любом случае — иначе заблокировавший бот юзер будет ретраиться каждый запуск cron.
     await markReminded(u.id, u.subscriptionUntil!);
-    reminded++;
+    if (ok) reminded++; else blocked++;
+    // Telegram Bot API: 30 msg/sec на бота. Спим 35мс между отправками, чтобы не словить 429 на большой базе.
+    await new Promise((r) => setTimeout(r, 35));
   }
-  res.json({ ok: true, reminded });
+  res.json({ ok: true, reminded, blocked });
 }

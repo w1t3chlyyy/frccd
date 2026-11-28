@@ -141,6 +141,17 @@ _PROVIDERS: dict[str, dict] = {
         'desc': 'Встроенная нейронка Fracs. Свой ключ не нужен.',
         'default_models': ['fracs-ai'],
     },
+    'RusApix (свой ключ)': {
+        # Свой ключ RusApix (rusapix.ru) — desktop ходит напрямую в rusapix.ru/v1, минуя сервер и лимиты Fracs.
+        # Пользователь платит за свой API сам; без подписки Fracs тоже работает. Модели — те же slug что на сервере.
+        'shape': 'openai',
+        'chat_url': 'https://rusapix.ru/v1/chat/completions',
+        'models_url': 'https://rusapix.ru/v1/models',
+        'needs_key': True,
+        'vision': True,
+        'desc': 'Свой ключ RusApix (rusapix.ru). Без лимитов Fracs — платите за свой API сами.',
+        'default_models': ['openai/gpt-6.1-terra', 'openai/gpt-6-luna', 'deepseek/deepseek-v4.1-flash'],
+    },
     'Cohere': {
         # Свой ключ Cohere (dashboard.cohere.com). OpenAI-совместимый режим. Command A отвечает до
         # 8000 токенов — для сайта целиком мало, лучше как копирайтер/редактор; сборку — Fracs AI.
@@ -369,7 +380,12 @@ _SYSTEM_PROMPT = (
     '1. Требования и запреты пользователя — абсолютный приоритет («без контактов», «без формы», «без цен», '
     '«без FAQ», «без отзывов», «без фото» — удаляй такие разделы, ссылки в шапке, кнопки и поля ввода полностью!).\n'
     '2. Данные карточки бизнеса / запроса — единственный источник фактов.\n'
-    '3. СТИЛЕВОЕ НАПРАВЛЕНИЕ и БРИФ РЕДАКТОРА — задают палитру с контрастной полосой, шрифты, архетип и тексты.\n'
+    '   НИША/РУБРИКА бизнеса зафиксирована запросом пользователя: делай сайт ИМЕННО для этой сферы. '
+    'Пекарня/кондитерская/кафе — про хлеб, выпечку, десерты, кофе; автосервис/детейлинг — про ТО, полировку, '
+    'защиту кузова; стоматология — про лечение зубов; барбершоп — про стрижки. ЗАПРЕЩЕНО подменять нишу и '
+    'вставлять услуги/меню/разделы другой сферы, даже если стилевая палитра или архетип намекают на другую тему. '
+    'СТИЛЕВОЕ НАПРАВЛЕНИЕ задаёт ТОЛЬКО палитру/шрифты/архетип — оно не меняет нишу и состав услуг.\n'
+    '3. СТИЛЕВОЕ НАПРАВЛЕНИЕ и БРИФ РЕДАКТОРА — задают палитру с контрастной полосой, шрифты, архетип и тексты (только визуал, не ниша).\n'
     '\n'
     'ЧЕСТНОСТЬ ФАКТОВ И ЗАПРЕТ НА КЛИШЕ (нарушение = брак):\n'
     '— Факты только из карточки или запроса: название, адрес, телефон, мессенджеры, рейтинг, число отзывов. '
@@ -735,7 +751,15 @@ def _wanted_archetype(prompt: str) -> str:
 
 def _pick_creative_direction(prompt: str, style: str = '', seed: str = '') -> tuple[str, dict[str, Any], dict[str, Any]]:
     """Подбирает (style_key, variant, archetype) с учётом явных пожеланий стиля/темы/архетипа."""
-    style_key = style if style in STYLE_VARIANTS else _pick_style(prompt)
+    # 'auto' — это АВТОМОБИЛЬНАЯ рубрика (не «автовыбор»). Она не должна перекрывать нишу,
+    # распознанную из промта (пекарня/кафе/медицина/барбершоп/стройка), иначе пекарня уедет в детейлинг.
+    detected = _pick_style(prompt)
+    if style in STYLE_VARIANTS and style != 'auto':
+        style_key = style
+    elif detected != 'neutral':
+        style_key = detected
+    else:
+        style_key = style if style in STYLE_VARIANTS else 'neutral'
     variants = list(STYLE_VARIANTS.get(style_key) or STYLE_VARIANTS['neutral'])
     low = (prompt or '').lower()
     wanted_arch = _wanted_archetype(prompt)
@@ -794,7 +818,7 @@ STYLE_PROMPTS = {
 }
 
 _STYLE_KEYS = (
-    (('автосервис', 'детейлинг', 'автомойк', 'шиномонтаж', 'сто ', 'автосалон', 'автомаст', 'авто'), 'auto'),
+    (('автосервис', 'детейлинг', 'автомойк', 'шиномонтаж', 'автосалон', 'автомаст', 'автотехцентр'), 'auto'),
     (('кофе', 'кондитер', 'пекар', 'выпечк', 'хлеб', 'круассан', 'кафе', 'бар ', 'пицц', 'ресторан', 'столовая', 'общепит'), 'coffee'),
     (('стомат', 'клиник', 'медиц', 'массаж', 'косметол', 'медцентр', 'аптека', 'ветерина'), 'medical'),
     (('барбер', 'парикмах', 'салон красоты', 'ногт', 'маник', 'спа', 'массажн'), 'beauty'),
@@ -2304,7 +2328,13 @@ def _clean_brief(raw: dict, prompt: str) -> tuple[dict, list[str]]:
     b['positioning'] = txt(raw.get('positioning'), 220)
     b['tone'] = txt(raw.get('tone'), 60)
     sk = txt(raw.get('style_key'), 12).lower()
-    b['style_key'] = sk if sk in STYLE_PROMPTS else _pick_style(prompt)
+    detected_niche = _pick_style(prompt)
+    # Cohere не должен подменять нишу на 'auto' (авто-рубрика): если промт распознан как
+    # coffee/medical/beauty/build — ей и верим, иначе пекарня уедет в детейлинг.
+    if sk in STYLE_PROMPTS and (sk != 'auto' or detected_niche == 'auto' or detected_niche == 'neutral'):
+        b['style_key'] = sk
+    else:
+        b['style_key'] = detected_niche
     ak = txt(raw.get('archetype'), 24).lower()
     if ak in _LAYOUT_ARCHETYPES:
         b['archetype'] = ak
@@ -3219,7 +3249,11 @@ class AiAgentManager:
                 return
             with open(job.review_path, encoding='utf-8') as f:
                 html = f.read()
-            r = requests.post(site + '/api/app/demo', json={'html': html},
+            payload: dict = {'html': html}
+            slug = (getattr(job, 'site_slug', '') or '').strip()
+            if slug and slug != 'site':   # 'site' — fallback, не публиковать как субдомен
+                payload['slug'] = slug
+            r = requests.post(site + '/api/app/demo', json=payload,
                               headers={'Authorization': 'Bearer ' + key}, timeout=60)
             try:
                 d = r.json()

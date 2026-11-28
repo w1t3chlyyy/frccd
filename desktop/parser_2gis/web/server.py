@@ -240,7 +240,13 @@ def create_app():
         if path.startswith('/api/license') or path.startswith('/api/plans') or path.startswith('/api/ai/'):
             return None
         if path.startswith('/api/') and not path.startswith('/api/license'):
-            if not fracs_license.check().get('ok'):
+            st = fracs_license.check()
+            if st.get('update_required'):
+                return jsonify({'ok': False, 'error': 'update_required',
+                                'message': 'Вышло обновление программы. Скачайте новую версию — все данные сохранятся.',
+                                'latest_version': st.get('latest_version', ''),
+                                'download_url': st.get('download_url', '')}), 426
+            if not st.get('ok'):
                 return jsonify({'ok': False, 'error': 'license'}), 402
         return None
 

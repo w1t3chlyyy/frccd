@@ -879,6 +879,7 @@
                     <button type="button" class="btn-export" id="aiExport" style="display:none">Скачать ZIP</button>
                   </div>
                 </div>
+                <input type="text" id="aiSiteName" maxlength="48" placeholder="Название макета → субдомен .fracs.pro (например: pekarnya → pekarnya.fracs.pro). Необязательно." style="display:block;width:100%;margin:0 0 6px;padding:7px 10px;border:1px solid #2a2f3a;border-radius:8px;background:#15171d;color:#e6e8eb;font-size:12px;box-sizing:border-box">
                 <textarea id="aiPrompt" data-i18n-ph="prompt_ph" placeholder="Опишите бизнес и какой сайт нужен…" rows="1"></textarea>
                 <div class="ai-comp-foot">
                   <div class="ai-comp-left">
@@ -2774,6 +2775,8 @@
 
   function sendFromInput(){
     var inp=$('aiPrompt'); var p=inp&&inp.value.trim()||'';
+    var sn=$('aiSiteName'); var siteName=sn&&sn.value.trim()||'';
+    if(siteName){ p='Название: '+siteName+'\n'+p; }
     if(!p)return;
     inp.value='';
     autoResizePrompt();
@@ -3169,7 +3172,8 @@
   var toggle=document.createElement('button');toggle.className='toggle-key';toggle.textContent='Уже есть ключ? Ввести вручную';
   toggle.onclick=function(){var b=document.getElementById('lic-key-block');b.style.display=b.style.display==='none'?'block':'none';};
   var tk=document.getElementById('lic-key-block');if(tk){tk.parentNode.insertBefore(toggle,tk);}
-  var of=window.fetch;window.fetch=function(){return of.apply(this,arguments).then(function(r){if(r.status===402){check();}return r;});};
+  function showUpdateDialog(r){r.clone().json().then(function(d){var m=document.createElement('div');m.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,0.88);z-index:999999;display:flex;align-items:center;justify-content:center;font-family:system-ui,sans-serif';m.innerHTML='<div style="background:#fff;border-radius:12px;padding:32px;max-width:440px;text-align:center;color:#111;box-shadow:0 20px 60px rgba(0,0,0,0.3)"><h2 style="margin:0 0 12px;font-size:20px">Вышло обновление программы</h2><p style="margin:0 0 8px;color:#444;line-height:1.5">Текущая версия устарела. Скачайте новую версию — все ваши данные и лицензия сохранятся автоматически.</p>'+(d.latest_version?'<p style="margin:0 0 16px;color:#888;font-size:13px">Новая версия: '+d.latest_version+'</p>':'')+'<a href="'+(d.download_url||'/app')+'" target="_blank" style="display:inline-block;background:#2563eb;color:#fff;padding:12px 28px;border-radius:8px;text-decoration:none;font-weight:600;font-size:15px">Скачать обновление</a></div>';document.body.appendChild(m);}).catch(function(){});}
+  var of=window.fetch;window.fetch=function(){return of.apply(this,arguments).then(function(r){if(r.status===402){check();}if(r.status===426){showUpdateDialog(r);}return r;});};
   check();setInterval(check,60000);
 })();
 </script>

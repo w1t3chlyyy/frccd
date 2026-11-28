@@ -114,7 +114,12 @@ appRouter.post('/verify', h(async (req, res) => {
   if (!user) return void res.json({ ok: false, reason: 'invalid' });
   if (!isSubscribed(user)) return void res.json({ ok: false, reason: 'expired' });
   if (!(await checkChannelSubs(user.tgId))) return void res.json({ ok: false, reason: 'channels_required' });
-  res.json({ ok: true, until: user.subscriptionUntil, name: user.firstName, features: await getActiveFeatures(user) });
+  res.json({
+    ok: true, until: user.subscriptionUntil, name: user.firstName,
+    features: await getActiveFeatures(user),
+    minVersion: config.appMinVersion || null,
+    latestVersion: config.appLatestVersion || null,
+  });
 }));
 
 /** Раздел «Обучение» для программы: ключ лицензии вместо cookie, только для тарифа с features.training. */
@@ -144,6 +149,8 @@ appRouter.post('/parse-start', h(async (req, res) => {
   if (!user) return void res.status(401).json({ ok: false, error: 'invalid', message: 'Неверный ключ лицензии.' });
   if (!isSubscribed(user)) return void res.status(402).json({ ok: false, error: 'expired', message: 'Подписка закончилась.' });
   if (!(await checkChannelSubs(user.tgId))) return void res.status(403).json({ ok: false, error: 'channels_required', message: 'Подпишитесь на обязательные каналы в боте Fracs.' });
+  const feats = await getActiveFeatures(user);
+  if (!feats.includes('cards')) return void res.status(403).json({ ok: false, error: 'plan', message: 'Парсинг карт доступен с тарифа Start.' });
   // Лимит «раз в 6 часов» не действует для админа (ADMIN_TG_ID).
   if (user.tgId !== config.adminTgId && !(await rateLimit(`maps-cooldown:${user.id}`, 1, 6 * 60 * 60_000))) {
     return void res.status(429).json({
@@ -163,6 +170,8 @@ appRouter.post('/tg-search', h(async (req, res) => {
   if (!user) return void res.status(401).json({ ok: false, reason: 'invalid', error: 'Неверный ключ лицензии' });
   if (!isSubscribed(user)) return void res.status(402).json({ ok: false, reason: 'expired', error: 'Подписка закончилась' });
   if (!(await checkChannelSubs(user.tgId))) return void res.status(403).json({ ok: false, error: 'channels_required', message: 'Подпишитесь на обязательные каналы в боте Fracs.' });
+  const feats = await getActiveFeatures(user);
+  if (!feats.includes('telegram')) return void res.status(403).json({ ok: false, error: 'plan', message: 'Telegram-поиск доступен с тарифа Start.' });
   if (!(await rateLimit(`app-tg-user:${user.id}`, 20, 10 * 60_000))) return void res.status(429).json({ ok: false, error: 'Лимит: 20 поисков за 10 минут' });
 
   const phrase = cleanText(req.body?.phrase, 120);
@@ -243,7 +252,7 @@ const isOllamaActive = (): boolean => (
 const hasAnyAiKey = (): boolean => Boolean(config.rusapixApiKey || config.ollamaApiKey || config.openrouterApiKey || config.cohereApiKey || config.qwenApiKey || config.freeProviders.length);
 
 const COHERE_MODEL = 'command-a-03-2025';
-const FRACS_BUILD_MODEL = (process.env.FRACS_AI_BUILD_MODEL || (isOllamaActive() ? 'kimi-k2.7-code' : 'anthropic/claude-sonnet-4')).trim();
+const FRACS_BUILD_MODEL = (process.env.FRACS_AI_BUILD_MODEL || (isOllamaActive() ? 'glm-5.3-flash' : 'anthropic/claude-sonnet-4')).trim();
 const FRACS_FAST_MODEL = (process.env.FRACS_AI_FAST_MODEL || (isOllamaActive() ? 'deepseek-v4.1-flash:1017' : 'deepseek/deepseek-chat')).trim();
 const FRACS_EDIT_MODEL = (config.cohereApiKey || (config.openrouterApiKey && !isOllamaActive()))
   ? COHERE_MODEL
@@ -261,13 +270,13 @@ const FRACS_MODEL_ALIASES: Record<string, string> = {
 // Белый список моделей Fracs AI (оставлен и для обратной совместимости со старыми версиями программы).
 // Расширять через env AI_ALLOWED_MODELS.
 const AI_MODELS = new Set((process.env.AI_ALLOWED_MODELS ||
-  'anthropic/claude-sonnet-4,anthropic/claude-3.5-sonnet,google/gemini-2.5-flash,kimi-k2.7-code,deepseek-v4-pro:0813,deepseek-v4.1-flash:1017,deepseek-v4.1-flash,glm-5.3,glm-5.3-flash,gemma4:31b,kimi-k3.1-pro,mistral-large-4,minimax-m3.1-flash,anthropic/claude-sonnet-5.5,openai/gpt-5.6-terra-pro,deepseek/deepseek-v4-pro-0813,deepseek/deepseek-v4.1-flash-1017,openai/gpt-4o-mini,anthropic/claude-3.5-haiku,google/gemini-2.0-flash-001,meta-llama/llama-3.3-70b-instruct,deepseek/deepseek-chat,qwen/qwen-2.5-72b-instruct,command-a-03-2025')
+  'anthropic/claude-sonnet-4,anthropic/claude-3.5-sonnet,google/gemini-2.5-flash,deepseek-v4-pro:0813,deepseek-v4.1-flash:1017,deepseek-v4.1-flash,glm-5.3,glm-5.3-flash,gemma4:31b,kimi-k3.1-pro,mistral-large-4,minimax-m3.1-flash,anthropic/claude-sonnet-5.5,openai/gpt-5.6-terra-pro,openai/gpt-6.1-terra,openai/gpt-6-luna,deepseek/deepseek-v4-pro-0813,deepseek/deepseek-v4.1-flash-1017,openai/gpt-4o-mini,anthropic/claude-3.5-haiku,google/gemini-2.0-flash-001,meta-llama/llama-3.3-70b-instruct,deepseek/deepseek-chat,qwen/qwen-2.5-72b-instruct,command-a-03-2025')
   .split(',').map((s) => s.trim()).filter(Boolean));
 // $ за 1M токенов (вход, выход) — ПРИБЛИЗИТЕЛЬНО, нужно только для оценки «до запроса»
 // и если провайдер не вернул фактическую стоимость.
 const AI_PRICE: Record<string, [number, number]> = {
   // Ollama Cloud (для внутреннего учёта квот)
-  'kimi-k2.7-code': [0.3, 1.2], 'deepseek-v4-pro:0813': [0.15, 0.8],
+  'deepseek-v4-pro:0813': [0.15, 0.8],
   'deepseek-v4.1-flash:1017': [0.1, 0.4], 'deepseek-v4.1-flash': [0.1, 0.4],
   'glm-5.3': [0.2, 0.8], 'glm-5.3-flash': [0.1, 0.4],
   'gemma4:31b': [0.1, 0.3], 'kimi-k3.1-pro': [0.3, 1.2],
@@ -276,6 +285,7 @@ const AI_PRICE: Record<string, [number, number]> = {
   'anthropic/claude-sonnet-4': [3, 15], 'anthropic/claude-3.5-sonnet': [3, 15],
   'google/gemini-2.5-flash': [0.15, 0.6],
   'anthropic/claude-sonnet-5.5': [2, 10], 'openai/gpt-5.6-terra-pro': [2, 12],
+  'openai/gpt-6.1-terra': [0.15, 0.6], 'openai/gpt-6-luna': [0.15, 0.6],
   'deepseek/deepseek-v4-pro-0813': [0.1, 5], 'deepseek/deepseek-v4.1-flash-1017': [0.15, 0.6],
   // бюджетные (чат/фразы)
   'openai/gpt-4o-mini': [0.15, 0.6], 'anthropic/claude-3.5-haiku': [0.8, 4],
@@ -295,10 +305,14 @@ const COHERE_MAX_OUT = 8000;
 const MODELS_NO_TEMP = new Set([
   'anthropic/claude-sonnet-5.5',
   'openai/gpt-5.6-terra-pro',
+  'openai/gpt-6.1-terra',
+  'openai/gpt-6-luna',
 ]);
 const MODELS_LOW_REASONING = new Set([
   'anthropic/claude-sonnet-5.5',
   'openai/gpt-5.6-terra-pro',
+  'openai/gpt-6.1-terra',
+  'openai/gpt-6-luna',
 ]);
 // 'cohere' | 'openrouter' | 'ollama' | 'qwen' | 'free:<id>' (бесплатные запасные провайдеры, у каждого свой circuit breaker)
 type Via = string;
@@ -357,7 +371,7 @@ function rusapixModelId(wanted: string): string | null {
   const w = normModelId(wanted);
   const exact = ids.find((id) => normModelId(id) === w);
   if (exact) return exact;
-  const near = ids.filter((id) => normModelId(id).includes(w)).sort((a, b) => a.length - b.length)[0];   // «moonshot/kimi-k2.7-code», «deepseek-v4.1-flash:1017»
+  const near = ids.filter((id) => normModelId(id).includes(w)).sort((a, b) => a.length - b.length)[0];   // «openai/gpt-6.1-terra», «deepseek-v4.1-flash:1017»
   if (near) return near;
   console.warn('[ai] RusApix: модели', wanted, 'нет в каталоге, пробую как есть. Доступные:', ids.slice(0, 40).join(', '));
   return wanted;
@@ -366,14 +380,15 @@ function rusapixModelId(wanted: string): string | null {
 type AiMode = 'build' | 'light' | 'phrase';
 function rusapixCandidates(imageCount: number, mode: AiMode): string[] {
   if (!config.rusapixApiKey) return [];
-  const build = rusapixModelId(config.rusapixBuildModel);
+  // Всего 3 модели: Terra+Luna (build, Terra поддерживает vision) + DeepSeek Flash (fast).
+  // build — список через запятую, перебираются по очереди при ошибке первой.
+  const builds = config.rusapixBuildModel.split(',').map((s) => s.trim()).filter(Boolean).map((m) => rusapixModelId(m));
   const fast = rusapixModelId(config.rusapixFastModel);
-  const vision = rusapixModelId(config.rusapixVisionModel);
-  // Основная — DeepSeek Flash (быстрее). Kimi: единственная с vision (картинки → только она) и запасная после Flash.
-  const order = imageCount > 0 ? [vision]
+  // Картинки → builds (Terra с vision); фразы → fast; сборка → builds; чат → fast + builds как запасные.
+  const order = imageCount > 0 ? builds
     : mode === 'phrase' ? [fast]
-    : mode === 'build' ? [build, vision]
-    : [fast, vision];
+    : mode === 'build' ? builds
+    : [fast, ...builds];
   const out: string[] = [];
   for (const m of order) {
     if (!m) continue;
@@ -426,7 +441,7 @@ function buildFallbackModels(primaryModel: string, imageCount: number, mode: AiM
   if (config.openrouterApiKey && imageCount === 0) list.push('free:orfree');
   const rest = interleaveByProvider(Array.from(new Set(list)));
   const rus = rusapixCandidates(imageCount, mode);
-  if (!rus.length) return rest;
+  if (!rus.length) return [];   // RusApix-only: если ключа нет — fallback на другие провайдеры отключён
   if (RUSAPIX_ONLY) return rus;   // остальные провайдеры отключены флагом, код сохранён
   // RusApix — первым (сайты, правки, чат); для фраз Telegram — последним «на подхвате».
   return mode === 'phrase' ? [...rest, ...rus] : [...rus, ...rest];
@@ -561,7 +576,7 @@ function resolveUpstreamCore(body: any, forceOpenRouter = false, overrideModel?:
     return { url: config.openrouterUrl + '/chat/completions', key: config.openrouterApiKey, body: orBody, via: 'openrouter', model: target };
   }
   if (config.ollamaApiKey) {
-    const fallbackOllamaModel = target.includes('/') ? 'kimi-k2.7-code' : target;
+    const fallbackOllamaModel = target.includes('/') ? 'glm-5.3-flash' : target;
     const olBody = prepareUpstreamBody(body, fallbackOllamaModel, stripExtra);
     delete olBody.usage;
     return { url: config.ollamaUrl + '/chat/completions', key: config.ollamaApiKey, body: olBody, via: 'ollama', model: fallbackOllamaModel };
@@ -641,6 +656,67 @@ function assessAiComplexity(maxTokens: number, inChars: number, imageCount: numb
   };
 }
 
+// ── URL карточки 2ГИС / Яндекс Карт → данные для генерации сайта ───────────────
+// Пользователь кидает в чат ссылку вида https://2gis.ru/firm/{id} или
+// https://yandex.ru/maps/org/{slug} — агент распознаёт URL, вытягивает данные карточки
+// (название, адрес, телефон, рейтинг, рубрика) и подмешивает их в промт как факты.
+function parseCardUrl(messages: any[]): { kind: '2gis' | 'yandex'; url: string; id?: string } | null {
+  const text = messages.map((m: any) => typeof m?.content === 'string' ? m.content : '').join('\n');
+  const m2gis = text.match(/https:\/\/2gis\.(?:ru|kz|by|az|kg|uz|cz|eg|it|sa|com\.cy|ae|cl|qa|om|bh|kw|iq)\/(?:[^/\s]+\/)?firm\/(\d+)/i);
+  if (m2gis) return { kind: '2gis', url: m2gis[0], id: m2gis[1] };
+  const myandex = text.match(/https:\/\/yandex\.(?:ru|com)\/maps\/(?:org|business)\/[^/?#\s]+/i);
+  if (myandex) return { kind: 'yandex', url: myandex[0] };
+  return null;
+}
+
+async function fetch2gisCard(firmId: string): Promise<string> {
+  if (!config.gisKey) return '';
+  try {
+    const url = new URL('https://catalog.api.2gis.com/3.0/items');
+    url.searchParams.set('firm_id', firmId);
+    url.searchParams.set('fields', 'items.contact_groups,items.reviews,items.address_name,items.rubrics');
+    url.searchParams.set('key', config.gisKey);
+    const resp = await fetch(url, { signal: AbortSignal.timeout(10000) });
+    if (!resp.ok) return '';
+    const data: any = await resp.json();
+    const it = data?.result?.items?.[0];
+    if (!it) return '';
+    const contacts: any[] = (it.contact_groups ?? []).flatMap((g: any) => g.contacts ?? []);
+    const phone = contacts.find((c) => c.type === 'phone');
+    const rubrics = (it.rubrics ?? []).map((r: any) => r.name).filter(Boolean).join(', ');
+    const lines = [
+      'ДАННЫЕ КАРТОЧКИ БИЗНЕСА (источник: 2ГИС):',
+      `Название: ${it.name ?? ''}`,
+      `Рубрика: ${rubrics}`,
+      `Адрес: ${it.address_name ?? ''}`,
+      `Телефон: ${phone?.text ?? phone?.value ?? ''}`,
+      `Рейтинг: ${it.reviews?.general_rating ?? ''} (${it.reviews?.general_review_count ?? 0} отзывов)`,
+    ];
+    return lines.filter((l) => !l.endsWith(': ') && !l.endsWith(': (0 отзывов)')).join('\n');
+  } catch { return ''; }
+}
+
+async function fetchYandexCard(cardUrl: string): Promise<string> {
+  try {
+    const resp = await fetch(cardUrl, { signal: AbortSignal.timeout(10000), headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' } });
+    if (!resp.ok) return '';
+    const html = await resp.text();
+    const m = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/i);
+    if (!m) return '';
+    const parsed = JSON.parse(m[1]);
+    const b: any = Array.isArray(parsed) ? parsed.find((x: any) => /LocalBusiness|Organization|Place/.test(String(x['@type'] ?? ''))) : parsed;
+    if (!b) return '';
+    const lines = [
+      'ДАННЫЕ КАРТОЧКИ БИЗНЕСА (источник: Яндекс Карты):',
+      `Название: ${b.name ?? ''}`,
+      `Адрес: ${b.address?.streetAddress ?? b.address ?? ''}`,
+      `Телефон: ${b.telephone ?? ''}`,
+      `Рейтинг: ${b.aggregateRating?.ratingValue ?? ''} (${b.aggregateRating?.reviewCount ?? 0} отзывов)`,
+    ];
+    return lines.filter((l) => !l.endsWith(': ') && !l.endsWith(': (0 отзывов)')).join('\n');
+  } catch { return ''; }
+}
+
 /** Чистим тело запроса: только модель из белого списка (или псевдоним Fracs AI), без stream/tools/plugins. */
 function sanitizeAiBody(raw: any): { body: any; inChars: number; imageCount: number; task: string; rawModel: string } | { err: [number, any] } {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { err: aiErr(400, 'bad_request', 'Ожидается тело chat/completions.') };
@@ -711,12 +787,22 @@ appRouter.post('/ai', h(async (req, res) => {
   if (!resolveUpstream(body) && !config.rusapixApiKey) {
     return void res.status(503).json({ ok: false, error: 'not_configured', message: 'Fracs AI временно недоступен. Попробуйте позже.' });
   }
+  // === URL карточки 2ГИС / Яндекс Карт → парсим данные → подмешиваем в промт как факты для сайта ===
+  const card = parseCardUrl(body.messages);
+  let cardChars = 0;
+  if (card) {
+    const cardData = card.kind === '2gis' && card.id ? await fetch2gisCard(card.id) : await fetchYandexCard(card.url);
+    if (cardData) {
+      body.messages.unshift({ role: 'system', content: cardData + '\n\nИспользуй эти данные как единственный источник фактов для сайта. Не выдумывай название/адрес/телефон/услуги — бери из карточки.' });
+      cardChars = cardData.length + 120;
+    }
+  }
   // copy/critique — лёгкие текстовые задачи (тексты и вычитка) с потолком 8000 токенов и без картинок.
   const cheapTask = (clean.task === 'copy' || clean.task === 'critique')
     && imageCount === 0
     && body.max_tokens <= COHERE_MAX_OUT
     && (body.model === COHERE_MODEL || clean.rawModel === 'fracs-ai-edit' || clean.rawModel === 'fracs-ai-copy');
-  const isSiteBuild = cheapTask ? false : detectSiteBuild(body.messages, body.max_tokens, imageCount);
+  const isSiteBuild = cheapTask ? false : (detectSiteBuild(body.messages, body.max_tokens, imageCount) || !!card);
   const isPhraseGen = detectPhraseGen(body.messages, body.max_tokens, inChars, isSiteBuild);
   const complexity: AiComplexity = cheapTask
     ? { points: 1, tier: 'light', label: clean.task === 'copy' ? 'Тексты и концепция' : 'Вычитка', reserveOutputTokens: Math.min(body.max_tokens, 4500) }
@@ -731,7 +817,7 @@ appRouter.post('/ai', h(async (req, res) => {
     body.messages.unshift({ role: 'system', content: sys });
     designChars = sys.length;
   }
-  const totalInChars = inChars + designChars;
+  const totalInChars = inChars + designChars + cardChars;
 
   // 1) Анти-флуд (минута / час) + лимит по сложности задач за окно (админу ADMIN_TG_ID — безлимит)
   if (!isAdmin) {
@@ -1303,15 +1389,25 @@ appRouter.post('/demo', h(async (req, res) => {
     if (c.day >= DEMO_PER_DAY) return void res.status(429).json({ ok: false, error: 'quota_day', message: `Лимит публикаций демо: ${DEMO_PER_DAY} в сутки.` });
     if (c.total >= DEMO_MAX_ACTIVE) return void res.status(429).json({ ok: false, error: 'quota_total', message: 'Слишком много активных демо — старые удаляются через 45 дней.' });
   }
-  const id = await demoCreate(user.id, html);
-  res.json({ ok: true, id, url: `${config.appUrl}/v/${id}` });
+  const slugRaw = typeof req.body?.slug === 'string' ? req.body.slug.trim().toLowerCase() : '';
+  const slug = /^[a-z0-9-]{3,48}$/.test(slugRaw) ? slugRaw : '';
+  let id: string;
+  try {
+    id = await demoCreate(user.id, html, slug || undefined);
+  } catch (e: any) {
+    if (String(e?.message || '').includes('slug_taken')) return void res.status(409).json({ ok: false, error: 'slug_taken', message: 'Это название уже занято — выберите другое.' });
+    throw e;
+  }
+  const demoDomain = (process.env.FRACS_DEMO_DOMAIN || 'fracs.pro').trim();
+  const url = slug ? `https://${slug}.${demoDomain}` : `${config.appUrl}/v/${id}`;
+  res.json({ ok: true, id, url, slug: slug || null });
 }));
 
 /** GET /v/:id — публичная страница видеообзора (открывается по QR с телефона заказчика). */
 export const demoPage: RequestHandler = async (req, res) => {
   try {
     const id = String(req.params.id || '');
-    if (!/^[A-Za-z0-9_-]{8,24}$/.test(id)) return void res.status(404).type('text/plain').send('Не найдено');
+    if (!/^[A-Za-z0-9_-]{3,48}$/.test(id)) return void res.status(404).type('text/plain').send('Не найдено');
     if (!(await rateLimit(`demo-view:${req.ip}`, 120, 60_000, false))) return void res.status(429).type('text/plain').send('Слишком часто');
     const rawHtml = await demoGet(id);
     if (!rawHtml) return void res.status(404).type('text/plain; charset=utf-8').send('Демо не найдено или срок хранения истёк.');
