@@ -962,7 +962,7 @@ appRouter.post('/ai', h(async (req, res) => {
 
     for (let idx = 0; idx < candidates.length; idx++) {
       const remaining = deadline - Date.now();
-      if (remaining <= 3_000) { trace.push('вышло время (дедлайн ' + Math.round((deadline - Date.now() + remaining) / 1000) + ' с)'); break; }
+      if (remaining <= 3_000) { trace.push('вышло время (общий дедлайн ' + Math.round((deadline - reqStartedAt) / 1000) + ' с, прошло ' + Math.round((Date.now() - reqStartedAt) / 1000) + ' с)'); break; }
       const candidate = candidates[idx];
       const hasMore = idx + 1 < candidates.length;
       const overallMs = isVercel
@@ -986,6 +986,7 @@ appRouter.post('/ai', h(async (req, res) => {
           continue;
         }
         const canStream = route.via === 'openrouter' || route.via === 'ollama' || route.via === 'qwen' || route.via === 'rusapix' || route.via.startsWith('free:');
+        const attemptStartedAt = Date.now();
         try {
           const slow = route.via === 'rusapix';
           const rOverall = slow ? Math.max(4_000, deadline - Date.now()) : overallMs;   // без урезания до 75 с
@@ -1047,7 +1048,7 @@ appRouter.post('/ai', h(async (req, res) => {
           console.error('[ai] upstream fetch failed:', candidate, route.via, err?.message || err);
           markProviderFailure(route.via, 599, redact(String(err?.message || err)));
           reasons.add(/timeout/.test(String(err?.message)) ? 'timeout' : 'network');
-          trace.push(`${route.via}/${route.model} → ${redact(String(err?.message || err))}`);
+          trace.push(`${route.via}/${route.model} → ${redact(String(err?.message || err))} (на попытку ушло ${Math.round((Date.now() - attemptStartedAt) / 1000)} с из дедлайна ${Math.round((deadline - reqStartedAt) / 1000)} с)`);
         }
       }
       if (okUpstream) break;
