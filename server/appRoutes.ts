@@ -368,11 +368,15 @@ function rusapixCandidates(imageCount: number, mode: AiMode): string[] {
   if (!config.rusapixApiKey) return [];
   const build = rusapixModelId(config.rusapixBuildModel);
   const fast = rusapixModelId(config.rusapixFastModel);
-  // DeepSeek на RusApix без картинок: при вложениях остаётся только build-модель (Kimi, у неё есть vision).
-  const order = mode === 'phrase' ? [fast] : mode === 'build' ? [build, fast] : [fast, build];
+  const vision = rusapixModelId(config.rusapixVisionModel);
+  // Основная — DeepSeek Flash (быстрее). Kimi: единственная с vision (картинки → только она) и запасная после Flash.
+  const order = imageCount > 0 ? [vision]
+    : mode === 'phrase' ? [fast]
+    : mode === 'build' ? [build, vision]
+    : [fast, vision];
   const out: string[] = [];
   for (const m of order) {
-    if (!m || (imageCount > 0 && m === fast && m !== build)) continue;
+    if (!m) continue;
     const id = `rusapix:${m}`;
     if (!out.includes(id)) out.push(id);
   }
