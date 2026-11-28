@@ -347,17 +347,17 @@ async function refreshRusapixCatalog(): Promise<void> {
   } catch { /* каталог недоступен — работаем с моделями из конфига */ }
 }
 
-/** id модели в каталоге RusApix: точное совпадение, затем по нормализованному имени. null — каталог загружен, но такой модели в нём нет. */
+/** id модели в каталоге RusApix: точное совпадение, затем по нормализованному имени; иначе — id из конфига как есть. */
 function rusapixModelId(wanted: string): string | null {
   const ids = rusapixCatalog.ids;
   if (!ids.length || ids.includes(wanted)) return wanted;
   const w = normModelId(wanted);
   const exact = ids.find((id) => normModelId(id) === w);
   if (exact) return exact;
-  const starts = ids.filter((id) => normModelId(id).startsWith(w)).sort((a, b) => a.length - b.length)[0];
-  if (starts) return starts;
-  console.warn('[ai] RusApix: модели', wanted, 'нет в каталоге — пропускаю');
-  return null;
+  const near = ids.filter((id) => normModelId(id).includes(w)).sort((a, b) => a.length - b.length)[0];   // «moonshot/kimi-k2.7-code», «deepseek-v4.1-flash:1017»
+  if (near) return near;
+  console.warn('[ai] RusApix: модели', wanted, 'нет в каталоге, пробую как есть. Доступные:', ids.slice(0, 40).join(', '));
+  return wanted;
 }
 
 type AiMode = 'build' | 'light' | 'phrase';
@@ -689,7 +689,7 @@ appRouter.post('/ai', h(async (req, res) => {
     return void res.status(429).json({ ok: false, reason: 'rate_limited' });
   }
   if (!hasAnyAiKey()) {
-    return void res.status(503).json({ ok: false, error: 'not_configured', message: 'Fracs AI временно недоступен. Попробуйте позже.' });
+    return void res.status(503).json({ ok: false, error: 'not_configured', message: 'Fracs AI временно недоступен. Попробуйте позже.' + (isAdmin ? ' [диагностика админа: на сервере не задан ни один ключ — проверьте RUSAPIX_API_KEY в env и сделайте redeploy]' : '') });
   }
   const uid = String(gate.user.id);
   const clean = sanitizeAiBody(req.body?.body ?? req.body);
@@ -937,6 +937,9 @@ appRouter.post('/ai', h(async (req, res) => {
     const aiMode: AiMode = isPhraseGen ? 'phrase' : isSiteBuild ? 'build' : 'light';
     const candidates = buildFallbackModels(body.model, imageCount, aiMode);
     const reasons = new Set<string>();   // коды причин для диагностики (без имён провайдеров и моделей)
+    const trace: string[] = [];          // подробный след попыток — показываем только админу (ADMIN_TG_ID)
+    const redact = (t: string) => t.replace(/sk-[A-Za-z0-9_\-]{6,}/g, 'sk-***').replace(/\s+/g, ' ').slice(0, 160);
+    if (!candidates.length) trace.push('нет кандидатов (ни один провайдер не настроен)');
     // Если хотя бы один провайдер «жив», недавно упавших пропускаем сразу, не тратя на них дедлайн.
     const anyProviderUp = candidates.some((c) => { const u = resolveUpstream(body, false, c, false); return !!u && !isProviderDown(u.via); });
     const isVercel = Boolean(process.env.VERCEL);
@@ -946,7 +949,7 @@ appRouter.post('/ai', h(async (req, res) => {
 
     for (let idx = 0; idx < candidates.length; idx++) {
       const remaining = deadline - Date.now();
-      if (remaining <= 3_000) break;
+      if (remaining <= 3_000) { trace.push('вышло время (дедлайн ' + Math.round((deadline - Date.now() + remaining) / 1000) + ' с)'); break; }
       const candidate = candidates[idx];
       const hasMore = idx + 1 < candidates.length;
       const overallMs = isVercel
@@ -957,7 +960,7 @@ appRouter.post('/ai', h(async (req, res) => {
         : (hasMore ? 22_000 : remaining);
       const attempts: Upstream[] = [];
       const u1 = resolveUpstream(body, false, candidate, false);
-      if (u1) attempts.push(u1);
+      if (u1) attempts.push(u1); else trace.push(`${candidate}: нет маршрута`);
       if (candidate === COHERE_MODEL && config.cohereApiKey && config.openrouterApiKey) {
         const uOr = resolveUpstream(body, true, candidate, false);
         if (uOr) attempts.push(uOr);
@@ -966,6 +969,7 @@ appRouter.post('/ai', h(async (req, res) => {
       for (const route of attempts) {
         if (anyProviderUp && isProviderDown(route.via)) {
           console.warn('[ai] пропускаю', route.via, '— провайдер недавно падал');
+          trace.push(`${route.via}: пропущен, недавно падал`);
           continue;
         }
         const canStream = route.via === 'openrouter' || route.via === 'ollama' || route.via === 'qwen' || route.via === 'rusapix' || route.via.startsWith('free:');
@@ -1017,17 +1021,20 @@ appRouter.post('/ai', h(async (req, res) => {
                 break;
               }
               reasons.add('empty');
+              trace.push(`${route.via}/${route.model} → пустой ответ`);
               console.error('[ai] upstream empty completion:', candidate, String(resUp.rawText).slice(0, 240));
             } catch (parseErr) {
               console.error('[ai] upstream invalid json:', candidate, parseErr);
             }
           } else {
             console.error('[ai] upstream error:', candidate, route.via, resUp.status, String(resUp.rawText).slice(0, 300));
+            trace.push(`${route.via}/${route.model} → ${resUp.status} ${redact(String(resUp.rawText))}`);
           }
         } catch (err: any) {
           console.error('[ai] upstream fetch failed:', candidate, route.via, err?.message || err);
           markProviderFailure(route.via, 599);
           reasons.add(/timeout/.test(String(err?.message)) ? 'timeout' : 'network');
+          trace.push(`${route.via}/${route.model} → ${redact(String(err?.message || err))}`);
         }
       }
       if (okUpstream) break;
@@ -1072,7 +1079,8 @@ appRouter.post('/ai', h(async (req, res) => {
         await refundBudgetWindow(cxKey, cxCost);
       }
       outStatus = lastStatus >= 500 ? lastStatus : 502;
-      safeBody = JSON.stringify({ ok: false, error: 'upstream', reasons: [...reasons], message: 'Fracs AI временно недоступен. Попробуйте позже.' });
+      const dbg = isAdmin && trace.length ? ` [диагностика админа: ${trace.join(' | ')}]` : '';
+      safeBody = JSON.stringify({ ok: false, error: 'upstream', reasons: [...reasons], message: 'Fracs AI временно недоступен. Попробуйте позже.' + dbg });
     }
     res.setHeader('X-Fracs-Complexity-Tier', complexity.tier);
     res.setHeader('X-Fracs-Complexity-Cost', String(cxCost));
