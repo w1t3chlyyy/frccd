@@ -1,7 +1,10 @@
-/* base.js — страница «База»: сохранённые карточки + отправка открыток через Telegram Business.
+/* base.js — страница «База»: сохранённые карточки + настройки Telegram + отправка открыток.
  * Старт — только сохранение карточек; PRO — видно владельцев (owner в data); Ultra —
  * кнопка «собрать макет» → после сборки «отправить открытку» (sendPhoto через
- * business_connection_id бота Fracs, нужен Telegram Premium). Шаблоны сообщений — localStorage. */
+ * business_connection_id бота Fracs, нужен Telegram Premium). Шаблоны сообщений — localStorage.
+ *
+ * ВАЖНО: панель сохраняет классы side-panel / work-panel — по ним переключаются вкладки.
+ */
 (function(){
   var $=function(id){return document.getElementById(id);};
   var esc=window.esc||function(s){return (s==null?'':String(s)).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
@@ -9,46 +12,97 @@
   var hasUltra=function(){return FEATS.indexOf('business')>=0||FEATS.indexOf('fracs_ai')>=0||FEATS.indexOf('ai')>=0;};
   var hasOwners=function(){return FEATS.indexOf('owners')>=0;};
 
+  var ICON={
+    db:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/><path d="M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg>',
+    refresh:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>',
+    user:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
+    send:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></svg>',
+    layout:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>',
+    trash:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>'
+  };
+
   var css=document.createElement('style');
   css.textContent=[
-    '.base-side{padding:14px;display:flex;flex-direction:column;gap:14px;overflow-y:auto}',
-    '.base-side h3{margin:0 0 6px;font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:.04em}',
-    '.base-side .box{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:8px;padding:10px}',
-    '.base-side .btn{display:inline-block;padding:8px 14px;border-radius:6px;background:#2563eb;color:#fff;border:none;cursor:pointer;font-size:13px;font-weight:600}',
-    '.base-side .btn.ghost{background:rgba(255,255,255,.06);color:#e2e8f0}',
-    '.base-side .hint{font-size:12px;color:#94a3b8;line-height:1.5;margin-top:8px}',
+    '/* ── База: боковая панель ── */',
+    '.base-side{padding:16px;padding-bottom:16px;flex-direction:column;gap:14px;overflow-y:auto}',
+    '.base-side .tab-pill{margin-bottom:2px}',
+    '.base-side h3{margin:0 0 2px;font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}',
+    '.base-side .box{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:9px}',
+    '.base-side .box-title{font-size:12.5px;font-weight:650;color:var(--text)}',
+    '.base-side .btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:11px 14px;border-radius:10px;background:var(--primary);color:#fff;border:none;cursor:pointer;font:inherit;font-size:13.5px;font-weight:650;transition:background .15s}',
+    '.base-side .btn:hover{background:var(--primary-dark)}',
+    '.base-side .btn.ghost{background:var(--surface2);color:var(--text);border:1px solid var(--line)}',
+    '.base-side .btn.ghost:hover{background:var(--surface3)}',
+    '.base-side .btn svg{width:15px;height:15px}',
+    '.base-side .hint{font-size:12px;color:var(--muted);line-height:1.5}',
+    '.base-side .field{display:flex;flex-direction:column;gap:5px}',
+    '.base-side .field span{font-size:12px;color:var(--muted)}',
+    '.base-side select{width:100%;font:inherit;background:rgba(0,0,0,.25);border:1px solid var(--line);border-radius:10px;padding:9px 11px;color:var(--text);outline:none}',
+    '.base-side select:focus{border-color:var(--primary);box-shadow:0 0 0 4px rgba(242,101,34,.16)}',
+    '.base-side select option{background:#111111;color:var(--text)}',
     '.base-side .tpl-row{display:flex;gap:6px;margin-bottom:6px}',
-    '.base-side .tpl-row textarea{flex:1;min-height:38px;resize:vertical;background:rgba(0,0,0,.2);border:1px solid rgba(255,255,255,.1);border-radius:4px;color:#e2e8f0;padding:6px;font-size:12px;font-family:inherit}',
-    '.base-side .tpl-row button{flex:0 0 auto;background:rgba(255,255,255,.06);color:#94a3b8;border:none;border-radius:4px;padding:0 10px;cursor:pointer;font-size:16px}',
-    '.tg-bs-state{font-size:13px;line-height:1.5}',
-    '.tg-bs-state .ok{color:#34d399;font-weight:600}',
-    '.tg-bs-state .bad{color:#f87171;font-weight:600}',
-    '.base-main{padding:14px;overflow-y:auto;height:100%}',
-    '.base-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:12px}',
-    '.base-card{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:5px}',
-    '.base-card h4{margin:0;font-size:15px;color:#e2e8f0;line-height:1.3}',
-    '.base-card .meta{font-size:12px;color:#94a3b8;line-height:1.4}',
-    '.base-card .owner{font-size:12px;color:#34d399}',
-    '.base-card .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}',
-    '.base-card .acts button{padding:6px 10px;border-radius:5px;border:none;cursor:pointer;font-size:12px;font-weight:600}',
-    '.base-card .mk{background:#2563eb;color:#fff}',
-    '.base-card .send{background:#16a34a;color:#fff}',
-    '.base-card .del{background:rgba(255,255,255,.06);color:#f87171}',
-    '.base-empty{text-align:center;padding:50px 20px;color:#94a3b8;font-size:14px}',
+    '.base-side .tpl-row textarea{flex:1;min-height:74px;resize:vertical;background:rgba(0,0,0,.25);border:1px solid var(--line);border-radius:8px;color:var(--text);padding:7px 9px;font:inherit;font-size:12.5px;line-height:1.4}',
+    '.base-side .tpl-row textarea:focus{border-color:var(--primary);box-shadow:0 0 0 4px rgba(242,101,34,.16);outline:none}',
+    '.base-side .tpl-row button{flex:0 0 auto;width:30px;background:var(--surface2);color:var(--muted);border:1px solid var(--line);border-radius:8px;cursor:pointer;font-size:16px;line-height:1;padding:0}',
+    '.base-side .tpl-row button:hover{color:var(--danger);border-color:rgba(248,113,113,.35)}',
+    '.tg-bs-state{font-size:12.5px;line-height:1.55;color:var(--muted)}',
+    '.tg-bs-state .ok{color:var(--ok);font-weight:600}',
+    '.tg-bs-state .bad{color:var(--danger);font-weight:600}',
+    '.tg-bs-state .warn{color:var(--warn);font-weight:600}',
+
+    '/* ── База: основная область ── */',
+    '.base-main{padding:0}',
+    '.base-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:2px}',
+    '.base-head h2{margin:0;font-size:22px;font-weight:700;letter-spacing:-.02em;color:var(--text)}',
+    '.base-head p{margin:4px 0 0;font-size:13px;color:var(--muted)}',
+    '.base-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap}',
+    '.base-count{font-size:13px;color:var(--muted);white-space:nowrap}',
+    '#baseSearch{width:min(280px,100%);padding:9px 13px;border:1px solid var(--line);border-radius:999px;background:rgba(0,0,0,.25);color:var(--text);font:inherit;font-size:13px;outline:none}',
+    '#baseSearch:focus{border-color:var(--primary);box-shadow:0 0 0 4px rgba(242,101,34,.16)}',
+    '.base-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}',
+    '.base-card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:6px;transition:transform .12s,border-color .12s}',
+    '.base-card:hover{transform:translateY(-2px);border-color:rgba(255,255,255,.22)}',
+    '.base-card h4{margin:0;font-size:15.5px;font-weight:650;color:var(--text);line-height:1.3}',
+    '.base-card .rubrics{font-size:12.5px;color:var(--primary);font-weight:500}',
+    '.base-card .meta{font-size:12.5px;color:var(--muted);line-height:1.45}',
+    '.base-card .owner{font-size:12.5px;color:var(--ok);display:flex;align-items:flex-start;gap:5px;line-height:1.4}',
+    '.base-card .owner svg{width:13px;height:13px;flex:none;margin-top:2px}',
+    '.base-card .acts{display:flex;gap:7px;flex-wrap:wrap;margin-top:8px;padding-top:10px;border-top:1px dashed var(--line)}',
+    '.base-card .acts button{display:inline-flex;align-items:center;gap:5px;padding:7px 12px;border-radius:9px;border:1px solid transparent;cursor:pointer;font:inherit;font-size:12px;font-weight:650;transition:filter .12s,background .15s,border-color .15s}',
+    '.base-card .acts button svg{width:13px;height:13px}',
+    '.base-card .mk{background:rgba(242,101,34,.14);color:var(--primary);border-color:rgba(242,101,34,.4)}',
+    '.base-card .mk:hover{background:var(--primary);color:#fff;border-color:transparent}',
+    '.base-card .send{background:var(--primary);color:#fff;border-color:transparent}',
+    '.base-card .send:hover{background:var(--primary-dark)}',
+    '.base-card .del{background:var(--surface2);color:var(--danger);border-color:var(--line)}',
+    '.base-card .del:hover{background:rgba(248,113,113,.12);border-color:rgba(248,113,113,.3)}',
+    '.base-empty{text-align:center;padding:60px 20px;color:var(--muted);font-size:14px;line-height:1.65}',
+    '.base-empty .big{display:flex;align-items:center;justify-content:center;margin-bottom:10px}',
+    '.base-empty .big svg{width:56px;height:56px;opacity:.45}',
+
+    '/* ── Модал отправки открытки ── */',
     '.send-modal{position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px}',
-    '.send-modal .box{background:#1e293b;border-radius:10px;padding:20px;max-width:440px;width:100%;color:#e2e8f0}',
-    '.send-modal h3{margin:0 0 12px;font-size:16px}',
-    '.send-modal label{display:block;font-size:12px;color:#94a3b8;margin:10px 0 4px}',
-    '.send-modal input,.send-modal select,.send-modal textarea{width:100%;background:rgba(0,0,0,.25);border:1px solid rgba(255,255,255,.12);border-radius:5px;color:#e2e8f0;padding:8px;font-size:13px;font-family:inherit;box-sizing:border-box}',
-    '.send-modal textarea{min-height:74px;resize:vertical}',
+    '.send-modal .box{background:var(--surface2);border:1px solid var(--line);border-radius:20px;padding:22px;max-width:440px;width:100%;color:var(--text);box-shadow:0 24px 70px rgba(0,0,0,.5)}',
+    '.send-modal h3{margin:0 0 14px;font-size:18px;font-weight:700;color:var(--text)}',
+    '.send-modal label{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px}',
+    '.send-modal input,.send-modal select,.send-modal textarea{width:100%;background:rgba(0,0,0,.25);border:1px solid var(--line);border-radius:8px;color:var(--text);padding:8px 10px;font:inherit;font-size:13px;box-sizing:border-box;outline:none}',
+    '.send-modal input:focus,.send-modal select:focus,.send-modal textarea:focus{border-color:var(--primary);box-shadow:0 0 0 4px rgba(242,101,34,.16)}',
+    '.send-modal select option{background:#111111;color:var(--text)}',
+    '.send-modal textarea{min-height:84px;resize:vertical}',
     '.send-modal .acts{display:flex;gap:8px;margin-top:14px;justify-content:flex-end}',
-    '.send-modal .acts button{padding:8px 16px;border-radius:6px;border:none;cursor:pointer;font-weight:600;font-size:13px}',
-    '.send-modal .acts .cancel{background:rgba(255,255,255,.06);color:#e2e8f0}',
-    '.send-modal .acts .go{background:#16a34a;color:#fff}',
-    '.send-modal .err{color:#f87171;font-size:12px;margin-top:8px;min-height:14px}',
-    '.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#1e293b;color:#e2e8f0;padding:10px 18px;border-radius:6px;font-size:13px;z-index:99999;box-shadow:0 4px 12px rgba(0,0,0,.4)}',
-    'button.savebtn{background:rgba(37,99,235,.15);color:#93c5fd;border:1px solid rgba(37,99,235,.3);border-radius:4px;padding:3px 8px;cursor:pointer;font-size:11px;font-weight:600}',
-    'button.savebtn:hover{background:rgba(37,99,235,.25)}'
+    '.send-modal .acts button{padding:9px 18px;border-radius:9px;border:1px solid transparent;cursor:pointer;font:inherit;font-weight:650;font-size:13px}',
+    '.send-modal .acts .cancel{background:var(--surface3);color:var(--text)}',
+    '.send-modal .acts .cancel:hover{filter:brightness(1.15)}',
+    '.send-modal .acts .go{background:var(--primary);color:#fff}',
+    '.send-modal .acts .go:hover{background:var(--primary-dark)}',
+    '.send-modal .err{color:var(--danger);font-size:12px;margin-top:8px;min-height:14px}',
+
+    '/* ── Тост ── */',
+    '.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--surface3);border:1px solid var(--line);color:var(--text);padding:11px 18px;border-radius:999px;font-size:13px;z-index:99999;box-shadow:0 12px 32px rgba(0,0,0,.45)}',
+
+    '/* ── Кнопка «в Базу» в карточках парсинга ── */',
+    'button.savebtn{background:rgba(242,101,34,.14);color:var(--primary);border:1px solid rgba(242,101,34,.35);border-radius:8px;padding:6px 11px;cursor:pointer;font:inherit;font-size:11.5px;font-weight:650}',
+    'button.savebtn:hover{background:var(--primary);color:#fff;border-color:transparent}'
   ].join('\n');
   document.head.appendChild(css);
 
@@ -59,29 +113,44 @@
 
   function toast(msg){var t=document.createElement('div');t.className='toast';t.textContent=msg;document.body.appendChild(t);setTimeout(function(){t.remove();},2600);}
 
-  var sideEl=null, mainEl=null, loaded=false;
+  var sideEl=null, mainEl=null, allCards=[], searchTerm='';
+
+  function plural(n){
+    var n10=n%10, n100=n%100;
+    if(n10===1&&n100!==11)return 'карточка';
+    if(n10>=2&&n10<=4&&(n100<12||n100>14))return 'карточки';
+    return 'карточек';
+  }
 
   function buildSide(){
     if(!sideEl)return;
-    sideEl.className='base-side';
-    var ultra=hasUltra();
+    FEATS=window.FRACS_FEATURES||FEATS||[];
+    /* Класс side-panel обязателен: по нему переключаются вкладки. */
+    sideEl.className='side-panel base-side';
     sideEl.innerHTML=
+      '<span class="tab-pill">'+ICON.db+'База</span>'+
       '<div class="box">'+
-        '<button class="btn" id="baseRefresh">↻ Обновить базу</button>'+
+        '<button class="btn" id="baseRefresh">'+ICON.refresh+'Обновить базу</button>'+
         '<div class="hint">Карточки сохраняйте кнопкой «в Базу» в результатах парсинга. '+
-        (hasOwners()?'На вашем тарифе видна информация о владельцах.':'На тарифе PRO будет видна информация о владельцах после парсинга.')+'</div>'+
+        (hasOwners()?'На вашем тарифе видна информация о владельцах.':'Информация о владельцах доступна на тарифе PRO.')+'</div>'+
       '</div>'+
-      '<div>'+
-        '<h3>Telegram Business</h3>'+
-        '<div class="box"><div class="tg-bs-state" id="bsState">Загрузка…</div></div>'+
-      '</div>'+
-      (ultra?
-        '<div>'+
-          '<h3>Шаблоны сообщений</h3>'+
-          '<div class="box" id="tplBox"></div>'+
-          '<div class="hint">Подставляйте {company} — заменится на название. Один шаблон — одно поле.</div>'+
-        '</div>':'');
+      '<div class="base-sec">'+
+        '<h3>Telegram</h3>'+
+        '<div class="box"><div class="box-title">Telegram Business</div><div class="tg-bs-state" id="bsState">Загрузка…</div></div>'+
+        '<label class="field"><span>Открывать в</span>'+
+          '<select id="baseWaMode"><option value="web">Telegram Web (в браузере)</option><option value="app">Приложение (t.me)</option></select></label>'+
+        '<div class="box"><div class="box-title">Шаблоны сообщений</div><div id="tplBox"></div>'+
+          '<div class="hint">Подставляйте {company} — заменится на название. Один шаблон — одно поле.</div></div>'+
+      '</div>';
     var ref=$('baseRefresh'); if(ref)ref.onclick=function(){load();};
+    var mode=$('baseWaMode');
+    if(mode){
+      try{var m=localStorage.getItem('wa_mode'); if(m)mode.value=m;}catch(e){}
+      mode.onchange=function(){
+        try{localStorage.setItem('wa_mode',mode.value);}catch(e){}
+        var w=document.getElementById('waMode'); if(w)w.value=mode.value;
+      };
+    }
     renderTpl();
     loadBsState();
   }
@@ -90,10 +159,14 @@
     var box=$('tplBox'); if(!box)return;
     var tpls=ensureTpl();
     box.innerHTML=tpls.map(function(t,i){
-      return '<div class="tpl-row"><textarea data-i="'+i+'">'+esc(t)+'</textarea><button data-del="'+i+'" title="Удалить">×</button></div>';
-    }).join('')+'<button class="btn ghost" id="tplAdd" style="margin-top:6px">+ Добавить</button>';
+      return '<div class="tpl-row"><textarea data-i="'+i+'" placeholder="Текст сообщения…">'+esc(t)+'</textarea><button type="button" data-del="'+i+'" title="Удалить">×</button></div>';
+    }).join('')+'<button type="button" class="btn ghost" id="tplAdd">+ Добавить</button>';
     box.querySelectorAll('textarea').forEach(function(ta){
       ta.onblur=function(){var i=+ta.getAttribute('data-i');var a=loadTpl();a[i]=ta.value;saveTpl(a);};
+      var grow=function(){ta.style.height='auto';ta.style.height=Math.max(74,ta.scrollHeight+4)+'px';};
+      ta.addEventListener('input',grow);
+      grow();
+      if(window.requestAnimationFrame)requestAnimationFrame(grow);
     });
     box.querySelectorAll('button[data-del]').forEach(function(b){
       b.onclick=function(){var i=+b.getAttribute('data-del');var a=loadTpl();a.splice(i,1);if(!a.length)a=[''];saveTpl(a);renderTpl();};
@@ -118,52 +191,89 @@
 
   function load(){
     if(!mainEl)return;
-    loaded=true;
-    mainEl.className='base-main';
-    mainEl.innerHTML='<div class="base-empty">Загрузка базы…</div>';
+    FEATS=window.FRACS_FEATURES||FEATS||[];
+    /* Класс work-panel обязателен: по нему переключаются вкладки. */
+    mainEl.className='work-panel base-main';
+    mainEl.innerHTML=renderHead(0)+'<div class="base-empty" id="baseEmpty">Загрузка базы…</div><div class="base-grid" id="baseGrid"></div>';
+    var s=$('baseSearch');
+    if(s)s.addEventListener('input',function(){searchTerm=this.value;applyFilter();});
     fetch('/api/cards').then(function(r){return r.json()}).then(function(d){
-      if(!d||!d.ok){mainEl.innerHTML='<div class="base-empty">'+((d&&d.message)||'Не удалось загрузить базу. Проверьте подписку.')+'</div>';return;}
+      if(!d||!d.ok){var e=$('baseEmpty');if(e)e.innerHTML=esc((d&&d.message)||'Не удалось загрузить базу. Проверьте подписку.');return;}
       FEATS=d.features||FEATS;
       window.FRACS_FEATURES=FEATS;
       renderCards(d.cards||[]);
-    }).catch(function(){mainEl.innerHTML='<div class="base-empty">Нет связи с сервером.</div>';});
+    }).catch(function(){var e=$('baseEmpty');if(e)e.textContent='Нет связи с сервером.';});
   }
 
-  function renderCards(cards){
-    if(!cards.length){mainEl.innerHTML='<div class="base-empty">База пуста.<br><br>Сохраняйте карточки кнопкой «в Базу» в результатах парсинга — они появятся здесь.</div>';return;}
-    var ultra=hasUltra();
-    var html='<div class="base-grid">'+cards.map(function(c){
-      var d=c.data||{}, ow=d.owner||{}, contacts=d.contacts||{};
-      var ownerHtml=(hasOwners()&&(ow.name||ow.phone||ow.email))?'<div class="owner">👤 '+esc([ow.name,ow.phone,ow.email].filter(Boolean).join(' · '))+'</div>':'';
-      var acts='';
-      if(ultra){
-        acts=c.postcardBuilt
-          ? '<button class="send" data-id="'+esc(c.id)+'" data-name="'+esc(d.name||'')+'">Отправить открытку</button>'
-          : '<button class="mk" data-id="'+esc(c.id)+'">Собрать макет</button>';
-      }
-      acts+='<button class="del" data-del="'+esc(c.id)+'">Удалить</button>';
-      var conn=[];
-      if(contacts.phone)conn.push(esc(contacts.phone));
-      if(contacts.telegram)conn.push('TG '+esc(contacts.telegram));
-      if(contacts.email)conn.push(esc(contacts.email));
-      return '<div class="base-card">'+
-        '<h4>'+esc(d.name||'—')+'</h4>'+
-        (d.rubrics&&d.rubrics.length?'<div class="meta">'+esc(d.rubrics.join(' · '))+'</div>':'')+
-        (d.address?'<div class="meta">'+esc([d.address,d.city].filter(Boolean).join(', '))+'</div>':'')+
-        (conn.length?'<div class="meta">'+conn.join(' · ')+'</div>':'')+
-        ownerHtml+
-        '<div class="acts">'+acts+'</div>'+
-      '</div>';
-    }).join('')+'</div>';
-    mainEl.innerHTML=html;
-    mainEl.querySelectorAll('button[data-id]').forEach(function(b){
+  function renderHead(count){
+    return '<div class="base-head">'+
+      '<div><h2>База</h2><p>Сохранённые карточки и отправка открыток через Telegram</p></div>'+
+      '<div class="base-tools"><span class="base-count" id="baseCount">'+count+' '+plural(count)+'</span>'+
+      '<input id="baseSearch" type="search" placeholder="Поиск по базе…" autocomplete="off" value="'+esc(searchTerm||'')+'"></div>'+
+    '</div>';
+  }
+
+  function renderCards(cards){ allCards=cards||[]; applyFilter(); }
+
+  function cardHtml(c){
+    var d=c.data||{}, ow=d.owner||{}, contacts=d.contacts||{};
+    var ownerHtml=(hasOwners()&&(ow.name||ow.phone||ow.email))?'<div class="owner">'+ICON.user+'<span>'+esc([ow.name,ow.phone,ow.email].filter(Boolean).join(' · '))+'</span></div>':'';
+    var acts='';
+    if(hasUltra()){
+      acts=c.postcardBuilt
+        ? '<button class="send" data-id="'+esc(c.id)+'" data-name="'+esc(d.name||'')+'">'+ICON.send+'Отправить открытку</button>'
+        : '<button class="mk" data-id="'+esc(c.id)+'">'+ICON.layout+'Собрать макет</button>';
+    }
+    acts+='<button class="del" data-del="'+esc(c.id)+'">'+ICON.trash+'Удалить</button>';
+    var conn=[];
+    if(contacts.phone)conn.push(esc(contacts.phone));
+    if(contacts.telegram)conn.push('TG '+esc(contacts.telegram));
+    if(contacts.email)conn.push(esc(contacts.email));
+    return '<article class="base-card">'+
+      '<h4>'+esc(d.name||'—')+'</h4>'+
+      (d.rubrics&&d.rubrics.length?'<div class="rubrics">'+esc(d.rubrics.join(' · '))+'</div>':'')+
+      (d.address?'<div class="meta">'+esc([d.address,d.city].filter(Boolean).join(', '))+'</div>':'')+
+      (conn.length?'<div class="meta">'+conn.join(' · ')+'</div>':'')+
+      ownerHtml+
+      '<div class="acts">'+acts+'</div>'+
+    '</article>';
+  }
+
+  function applyFilter(){
+    var grid=$('baseGrid'), empty=$('baseEmpty'), countEl=$('baseCount');
+    if(!grid||!empty)return;
+    var term=(searchTerm||'').trim().toLowerCase();
+    var list=allCards.filter(function(c){
+      if(!term)return true;
+      var d=c.data||{}, ow=d.owner||{}, ct=d.contacts||{};
+      var blob=[d.name,d.address,d.city,(d.rubrics||[]).join(' '),ct.phone,ct.telegram,ct.email,ow.name,ow.phone].join(' ').toLowerCase();
+      return blob.indexOf(term)>=0;
+    });
+    grid.innerHTML=list.map(cardHtml).join('');
+    if(!allCards.length){
+      empty.style.display='block';
+      empty.innerHTML='<div class="big">'+ICON.db+'</div>База пуста.<br><br>Сохраняйте карточки кнопкой «в Базу» в результатах парсинга — они появятся здесь.';
+    }else if(!list.length){
+      empty.style.display='block';
+      empty.textContent='Ничего не найдено по запросу.';
+    }else{
+      empty.style.display='none';
+      empty.innerHTML='';
+    }
+    if(countEl)countEl.textContent=allCards.length+' '+plural(allCards.length);
+    wireCards();
+  }
+
+  function wireCards(){
+    var grid=$('baseGrid'); if(!grid)return;
+    grid.querySelectorAll('button[data-id]').forEach(function(b){
       b.onclick=function(){
         var id=b.getAttribute('data-id');
-        if(b.className.indexOf('mk')>=0){assembleCard(id);}
-        else if(b.className.indexOf('send')>=0){openSendModal(id,b.getAttribute('data-name')||'');}
+        if(b.classList.contains('mk'))assembleCard(id);
+        else if(b.classList.contains('send'))openSendModal(id,b.getAttribute('data-name')||'');
       };
     });
-    mainEl.querySelectorAll('button[data-del]').forEach(function(b){
+    grid.querySelectorAll('button[data-del]').forEach(function(b){
       b.onclick=function(){delCard(b.getAttribute('data-del'));};
     });
   }
@@ -206,9 +316,20 @@
   });
 
   // Загрузка при первом показе таба «База» (rail кнопка).
+  function growTemplates(){
+    var box=$('tplBox'); if(!box)return;
+    box.querySelectorAll('textarea').forEach(function(ta){
+      ta.style.height='auto';
+      ta.style.height=Math.max(74,ta.scrollHeight+4)+'px';
+    });
+  }
   document.addEventListener('click',function(e){
     var btn=e.target.closest && e.target.closest('.rail button[data-tab="base"]');
-    if(btn && !loaded){load();}
+    if(!btn)return;
+    // Перерисовываем панель под текущий тариф: на старте features ещё не загрузились.
+    if(sideEl)buildSide();
+    load();
+    setTimeout(growTemplates,0);
   });
 
   // ── Модал отправки открытки ──
