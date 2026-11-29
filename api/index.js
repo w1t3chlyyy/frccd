@@ -333,10 +333,12 @@ async function extendSubscription(userId, days, planId) {
     const patch = { subscription_until: until };
     if (planId !== void 0 || !u.planId) patch.plan_id = nextPlanId;
     const r = await sb().from("users").update(patch).eq("id", userId).select("*").single();
+    await resetRateLimit(`maps-cooldown:${userId}`);
     return userOf(check(r, "extendSubscription"));
   }
   const updated = { ...u, subscriptionUntil: until, planId: nextPlanId };
   memUsers.set(userId, updated);
+  await resetRateLimit(`maps-cooldown:${userId}`);
   return withAdmin({ ...updated });
 }
 async function findUser(q) {
@@ -610,6 +612,16 @@ async function rateLimit(key, max, windowMs, failClosed = false) {
   if (entry.count >= max) return false;
   entry.count++;
   return true;
+}
+async function resetRateLimit(key) {
+  if (useSupabase) {
+    try {
+      await sb().from("rate_limits").delete().eq("key", key);
+    } catch {
+    }
+    return;
+  }
+  memLimits.delete(key);
 }
 async function consumeBudgetWindow(key, cost, max, windowMs, failClosed = true) {
   const safeCost = Math.max(1, Math.round(cost));
@@ -3703,7 +3715,7 @@ function parseCardUrl(messages) {
   const text = messages.map((m) => typeof m?.content === "string" ? m.content : "").join("\n");
   const m2gis = text.match(/https:\/\/2gis\.(?:ru|kz|by|az|kg|uz|cz|eg|it|sa|com\.cy|ae|cl|qa|om|bh|kw|iq)\/(?:[^/\s]+\/)?firm\/(\d+)/i);
   if (m2gis) return { kind: "2gis", url: m2gis[0], id: m2gis[1] };
-  const myandex = text.match(/https:\/\/yandex\.(?:ru|com)\/maps\/(?:org|business)\/[^/?#\s]+/i);
+  const myandex = text.match(/https:\/\/(?:[a-z0-9-]+\.)?yandex\.(?:ru|com|by|kz)\/(?:maps|org|business|navi)\/[^/?#\s]+[^\s]*/i) || text.match(/https:\/\/yandex\.ru\/maps\/\?[^\s]+/i);
   if (myandex) return { kind: "yandex", url: myandex[0] };
   return null;
 }
@@ -3737,24 +3749,48 @@ async function fetch2gisCard(firmId) {
 }
 async function fetchYandexCard(cardUrl) {
   try {
-    const resp = await fetch(cardUrl, { signal: AbortSignal.timeout(1e4), headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" } });
-    if (!resp.ok) return "";
+    const resp = await fetch(cardUrl, { signal: AbortSignal.timeout(1e4), headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" } });
+    if (!resp.ok) return "\u0414\u0410\u041D\u041D\u042B\u0415 \u041A\u0410\u0420\u0422\u041E\u0427\u041A\u0418 \u0411\u0418\u0417\u041D\u0415\u0421\u0410 (\u0438\u0441\u0442\u043E\u0447\u043D\u0438\u043A: \u042F\u043D\u0434\u0435\u043A\u0441 \u041A\u0430\u0440\u0442\u044B):\n\u0421\u0441\u044B\u043B\u043A\u0430: " + cardUrl;
     const html = await resp.text();
+    let name = "", address = "", phone = "", rating = "", reviewCount = 0;
     const m = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/i);
-    if (!m) return "";
-    const parsed = JSON.parse(m[1]);
-    const b = Array.isArray(parsed) ? parsed.find((x) => /LocalBusiness|Organization|Place/.test(String(x["@type"] ?? ""))) : parsed;
-    if (!b) return "";
+    if (m) {
+      try {
+        const parsed = JSON.parse(m[1]);
+        const b = Array.isArray(parsed) ? parsed.find((x) => /LocalBusiness|Organization|Place/.test(String(x["@type"] ?? ""))) : parsed;
+        if (b) {
+          name = b.name || "";
+          address = typeof b.address === "string" ? b.address : b.address?.streetAddress || b.address?.addressLocality || "";
+          phone = b.telephone || "";
+          rating = b.aggregateRating?.ratingValue || "";
+          reviewCount = b.aggregateRating?.reviewCount || 0;
+        }
+      } catch {
+      }
+    }
+    if (!name) {
+      const ogTitle = html.match(/<meta[^>]*property="og:title"[^>]*content="([^"]+)"/i);
+      if (ogTitle) name = ogTitle[1];
+      else {
+        const tMatch = html.match(/<title>([^<]+)<\/title>/i);
+        if (tMatch) name = tMatch[1].split("\u2014")[0].split("|")[0].trim();
+      }
+    }
+    if (!address) {
+      const ogDesc = html.match(/<meta[^>]*property="og:description"[^>]*content="([^"]+)"/i);
+      if (ogDesc) address = ogDesc[1];
+    }
     const lines = [
       "\u0414\u0410\u041D\u041D\u042B\u0415 \u041A\u0410\u0420\u0422\u041E\u0427\u041A\u0418 \u0411\u0418\u0417\u041D\u0415\u0421\u0410 (\u0438\u0441\u0442\u043E\u0447\u043D\u0438\u043A: \u042F\u043D\u0434\u0435\u043A\u0441 \u041A\u0430\u0440\u0442\u044B):",
-      `\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435: ${b.name ?? ""}`,
-      `\u0410\u0434\u0440\u0435\u0441: ${b.address?.streetAddress ?? b.address ?? ""}`,
-      `\u0422\u0435\u043B\u0435\u0444\u043E\u043D: ${b.telephone ?? ""}`,
-      `\u0420\u0435\u0439\u0442\u0438\u043D\u0433: ${b.aggregateRating?.ratingValue ?? ""} (${b.aggregateRating?.reviewCount ?? 0} \u043E\u0442\u0437\u044B\u0432\u043E\u0432)`
+      name ? `\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435: ${name}` : "",
+      address ? `\u0410\u0434\u0440\u0435\u0441: ${address}` : "",
+      phone ? `\u0422\u0435\u043B\u0435\u0444\u043E\u043D: ${phone}` : "",
+      rating ? `\u0420\u0435\u0439\u0442\u0438\u043D\u0433: ${rating} (${reviewCount} \u043E\u0442\u0437\u044B\u0432\u043E\u0432)` : "",
+      `\u0421\u0441\u044B\u043B\u043A\u0430: ${cardUrl}`
     ];
-    return lines.filter((l) => !l.endsWith(": ") && !l.endsWith(": (0 \u043E\u0442\u0437\u044B\u0432\u043E\u0432)")).join("\n");
+    return lines.filter(Boolean).join("\n");
   } catch {
-    return "";
+    return "\u0414\u0410\u041D\u041D\u042B\u0415 \u041A\u0410\u0420\u0422\u041E\u0427\u041A\u0418 \u0411\u0418\u0417\u041D\u0415\u0421\u0410 (\u0438\u0441\u0442\u043E\u0447\u043D\u0438\u043A: \u042F\u043D\u0434\u0435\u043A\u0441 \u041A\u0430\u0440\u0442\u044B):\n\u0421\u0441\u044B\u043B\u043A\u0430: " + cardUrl;
   }
 }
 function sanitizeAiBody(raw) {

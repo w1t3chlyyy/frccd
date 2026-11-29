@@ -775,7 +775,7 @@ function parseCardUrl(messages: any[]): { kind: '2gis' | 'yandex'; url: string; 
   const text = messages.map((m: any) => typeof m?.content === 'string' ? m.content : '').join('\n');
   const m2gis = text.match(/https:\/\/2gis\.(?:ru|kz|by|az|kg|uz|cz|eg|it|sa|com\.cy|ae|cl|qa|om|bh|kw|iq)\/(?:[^/\s]+\/)?firm\/(\d+)/i);
   if (m2gis) return { kind: '2gis', url: m2gis[0], id: m2gis[1] };
-  const myandex = text.match(/https:\/\/yandex\.(?:ru|com)\/maps\/(?:org|business)\/[^/?#\s]+/i);
+  const myandex = text.match(/https:\/\/(?:[a-z0-9-]+\.)?yandex\.(?:ru|com|by|kz)\/(?:maps|org|business|navi)\/[^/?#\s]+[^\s]*/i) || text.match(/https:\/\/yandex\.ru\/maps\/\?[^\s]+/i);
   if (myandex) return { kind: 'yandex', url: myandex[0] };
   return null;
 }
@@ -809,23 +809,51 @@ async function fetch2gisCard(firmId: string): Promise<string> {
 
 async function fetchYandexCard(cardUrl: string): Promise<string> {
   try {
-    const resp = await fetch(cardUrl, { signal: AbortSignal.timeout(10000), headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' } });
-    if (!resp.ok) return '';
+    const resp = await fetch(cardUrl, { signal: AbortSignal.timeout(10000), headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36' } });
+    if (!resp.ok) return 'ДАННЫЕ КАРТОЧКИ БИЗНЕСА (источник: Яндекс Карты):\nСсылка: ' + cardUrl;
     const html = await resp.text();
+    let name = '', address = '', phone = '', rating = '', reviewCount = 0;
+
     const m = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/i);
-    if (!m) return '';
-    const parsed = JSON.parse(m[1]);
-    const b: any = Array.isArray(parsed) ? parsed.find((x: any) => /LocalBusiness|Organization|Place/.test(String(x['@type'] ?? ''))) : parsed;
-    if (!b) return '';
+    if (m) {
+      try {
+        const parsed = JSON.parse(m[1]);
+        const b: any = Array.isArray(parsed) ? parsed.find((x: any) => /LocalBusiness|Organization|Place/.test(String(x['@type'] ?? ''))) : parsed;
+        if (b) {
+          name = b.name || '';
+          address = typeof b.address === 'string' ? b.address : (b.address?.streetAddress || b.address?.addressLocality || '');
+          phone = b.telephone || '';
+          rating = b.aggregateRating?.ratingValue || '';
+          reviewCount = b.aggregateRating?.reviewCount || 0;
+        }
+      } catch {}
+    }
+
+    if (!name) {
+      const ogTitle = html.match(/<meta[^>]*property="og:title"[^>]*content="([^"]+)"/i);
+      if (ogTitle) name = ogTitle[1];
+      else {
+        const tMatch = html.match(/<title>([^<]+)<\/title>/i);
+        if (tMatch) name = tMatch[1].split('—')[0].split('|')[0].trim();
+      }
+    }
+    if (!address) {
+      const ogDesc = html.match(/<meta[^>]*property="og:description"[^>]*content="([^"]+)"/i);
+      if (ogDesc) address = ogDesc[1];
+    }
+
     const lines = [
       'ДАННЫЕ КАРТОЧКИ БИЗНЕСА (источник: Яндекс Карты):',
-      `Название: ${b.name ?? ''}`,
-      `Адрес: ${b.address?.streetAddress ?? b.address ?? ''}`,
-      `Телефон: ${b.telephone ?? ''}`,
-      `Рейтинг: ${b.aggregateRating?.ratingValue ?? ''} (${b.aggregateRating?.reviewCount ?? 0} отзывов)`,
+      name ? `Название: ${name}` : '',
+      address ? `Адрес: ${address}` : '',
+      phone ? `Телефон: ${phone}` : '',
+      rating ? `Рейтинг: ${rating} (${reviewCount} отзывов)` : '',
+      `Ссылка: ${cardUrl}`,
     ];
-    return lines.filter((l) => !l.endsWith(': ') && !l.endsWith(': (0 отзывов)')).join('\n');
-  } catch { return ''; }
+    return lines.filter(Boolean).join('\n');
+  } catch {
+    return 'ДАННЫЕ КАРТОЧКИ БИЗНЕСА (источник: Яндекс Карты):\nСсылка: ' + cardUrl;
+  }
 }
 
 /** Чистим тело запроса: только модель из белого списка (или псевдоним Fracs AI), без stream/tools/plugins. */

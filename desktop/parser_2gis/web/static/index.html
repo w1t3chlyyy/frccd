@@ -796,7 +796,6 @@
       <!-- ОБУЧЕНИЕ work -->
       <div class="work-panel" data-panel="learn" hidden>
         <div class="learn-card">
-          <div class="learn-watermark"><span>ТЕКСТ</span><span>ОБУЧЕНИ</span><span>Я</span></div>
           <div id="learnBody" style="position:relative">
             <div class="learn-empty">Откройте раздел, чтобы загрузить уроки.</div>
           </div>
@@ -1134,8 +1133,8 @@
     // PRO/Ultra — также требуется поиск владельцев. Сервер дополнительно проверяет и отфильтровывает owner на Start.
     (window.__recsById=window.__recsById||{})[id]=r;
     var _hasOwnerData=Boolean(r.owner&&(r.owner.name||r.owner.phone||r.owner.email||r.owner.inn));
-    var _fullParsed=Boolean(r.ymaps&&(!_hasOwn||_hasOwnerData));
-    var _saveTitle=_hasOwn?'Доступно после полного парсинга: 2ГИС + Яндекс Карты + владельцы':'Доступно после парсинга: 2ГИС + Яндекс Карты';
+    var _fullParsed=Boolean(r.name&&(r.url||r.ymaps||r.phone)&&(!_hasOwn||_hasOwnerData));
+    var _saveTitle=_hasOwn?'Доступно после парсинга + владельцы':'Доступно после парсинга';
     var _savebtn=_fullParsed
       ?'<button class="savebtn" data-id="'+esc(id)+'" title="Сохранить карточку в Базу">в Базу</button>'
       :'<button class="savebtn" disabled title="'+_saveTitle+'">в Базу</button>';
@@ -1667,6 +1666,15 @@
     });
     if(tab==='learn') loadLearn();
     if(tab==='tg' && typeof window.tgRender==='function') window.tgRender();
+    if(tab==='ai'){
+      var inp=$('aiPrompt'); if(inp)inp.value='';
+      if(typeof chatCreate==='function'){
+        var cur=activeChat();
+        if(!cur||(cur.msgs&&cur.msgs.length>0)){
+          chatCreate(true);
+        }
+      }
+    }
   }
   [].forEach.call(document.querySelectorAll('.rail button[data-tab]'),function(b){
     b.addEventListener('click',function(){setTab(b.getAttribute('data-tab'));});

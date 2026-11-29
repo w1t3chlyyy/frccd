@@ -262,11 +262,13 @@ export async function extendSubscription(userId: string, days: number, planId?: 
     const patch: Record<string, unknown> = { subscription_until: until };
     if (planId !== undefined || !u.planId) patch.plan_id = nextPlanId;
     const r = await sb().from('users').update(patch).eq('id', userId).select('*').single();
+    await resetRateLimit(`maps-cooldown:${userId}`);
     return userOf(check(r, 'extendSubscription'));
   }
 
   const updated: User = { ...u, subscriptionUntil: until, planId: nextPlanId };
   memUsers.set(userId, updated);
+  await resetRateLimit(`maps-cooldown:${userId}`);
   return withAdmin({ ...updated });
 }
 
@@ -608,6 +610,16 @@ export async function rateLimit(key: string, max: number, windowMs: number, fail
   if (entry.count >= max) return false;
   entry.count++;
   return true;
+}
+
+export async function resetRateLimit(key: string): Promise<void> {
+  if (useSupabase) {
+    try {
+      await sb().from('rate_limits').delete().eq('key', key);
+    } catch {}
+    return;
+  }
+  memLimits.delete(key);
 }
 
 /** Потребляет `cost` единиц сложности из оконного бюджета `key` (таблица `rate_limits`).
