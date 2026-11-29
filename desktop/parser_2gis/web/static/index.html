@@ -592,6 +592,7 @@
     <button data-tab="tg" title="Telegram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21 4 3 11l5 2 2 6 3-4 5 4z"/><path d="m8 13 9-6"/></svg></button>
     <button data-tab="learn" title="Обучение"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 6c-2-1.2-5-1.6-8-1.6v14c3 0 6 .4 8 1.6 2-1.2 5-1.6 8-1.6v-14c-3 0-6 .4-8 1.6z"/><path d="M12 6v14"/></svg></button>
     <button data-tab="ai" title="AI-Агент"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="4" y="7" width="16" height="12" rx="3"/><path d="M12 7V4M9 13h.01M15 13h.01M9 17h6"/><circle cx="12" cy="3" r="1"/></svg></button>
+    <button data-tab="base" title="База — сохранённые карточки и рассылка открыток"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/><path d="M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg></button>
     <div class="spacer"></div>
     <button id="rail-lic" title="Лицензия / Подписка"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/><path d="M14 8.5a2.5 2 0 0 0-2-1c-1.4 0-2.5.8-2.5 2s1.1 1.6 2.5 2 2.5.8 2.5 2-1.1 2-2.5 2a2.5 2 0 0 1-2-1M12 6.5v11"/></svg></button>
   </nav>
@@ -737,6 +738,7 @@
         <button class="btn-run" id="tgGo" data-i18n="run">Запустить</button>
       </div>
     </div>
+    <div class="side-panel" data-panel="base" hidden></div>
   </aside>
 
   <main class="main">
@@ -908,6 +910,7 @@
           </div>
         </div>
       </div>
+      <div class="work-panel" data-panel="base" hidden></div>
     </div>
   </main>
   </div>
@@ -1142,10 +1145,17 @@
     var blob=((r.name||'')+' '+(r.address||'')+' '+(r.city||'')+' '+((r.rubrics||[]).join(' '))+' '+(c.phone||'')).toLowerCase();
     var id=bizId(r), st=CONTACTS[id]||{}, done=st.status==='contacted', fav=!!FAVS[id];
     var favbtn='<button class="favbtn'+(fav?' on':'')+'" data-id="'+esc(id)+'" title="'+(fav?'Убрать из избранного':'В избранное')+'"><svg viewBox="0 0 24 24"><path d="M12 2l3 7h7l-5.5 4 2 7L12 16l-6.5 4 2-7L2 9h7z"/></svg></button>';
+    var _feats=window.FRACS_FEATURES||[];
+    var _mkOk=_feats.indexOf('ai_provider')>=0||_feats.indexOf('fracs_ai')>=0||_feats.indexOf('ai')>=0;
+    var _mkbtn=_mkOk?'<button class="mkbtn" data-id="'+esc(id)+'" title="AI соберёт макет сайта по этой карточке">Собрать макет</button>':'';
+    // «в Базу» — сохранение карточки на сервер (страница «База»). Доступно на всех тарифах
+    // с 'cards'; rec кэшируется в window.__recsById для обработчика клика в base.js.
+    (window.__recsById=window.__recsById||{})[id]=r;
+    var _savebtn='<button class="savebtn" data-id="'+esc(id)+'" title="Сохранить карточку в Базу">в Базу</button>';
     var foot='<div class="cardfoot">'+
       '<button class="markbtn'+(done?' on':'')+'" data-id="'+esc(id)+'">'+t(done?'mark_on':'mark')+'</button>'+
       '<input class="note" data-id="'+esc(id)+'" placeholder="'+t('note_ph')+'" value="'+esc(st.note||'')+'">'+
-      '<button class="mkbtn" data-id="'+esc(id)+'" title="AI соберёт макет сайта по этой карточке">Собрать макет</button></div>';
+      _savebtn+_mkbtn+'</div>';
     return '<article class="card'+(done?' done':'')+'" data-s="'+esc(blob)+'">'+
       '<div class="card-head"><h2>'+esc(r.name)+'</h2>'+rating+favbtn+'</div>'+rub+
       (meta.length?'<div class="meta">'+meta.join(', ')+'</div>':'')+ownerHtml+
@@ -2598,6 +2608,18 @@
             }
           }
           activeBotTurn=null;
+          // База: после сборки макета — если запущено из карточки Базы (window.__aiCardId),
+          // загружаем postcard.png на сервер → postcardBuilt=true → кнопка «собрать макет»
+          // превращается в «отправить открытку» на странице База.
+          if(window.__aiCardId && currentJob){
+            var _cid=window.__aiCardId; window.__aiCardId=null;
+            fetch('/api/ai/download/'+currentJob+'?type=png').then(function(r){return r.blob()}).then(function(b){
+              var fr=new FileReader(); fr.onload=function(){
+                var b64=String(fr.result||'').split(',')[1];
+                if(b64) fetch('/api/cards/'+_cid+'/postcard',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({png:b64})}).catch(function(){});
+              }; fr.readAsDataURL(b);
+            }).catch(function(){});
+          }
         }else if(d.status==='failed'){
           if(activeBotTurn&&activeBotTurn.isConnected&&logs.length){
             updateBotTurn(activeBotTurn,{stage:st,logs:logs});
@@ -3065,7 +3087,8 @@
       base_url:ls('fracsAiBaseUrl')
     };
   };
-  window.aiRunFromCard=function(rec){
+  window.aiRunFromCard=function(rec, cardId){
+    window.__aiCardId = cardId || null;   // База: для загрузки postcard после сборки (poll-done hook)
     try{
       if(window.setTab)window.setTab('ai');
       chatCreate(true);   // сайт по карточке бизнеса — в новом чате
@@ -3178,3 +3201,4 @@
 })();
 </script>
 <script src="/static/tgsend.js"></script>
+<script src="/static/base.js"></script>

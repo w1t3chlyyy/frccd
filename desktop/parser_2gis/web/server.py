@@ -425,6 +425,46 @@ def create_app():
                             'message': 'Не удалось загрузить уроки. Проверьте подключение.'}), 502
         return jsonify({'ok': True, 'lessons': res.get('lessons') or []})
 
+    # ── База: сохранённые карточки + отправка открыток через Telegram Business ──
+    # Прокси к /api/app/cards и /api/app/business/state сайта Fracs с ключом лицензии.
+    # Старт — только сохранение; PRO — видно владельцев (сервер сам фильтрует owner в data);
+    # Ultra — кнопка «собрать макет» → после сборки «отправить открытку» через бизнес-бота.
+
+    @app.route('/api/cards', methods=['GET'])
+    def api_cards_list():
+        """Список карточек пользователя (База)."""
+        return jsonify(fracs_license.app_fetch('/api/app/cards', method='GET'))
+
+    @app.route('/api/cards', methods=['POST'])
+    def api_cards_save():
+        """Сохранить карточку в Базу. Тело: {data: {name, address, contacts, owner, ...}}."""
+        data = request.get_json(force=True, silent=True) or {}
+        return jsonify(fracs_license.app_fetch('/api/app/cards', payload=data))
+
+    @app.route('/api/cards/<card_id>', methods=['DELETE'])
+    def api_cards_delete(card_id):
+        """Удалить карточку из Базы."""
+        return jsonify(fracs_license.app_fetch(f'/api/app/cards/{card_id}', method='DELETE'))
+
+    @app.route('/api/cards/<card_id>/postcard', methods=['POST'])
+    def api_cards_postcard(card_id):
+        """Загрузить открытку (base64 PNG) к карточке — после сборки макета AI-агентом.
+        Тело: {png: base64, demoSlug?: string}. Только Ultra."""
+        data = request.get_json(force=True, silent=True) or {}
+        return jsonify(fracs_license.app_fetch(f'/api/app/cards/{card_id}/postcard', payload=data))
+
+    @app.route('/api/cards/<card_id>/send', methods=['POST'])
+    def api_cards_send(card_id):
+        """Отправить открытку через Telegram Business (от имени пользователя).
+        Тело: {recipient, message}. Только Ultra + Premium + business_connection."""
+        data = request.get_json(force=True, silent=True) or {}
+        return jsonify(fracs_license.app_fetch(f'/api/app/cards/{card_id}/send', payload=data))
+
+    @app.route('/api/business/state', methods=['GET'])
+    def api_business_state():
+        """Статус подключения Telegram Business: {connected, isPremium, botUsername, hasUltra}."""
+        return jsonify(fracs_license.app_fetch('/api/app/business/state', method='GET'))
+
     @app.route('/api/stop', methods=['POST'])
     def api_stop():
         job.stop()

@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import { config, loadTokenPacks } from './config.ts';
 import {
   bindLoginToken, createLoginToken, upsertTgUser, findUser, getUser, extendSubscription, setSubscription, listRecentUsers, isSubscribed,
+  setBusinessConnection, clearBusinessConnection,
   getPlans, updatePlan, resetPlans, getTraining, addLesson, updateLesson, deleteLesson, getRequiredChannels,
   aiTokensGet, aiTokensAdd, refundBudgetWindow, type User,
 } from './db.ts';
@@ -43,6 +44,44 @@ export async function notify(tgId: number | null, text: string, extra: Record<st
   } catch (e) {
     console.error('[bot] sendMessage', e);
     return false;
+  }
+}
+
+/** sendPhoto через Telegram Business: бот шлёт открытку (PNG) от имени пользователя
+ *  в выбранный чат. businessConnectionId — из users.business_connection_id (webhook
+ *  update.business_connection). chatId — получатель (@username или числовой id).
+ *  photo — Buffer PNG (postcard.png из cards.postcard_data). */
+export async function businessSendPhoto(businessConnectionId: string, chatId: string, png: Buffer, caption: string): Promise<{ ok: boolean; error?: string; error_code?: number }> {
+  if (!config.botToken || !businessConnectionId) return { ok: false, error: 'no_business_connection' };
+  try {
+    const form = new FormData();
+    form.append('business_connection_id', businessConnectionId);
+    form.append('chat_id', chatId);
+    form.append('caption', caption);
+    form.append('photo', new Blob([new Uint8Array(png)], { type: 'image/png' }), 'postcard.png');
+    const r = await fetch(`https://api.telegram.org/bot${config.botToken}/sendPhoto`, {
+      method: 'POST',
+      body: form,
+      signal: AbortSignal.timeout(30_000),
+    });
+    const j = await r.json();
+    return { ok: !!j.ok, error: j.description, error_code: j.error_code };
+  } catch (e: any) {
+    console.error('[bot] businessSendPhoto', e);
+    return { ok: false, error: String(e?.message || e) };
+  }
+}
+
+/** sendMessage через Telegram Business — fallback, если открытки ещё нет (макет не собран):
+ *  шлём шаблонный текст + ссылку на видеообзор (slug.fracs.pro). */
+export async function businessSendMessage(businessConnectionId: string, chatId: string, text: string): Promise<{ ok: boolean; error?: string; error_code?: number }> {
+  if (!config.botToken || !businessConnectionId) return { ok: false, error: 'no_business_connection' };
+  try {
+    const j = await tg('sendMessage', { business_connection_id: businessConnectionId, chat_id: chatId, text }, 15_000);
+    return { ok: !!j.ok, error: j.description, error_code: j.error_code };
+  } catch (e: any) {
+    console.error('[bot] businessSendMessage', e);
+    return { ok: false, error: String(e?.message || e) };
   }
 }
 
@@ -741,6 +780,24 @@ async function handleSubCallback(cb: any) {
 }
 
 export async function handleUpdate(update: any) {
+  // Telegram Business: пользователь подключил/отключил бота Fracs к своему аккаунту.
+  // update.business_connection = {id, user:{id,is_premium}, is_enabled, date}.
+  // Сохраняем business_connection_id и is_premium по tg_id — через них бот шлёт открытки
+  // от имени пользователя (sendPhoto с business_connection_id). Без Premium Telegram не даст
+  // подключить бизнес-бота, но is_premium проверяем и на сервере (на всякий случай).
+  const bc = update?.business_connection;
+  if (bc) {
+    try {
+      const tgId = bc.user?.id ? Number(bc.user.id) : 0;
+      if (tgId) {
+        if (bc.is_enabled) await setBusinessConnection(tgId, String(bc.id), !!bc.user.is_premium);
+        else await clearBusinessConnection(tgId);
+      }
+    } catch (e: any) {
+      console.error('[bot] business_connection', e);
+    }
+    return;
+  }
   const cb = update?.callback_query;
   if (cb) {
     const cbData = String(cb.data || '');
@@ -914,7 +971,7 @@ export async function ensureWebhook() {
     const r = await tg('setWebhook', {
       url: `${config.appUrl}/api/bot/webhook`,
       secret_token: config.webhookSecret,
-      allowed_updates: ['message', 'callback_query'],
+      allowed_updates: ['message', 'callback_query', 'business_connection'],
     });
     if (!r.ok) throw new Error(`setWebhook: ${r.description}`);
     console.log(`[bot] webhook проверен/восстановлен: ${config.appUrl}/api/bot/webhook`);

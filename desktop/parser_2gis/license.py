@@ -107,7 +107,7 @@ def _verify_online(key: str) -> dict:
     `features` — список кодов возможностей тарифа пользователя (['base'],
     ['base','owners','training'], …); сайт отдаёт их в /api/app/verify.
     """
-    r = requests.post(_site() + '/api/app/verify', json={'key': key}, timeout=10)
+    r = requests.post(_site() + '/api/app/verify', json={'key': key, 'version': APP_VERSION}, timeout=10)
     if r.status_code >= 500:
         raise requests.RequestException(f'HTTP {r.status_code}')
     try:
@@ -160,6 +160,13 @@ def check(force: bool = False) -> dict:
                     # Сбрасываем кэшированное подтверждение, чтобы оффлайн-режим не обходил блокировку.
                     _save({'key': key} if reason == 'expired' else {})
                     state.update(reason=reason)
+                    # Серверная блокировка устаревшей версии (HTTP 426): сервер сам сравнил
+                    # APP_VERSION с minVersion и вернул update_required — поднимаем флаг для
+                    # web/server.py, чтобы все запросы → 426 → showUpdateDialog в UI.
+                    if reason == 'update_required':
+                        state['update_required'] = True
+                        state['latest_version'] = res.get('latest_version') or res.get('latestVersion') or ''
+                        state['download_url'] = res.get('download_url') or (_site() + '/app')
             except requests.RequestException:
                 checked_at = data.get('checked_at')
                 try:
@@ -265,23 +272,31 @@ def claim_parse_slot() -> dict:
         }
 
 
-def app_fetch(path: str, payload: dict[str, Any] | None = None) -> dict:
-    """POST к эндпоинту сайта /api/app/* с ключом лицензии — для программы
-    (например, /api/app/training). Возвращает JSON ответа; при сбое сети —
-    {'ok': False, 'error': 'offline'}. Не кэшируется: запросы тарифицируются
-    на стороне сайта, поэтому вызывающая сторона сама решает, когда звать.
-    """
+def app_fetch(path: str, payload: dict[str, Any] | None = None, method: str = 'POST') -> dict:
+    """HTTP-запрос к эндпоинту сайта /api/app/* с ключом лицензии — для программы
+    (База карточек, обучение, отправка открыток). method — POST (по умолчанию), GET, DELETE.
+    Ключ шлём и в Authorization: Bearer, и в body.key/params.key (orAuthKey на сервере
+    принимает оба). Возвращает JSON ответа; при сбое сети — {'ok': False, 'error': 'offline'}.
+    Не кэшируется: запросы тарифицируются на стороне сайта."""
     if _owner_mode():
         return {'ok': True, 'owner': True}
     site = _site()
     key = _load().get('key')
     if not site or not key:
         return {'ok': False, 'error': 'license'}
-    body: dict[str, Any] = {'key': key}
-    if payload:
-        body.update(payload)
+    headers = {'Authorization': f'Bearer {key}'}
     try:
-        r = requests.post(site + path, json=body, timeout=15)
+        if method == 'POST':
+            body: dict[str, Any] = {'key': key}
+            if payload:
+                body.update(payload)
+            r = requests.post(site + path, json=body, headers=headers, timeout=15)
+        elif method == 'DELETE':
+            r = requests.delete(site + path, headers=headers, timeout=15)
+        else:  # GET
+            params = dict(payload or {})
+            params['key'] = key
+            r = requests.get(site + path, params=params, headers=headers, timeout=15)
         try:
             data = r.json()
         except ValueError:

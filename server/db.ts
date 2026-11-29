@@ -16,6 +16,13 @@ export interface User {
   subscriptionUntil: string | null;
   /** Тариф, по которому выдана подписка (start/pro/ultra; legacy: month/quarter). */
   planId: string | null;
+  /** Telegram Business connection ID — если пользователь подключил бота к своему
+   *  Telegram-аккаунту через Business mode (нужен Telegram Premium). null = не подключён.
+   *  Через этот id бот шлёт sendPhoto/sendMessage от имени пользователя (открытки из Базы). */
+  businessConnectionId: string | null;
+  /** Premium-статус Telegram (из update.business_connection.user.is_premium).
+   *  Без Premium бизнес-бота подключить нельзя — Telegram сам не даст. */
+  isPremium: boolean;
 }
 
 export interface LoginToken {
@@ -116,6 +123,8 @@ const userOf = (r: any): User => withAdmin({
   createdAt: r.created_at,
   subscriptionUntil: r.subscription_until,
   planId: r.plan_id ?? null,
+  businessConnectionId: r.business_connection_id ?? null,
+  isPremium: !!r.is_premium,
 });
 
 export async function getUser(id: string): Promise<User | null> {
@@ -161,6 +170,8 @@ export async function upsertTgUser(from: { id: number; username?: string; first_
     createdAt: new Date().toISOString(),
     subscriptionUntil: null,
     planId: null,
+    businessConnectionId: null,
+    isPremium: false,
   };
   memUsers.set(id, newUser);
   memTgUsers.set(from.id, id);
@@ -196,6 +207,8 @@ export async function upsertEmailUser(email: string): Promise<User> {
     createdAt: new Date().toISOString(),
     subscriptionUntil: null,
     planId: null,
+    businessConnectionId: null,
+    isPremium: false,
   };
   memUsers.set(id, newUser);
   memEmailUsers.set(email, id);
@@ -804,6 +817,118 @@ export async function demoCounts(userId: string): Promise<{ day: number; total: 
   let day = 0, total = 0;
   for (const v of memDemos.values()) if (v.userId === userId) { total++; if (Date.now() - v.at < 86400_000) day++; }
   return { day, total };
+}
+
+/* ── База: сохранённые карточки после парсинга (таблица cards — supabase/cards.sql) ──
+   Старт — только сохранение карточек; PRO — видно владельцев (owner в data); Ultra —
+   кнопка «собрать макет» → после сборки «отправить открытку» через Telegram Business. */
+
+export interface CardRecord {
+  id: string;
+  userId: string;
+  createdAt: string;
+  /** Данные карточки 2ГИС/Яндекс: {name, address, city, rubrics, contacts, owner, url, rating, ...}. */
+  data: any;
+  /** base64 PNG открытки (после сборки макета AI-агентом). null = макет ещё не собран. */
+  postcardData: string | null;
+  /** Slug видеообзора (review.html) — публикуется AI-агентом через /api/app/demo. */
+  demoSlug: string | null;
+  postcardBuilt: boolean;
+}
+
+const memCards = new Map<string, CardRecord>();
+
+const cardOf = (r: any): CardRecord => ({
+  id: r.id,
+  userId: r.user_id,
+  createdAt: r.created_at,
+  data: r.data,
+  postcardData: r.postcard_data ?? null,
+  demoSlug: r.demo_slug ?? null,
+  postcardBuilt: !!r.postcard_built,
+});
+
+export async function cardSave(userId: string, data: any): Promise<string> {
+  const id = newId();
+  if (useSupabase) {
+    const r = await sb().from('cards').insert({ id, user_id: userId, data }).select('id').single();
+    if (r.error) throw new Error(`[db] cardSave: ${r.error.message}`);
+    return id;
+  }
+  memCards.set(id, { id, userId, createdAt: new Date().toISOString(), data, postcardData: null, demoSlug: null, postcardBuilt: false });
+  return id;
+}
+
+export async function cardList(userId: string): Promise<CardRecord[]> {
+  if (useSupabase) {
+    const r = await sb().from('cards').select('*').eq('user_id', userId).order('created_at', { ascending: false });
+    if (r.error) throw new Error(`[db] cardList: ${r.error.message}`);
+    return (r.data || []).map(cardOf);
+  }
+  return [...memCards.values()].filter((c) => c.userId === userId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function cardGet(id: string, userId: string): Promise<CardRecord | null> {
+  if (useSupabase) {
+    const r = await sb().from('cards').select('*').eq('id', id).eq('user_id', userId).maybeSingle();
+    if (r.error) throw new Error(`[db] cardGet: ${r.error.message}`);
+    return r.data ? cardOf(r.data) : null;
+  }
+  const c = memCards.get(id);
+  return c && c.userId === userId ? c : null;
+}
+
+export async function cardDelete(id: string, userId: string): Promise<void> {
+  if (useSupabase) {
+    const r = await sb().from('cards').delete().eq('id', id).eq('user_id', userId);
+    if (r.error) throw new Error(`[db] cardDelete: ${r.error.message}`);
+    return;
+  }
+  const c = memCards.get(id);
+  if (c && c.userId === userId) memCards.delete(id);
+}
+
+export async function cardSetPostcard(id: string, userId: string, pngBase64: string, demoSlug: string | null): Promise<void> {
+  if (useSupabase) {
+    const r = await sb().from('cards').update({ postcard_data: pngBase64, demo_slug: demoSlug, postcard_built: true }).eq('id', id).eq('user_id', userId);
+    if (r.error) throw new Error(`[db] cardSetPostcard: ${r.error.message}`);
+    return;
+  }
+  const c = memCards.get(id);
+  if (c && c.userId === userId) { c.postcardData = pngBase64; c.demoSlug = demoSlug; c.postcardBuilt = true; }
+}
+
+/* ── Telegram Business: подключение бота к аккаунту пользователя (нужен Telegram Premium) ──
+   Пользователь подключает бота Fracs (config.botToken, business mode включён через @BotFather)
+   в настройках Telegram → Business. Telegram шлёт webhook update.business_connection
+   с {id, user:{id,is_premium}, is_enabled}. Сохраняем business_connection_id и is_premium
+   по tgId. Отправка открыток — sendPhoto с business_connection_id (от имени пользователя). */
+
+export async function getBusinessConnection(userId: string): Promise<{ connectionId: string | null; isPremium: boolean }> {
+  const u = await getUser(userId);
+  return { connectionId: u?.businessConnectionId ?? null, isPremium: !!u?.isPremium };
+}
+
+export async function setBusinessConnection(tgId: number, connectionId: string, isPremium: boolean): Promise<void> {
+  if (useSupabase) {
+    const r = await sb().from('users').update({ business_connection_id: connectionId, is_premium: isPremium }).eq('tg_id', tgId);
+    if (r.error) throw new Error(`[db] setBusinessConnection: ${r.error.message}`);
+    return;
+  }
+  for (const [, u] of memUsers.entries()) {
+    if (u.tgId === tgId) { u.businessConnectionId = connectionId; u.isPremium = isPremium; }
+  }
+}
+
+export async function clearBusinessConnection(tgId: number): Promise<void> {
+  if (useSupabase) {
+    const r = await sb().from('users').update({ business_connection_id: null, is_premium: false }).eq('tg_id', tgId);
+    if (r.error) throw new Error(`[db] clearBusinessConnection: ${r.error.message}`);
+    return;
+  }
+  for (const [, u] of memUsers.entries()) {
+    if (u.tgId === tgId) { u.businessConnectionId = null; u.isPremium = false; }
+  }
 }
 
 /* ── обслуживание (cron) ── */

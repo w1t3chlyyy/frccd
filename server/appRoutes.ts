@@ -1,11 +1,11 @@
 import crypto from 'node:crypto';
 import { Router, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
 import { config, loadTokenPacks } from './config.ts';
-import { getUser, isAdminTg, getActiveFeatures, getTraining, isSubscribed, rateLimit, consumeBudgetWindow, getBudgetWindow, refundBudgetWindow, aiUsageToday, aiUsageAdd, aiTokensGet, aiTokensSpend, demoCreate, demoGet, demoCounts } from './db.ts';
+import { getUser, isAdminTg, getActiveFeatures, getTraining, isSubscribed, rateLimit, consumeBudgetWindow, getBudgetWindow, refundBudgetWindow, aiUsageToday, aiUsageAdd, aiTokensGet, aiTokensSpend, demoCreate, demoGet, demoCounts, cardSave, cardList, cardGet, cardDelete, cardSetPostcard, getBusinessConnection } from './db.ts';
 import { requireAuth } from './auth.ts';
 import { searchTg } from './providers.ts';
 import { cleanText } from './util.ts';
-import { checkChannelSubs } from './bot.ts';
+import { checkChannelSubs, businessSendPhoto, businessSendMessage } from './bot.ts';
 import { notify } from './bot.ts';
 import { createPayment, type PaymentMethod } from './payments.ts';
 import { DESIGN_VERSION, DESIGN_LIBRARIES, FRACS_DESIGN_SYSTEM } from './aiDesign.ts';
@@ -104,7 +104,25 @@ appRouter.get('/download/:platform', requireAuth, h(async (req, res) => {
   res.redirect(302, loc);
 }));
 
-/** Вызывается самой программой: активна ли подписка у владельца ключа. */
+/** semver: true если a < b (например '2.0.0' < '2.1.0'). Пустые/нечислительные → false.
+ *  Дублирует desktop license.py:_ver_lt, чтобы сервер мог сам блокировать устаревшую программу. */
+function semverLt(a: string, b: string): boolean {
+  if (!a || !b) return false;
+  const pa = String(a).split('.').map((x) => parseInt(x, 10) || 0);
+  const pb = String(b).split('.').map((x) => parseInt(x, 10) || 0);
+  while (pa.length < pb.length) pa.push(0);
+  while (pb.length < pa.length) pb.push(0);
+  for (let i = 0; i < pa.length; i++) {
+    if (pa[i] < pb[i]) return true;
+    if (pa[i] > pb[i]) return false;
+  }
+  return false;
+}
+
+/** Вызывается самой программой: активна ли подписка у владельца ключа.
+ *  Тело: {key, version?}. Если version < appMinVersion (env APP_MIN_VERSION) → 426 update_required
+ *  (двойная защита: desktop license.py:_ver_lt тоже проверяет minVersion из ответа, но серверная
+ *  проверка надёжнее — программа не может обойти блокировку, просто не послав version). */
 appRouter.post('/verify', h(async (req, res) => {
   // failClosed=true: при сбое Supabase не пропускаем перебор ключей лицензии.
   if (!(await rateLimit(`app-verify:${req.ip}`, 60, 10 * 60_000, true))) return void res.status(429).json({ ok: false, reason: 'rate_limited' });
@@ -114,6 +132,18 @@ appRouter.post('/verify', h(async (req, res) => {
   if (!user) return void res.json({ ok: false, reason: 'invalid' });
   if (!isSubscribed(user)) return void res.json({ ok: false, reason: 'expired' });
   if (!(await checkChannelSubs(user.tgId))) return void res.json({ ok: false, reason: 'channels_required' });
+  // Серверная блокировка устаревшей программы: env APP_MIN_VERSION задаёт минимальную версию.
+  // Программа шлёт {version: APP_VERSION}; если устарела → 426 + download_url → showUpdateDialog.
+  const cliVer = String(req.body?.version || '').trim();
+  if (config.appMinVersion && cliVer && semverLt(cliVer, config.appMinVersion)) {
+    return void res.status(426).json({
+      ok: false, reason: 'update_required',
+      min_version: config.appMinVersion,
+      latest_version: config.appLatestVersion || config.appMinVersion,
+      download_url: '/app',
+      message: 'Вышло обновление программы. Скачайте новую версию — все данные сохранятся.',
+    });
+  }
   res.json({
     ok: true, until: user.subscriptionUntil, name: user.firstName,
     features: await getActiveFeatures(user),
@@ -1401,6 +1431,129 @@ appRouter.post('/demo', h(async (req, res) => {
   const demoDomain = (process.env.FRACS_DEMO_DOMAIN || 'fracs.pro').trim();
   const url = slug ? `https://${slug}.${demoDomain}` : `${config.appUrl}/v/${id}`;
   res.json({ ok: true, id, url, slug: slug || null });
+}));
+
+/* ── База: сохранённые карточки + отправка открыток через Telegram Business ── */
+
+/** Достаёт пользователя по ключу лицензии (Authorization: Bearer или body.key) — для
+ *  desktop-программы (страница «База»). Без гейта тарифа — гейт проверяется в каждом
+ *  endpoint отдельно: cards — 'cards' (все тарифы), postcard/send — Ultra. */
+async function appAuth(req: any): Promise<{ user: any; features: string[] } | { error: [number, any] }> {
+  const raw = orAuthKey(req);
+  const uid = raw.length <= 256 ? parseKey(raw) : null;
+  if (!uid) return { error: [401, { ok: false, reason: 'invalid' }] };
+  const user = await getUser(uid);
+  if (!user) return { error: [401, { ok: false, reason: 'invalid' }] };
+  if (!isSubscribed(user)) return { error: [402, { ok: false, reason: 'expired' }] };
+  if (!(await checkChannelSubs(user.tgId))) return { error: [403, { ok: false, reason: 'channels_required' }] };
+  return { user, features: await getActiveFeatures(user) };
+}
+
+const ULTRA_FEATURES = ['business', 'fracs_ai', 'ai'];
+const hasUltra = (feats: string[]) => feats.some((f) => ULTRA_FEATURES.includes(f));
+
+/** На тарифе Старт (без 'owners') — скрываем владельцев из data карточки в Базе:
+ *  только Pro/Ultra видят owner info после парсинга. */
+function stripOwners(data: any): any {
+  if (!data || typeof data !== 'object') return data;
+  const { owner, ...rest } = data;
+  return rest;
+}
+
+/** Сохранить карточку в Базу (после парсинга). Гейт 'cards'. Тело: {data: {name,...}}. */
+appRouter.post('/cards', h(async (req, res) => {
+  if (!(await rateLimit(`app-cards:${req.ip}`, 120, 60_000, true))) return void res.status(429).json({ ok: false, reason: 'rate_limited' });
+  const a = await appAuth(req);
+  if ('error' in a) return void res.status(a.error[0]).json(a.error[1]);
+  if (!a.features.includes('cards')) return void res.status(402).json({ ok: false, error: 'feature_required', message: 'Сохранение карточек — на любом тарифе с картами.' });
+  const data = req.body?.data;
+  if (!data || typeof data !== 'object') return void res.status(400).json({ ok: false, error: 'bad_data' });
+  try {
+    const id = await cardSave(a.user.id, data);
+    res.json({ ok: true, id });
+  } catch (e: any) {
+    res.status(500).json({ ok: false, error: 'db', message: String(e?.message || e) });
+  }
+}));
+
+/** Список карточек пользователя (База). Гейт 'cards'. На Старт — owner скрыт. */
+appRouter.get('/cards', h(async (req, res) => {
+  const a = await appAuth(req);
+  if ('error' in a) return void res.status(a.error[0]).json(a.error[1]);
+  if (!a.features.includes('cards')) return void res.status(402).json({ ok: false, error: 'feature_required' });
+  try {
+    const cards = await cardList(a.user.id);
+    const showOwners = a.features.includes('owners');
+    const out = cards.map((c) => ({ ...c, data: showOwners ? c.data : stripOwners(c.data) }));
+    res.json({ ok: true, cards: out, features: a.features });
+  } catch (e: any) {
+    res.status(500).json({ ok: false, error: 'db', message: String(e?.message || e) });
+  }
+}));
+
+/** Удалить карточку из Базы. Гейт 'cards'. */
+appRouter.delete('/cards/:id', h(async (req, res) => {
+  const a = await appAuth(req);
+  if ('error' in a) return void res.status(a.error[0]).json(a.error[1]);
+  if (!a.features.includes('cards')) return void res.status(402).json({ ok: false, error: 'feature_required' });
+  await cardDelete(String(req.params.id), a.user.id);
+  res.json({ ok: true });
+}));
+
+/** Загрузить открытку (base64 PNG) к карточке — после сборки макета AI-агентом.
+ *  Гейт Ultra. Тело: {png: base64, demoSlug?: string}. */
+appRouter.post('/cards/:id/postcard', h(async (req, res) => {
+  const a = await appAuth(req);
+  if ('error' in a) return void res.status(a.error[0]).json(a.error[1]);
+  if (!hasUltra(a.features)) return void res.status(402).json({ ok: false, error: 'feature_required', message: 'Сборка макета и отправка открыток — на тарифе Ultra.' });
+  const png = String(req.body?.png || '');
+  if (!png || png.length > 2_000_000 || !/^[A-Za-z0-9+/=]+$/.test(png)) return void res.status(400).json({ ok: false, error: 'bad_png' });
+  const demoSlug = req.body?.demoSlug ? String(req.body.demoSlug) : null;
+  try {
+    await cardSetPostcard(String(req.params.id), a.user.id, png, demoSlug);
+    res.json({ ok: true });
+  } catch (e: any) {
+    res.status(500).json({ ok: false, error: 'db', message: String(e?.message || e) });
+  }
+}));
+
+/** Отправить открытку через Telegram Business (от имени пользователя).
+ *  Гейт Ultra + business_connection_id + Telegram Premium. Тело: {recipient, message}.
+ *  Если есть postcard.png → sendPhoto, иначе sendMessage со ссылкой на видеообзор. */
+appRouter.post('/cards/:id/send', h(async (req, res) => {
+  const a = await appAuth(req);
+  if ('error' in a) return void res.status(a.error[0]).json(a.error[1]);
+  if (!hasUltra(a.features)) return void res.status(402).json({ ok: false, error: 'feature_required', message: 'Отправка открыток — на тарифе Ultra.' });
+  const bc = await getBusinessConnection(a.user.id);
+  if (!bc.connectionId) return void res.status(403).json({ ok: false, error: 'no_business', message: 'Подключите бота в Telegram → Business (нужен Telegram Premium).' });
+  if (!bc.isPremium) return void res.status(403).json({ ok: false, error: 'no_premium', message: 'Telegram Business доступен только с Telegram Premium.' });
+  const recipient = String(req.body?.recipient || '').trim();
+  if (!recipient) return void res.status(400).json({ ok: false, error: 'bad_recipient', message: 'Укажите получателя (@username).' });
+  const message = String(req.body?.message || '').trim();
+  if (!message) return void res.status(400).json({ ok: false, error: 'bad_message', message: 'Выберите или напишите шаблон сообщения.' });
+  const card = await cardGet(String(req.params.id), a.user.id);
+  if (!card) return void res.status(404).json({ ok: false, error: 'not_found' });
+  try {
+    let result;
+    if (card.postcardData) {
+      const png = Buffer.from(card.postcardData, 'base64');
+      result = await businessSendPhoto(bc.connectionId, recipient, png, message);
+    } else {
+      const link = card.demoSlug ? `https://fracs.pro/v/${card.demoSlug}` : '';
+      result = await businessSendMessage(bc.connectionId, recipient, link ? `${message}\n\n${link}` : message);
+    }
+    res.json(result);
+  } catch (e: any) {
+    res.status(500).json({ ok: false, error: 'send', message: String(e?.message || e) });
+  }
+}));
+
+/** Статус подключения Telegram Business: {connected, isPremium, botUsername, hasUltra}. */
+appRouter.get('/business/state', h(async (req, res) => {
+  const a = await appAuth(req);
+  if ('error' in a) return void res.status(a.error[0]).json(a.error[1]);
+  const bc = await getBusinessConnection(a.user.id);
+  res.json({ ok: true, connected: !!bc.connectionId, isPremium: bc.isPremium, botUsername: config.botUsername || '', hasUltra: hasUltra(a.features) });
 }));
 
 /** GET /v/:id — публичная страница видеообзора (открывается по QR с телефона заказчика). */
