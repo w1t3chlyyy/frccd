@@ -65,8 +65,21 @@
     '.base-card h4{margin:0;font-size:15.5px;font-weight:650;color:var(--text);line-height:1.3}',
     '.base-card .rubrics{font-size:12.5px;color:var(--primary);font-weight:500}',
     '.base-card .meta{font-size:12.5px;color:var(--muted);line-height:1.45}',
-    '.base-card .owner{font-size:12.5px;color:var(--ok);display:flex;align-items:flex-start;gap:5px;line-height:1.4}',
-    '.base-card .owner svg{width:13px;height:13px;flex:none;margin-top:2px}',
+    '.base-card .owner-btn{display:inline-flex;align-items:center;gap:6px;margin-top:3px;align-self:flex-start;padding:6px 10px;border-radius:9px;background:rgba(74,222,128,.10);color:var(--ok);border:1px solid rgba(74,222,128,.30);cursor:pointer;font:inherit;font-size:12px;font-weight:600;text-align:left;max-width:100%}',
+    '.base-card .owner-btn:hover{background:rgba(74,222,128,.18);border-color:rgba(74,222,128,.5)}',
+    '.base-card .owner-btn svg{width:13px;height:13px;flex:none}',
+    '.base-card .owner-btn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '.base-card .acts a.lnk{display:inline-flex;align-items:center;padding:7px 12px;border-radius:9px;font:inherit;font-size:12px;font-weight:650;text-decoration:none;border:1px solid var(--line);background:var(--surface2);color:var(--text);transition:filter .12s,background .15s,border-color .15s}',
+    '.base-card .acts a.lnk:hover{filter:brightness(1.3)}',
+    '.base-card .acts a.lnk.gis{color:var(--primary);border-color:rgba(242,101,34,.4);background:rgba(242,101,34,.10)}',
+    '.base-card .acts a.lnk.ya{color:#ff5c5c;border-color:rgba(255,92,92,.30);background:rgba(255,92,92,.08)}',
+    'button.savebtn:disabled{opacity:.4;cursor:not-allowed;filter:grayscale(.5)}',
+    '.owner-modal .orow{display:flex;gap:10px;align-items:baseline;padding:8px 0;border-bottom:1px dashed var(--line);font-size:13.5px}',
+    '.owner-modal .orow:last-of-type{border-bottom:none}',
+    '.owner-modal .orow .k{flex:0 0 96px;color:var(--muted);font-size:12px}',
+    '.owner-modal .orow .v{color:var(--text);word-break:break-word}',
+    '.owner-modal .orow a{color:var(--primary);text-decoration:none}',
+    '.owner-modal .orow a:hover{text-decoration:underline}',
     '.base-card .acts{display:flex;gap:7px;flex-wrap:wrap;margin-top:8px;padding-top:10px;border-top:1px dashed var(--line)}',
     '.base-card .acts button{display:inline-flex;align-items:center;gap:5px;padding:7px 12px;border-radius:9px;border:1px solid transparent;cursor:pointer;font:inherit;font-size:12px;font-weight:650;transition:filter .12s,background .15s,border-color .15s}',
     '.base-card .acts button svg{width:13px;height:13px}',
@@ -217,10 +230,18 @@
 
   function cardHtml(c){
     var d=c.data||{}, ow=d.owner||{}, contacts=d.contacts||{};
-    var ownerHtml=(hasOwners()&&(ow.name||ow.phone||ow.email))?'<div class="owner">'+ICON.user+'<span>'+esc([ow.name,ow.phone,ow.email].filter(Boolean).join(' · '))+'</span></div>':'';
+    /* Владелец — поп-апом: кнопка на карточке открывает окно с полными данными. */
+    var hasOwner=Boolean(ow.name||ow.phone||ow.email||ow.inn);
+    var ownerHtml=hasOwner
+      ? '<button class="owner-btn" data-owner="'+esc(c.id)+'" title="Показать данные владельца">'+ICON.user+
+        '<span>Владелец'+(ow.name?(' · '+esc(ow.name)):(' · '+esc(ow.phone||ow.email||ow.inn||'')))+'</span></button>'
+      : '';
+    /* Кнопки «2ГИС» и «Яндекс» — быстрый просмотр исходных карточек бизнеса. */
     var acts='';
+    if(d.url)acts+='<a class="lnk gis" target="_blank" rel="noopener" href="'+esc(d.url)+'" title="Открыть карточку в 2ГИС">2ГИС</a>';
+    if(d.ymaps)acts+='<a class="lnk ya" target="_blank" rel="noopener" href="'+esc(d.ymaps)+'" title="Открыть карточку на Яндекс Картах">Яндекс</a>';
     if(hasUltra()){
-      acts=c.postcardBuilt
+      acts+=c.postcardBuilt
         ? '<button class="send" data-id="'+esc(c.id)+'" data-name="'+esc(d.name||'')+'">'+ICON.send+'Отправить открытку</button>'
         : '<button class="mk" data-id="'+esc(c.id)+'">'+ICON.layout+'Собрать макет</button>';
     }
@@ -273,9 +294,36 @@
         else if(b.classList.contains('send'))openSendModal(id,b.getAttribute('data-name')||'');
       };
     });
+    grid.querySelectorAll('button[data-owner]').forEach(function(b){
+      b.onclick=function(){openOwnerModal(b.getAttribute('data-owner'));};
+    });
     grid.querySelectorAll('button[data-del]').forEach(function(b){
       b.onclick=function(){delCard(b.getAttribute('data-del'));};
     });
+  }
+
+  /* Поп-ап «Владелец»: полные данные из открытых реестров (owner в data карточки). */
+  function openOwnerModal(cardId){
+    var card=null;
+    allCards.forEach(function(x){if(x.id===cardId)card=x;});
+    if(!card)return;
+    var d=card.data||{}, ow=d.owner||{};
+    function row(k,v){return '<div class="orow"><span class="k">'+k+'</span><span class="v">'+v+'</span></div>';}
+    var rows='';
+    if(ow.name)rows+=row('Имя',esc(ow.name));
+    if(ow.role)rows+=row('Должность',esc(ow.role));
+    if(ow.inn)rows+=row('ИНН',esc(ow.inn));
+    if(ow.phone){var tel=String(ow.phone).replace(/[^+\d]/g,'');rows+=row('Телефон','<a href="tel:'+esc(tel)+'">'+esc(ow.phone)+'</a>');}
+    if(ow.email)rows+=row('E-mail','<a href="mailto:'+esc(ow.email)+'">'+esc(ow.email)+'</a>');
+    if(ow.source)rows+=row('Источник',esc(ow.source));
+    if(!rows)rows=row('','Данные владельца не найдены.');
+    var overlay=document.createElement('div');
+    overlay.className='send-modal owner-modal';
+    overlay.innerHTML='<div class="box"><h3>Владелец — '+esc(d.name||'')+'</h3>'+rows+
+      '<div class="acts"><button class="cancel">Закрыть</button></div></div>';
+    document.body.appendChild(overlay);
+    overlay.addEventListener('click',function(e){if(e.target===overlay)overlay.remove();});
+    overlay.querySelector('.cancel').onclick=function(){overlay.remove();};
   }
 
   function assembleCard(id){

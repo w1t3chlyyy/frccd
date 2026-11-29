@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Loader2, LogOut, Map, Send } from 'lucide-react';
+import { ArrowLeft, Database, Loader2, LogOut, Map, Send } from 'lucide-react';
 import { api } from './api';
 import AppPanel from './gis/AppPanel';
+import BasePanel from './gis/BasePanel';
 import PlansModal from './PlansModal';
 import AsciiFlower from './AsciiFlower';
 import type { AppConfig, Me } from './types';
@@ -296,7 +297,9 @@ export default function Cabinet() {
     const params = new URLSearchParams(window.location.search);
     const token = params.get('token');
     if (!token) return;
-    window.history.replaceState({}, '', '/app');
+    params.delete('token');
+    const rest = params.toString();
+    window.history.replaceState({}, '', '/app' + (rest ? `?${rest}` : ''));
     let stopped = false;
     let tries = 0;
     const t = setInterval(async () => {
@@ -322,6 +325,20 @@ export default function Cabinet() {
   const subscribed = !!me.subscription?.active;
   const logout = async () => { await api.logout(); setMe({ user: null }); };
   const openPlans = () => setPlansOpen(true);
+
+  // Вкладка кабинета: «Карты 2ГИС» (программа) или «База» (миниапп-просмотр карточек).
+  // Кнопка «Открыть базу» в боте ведёт на /app?tab=base — открываем сразу Базу.
+  const [tab, setTab] = useState<'app' | 'base'>(() => {
+    const p = new URLSearchParams(window.location.search);
+    const t = p.get('tab');
+    if (t === 'base') {
+      p.delete('tab');
+      const rest = p.toString();
+      window.history.replaceState({}, '', '/app' + (rest ? `?${rest}` : ''));
+      return 'base';
+    }
+    return 'app';
+  });
 
   // Не вошёл — полноэкранный экран входа: слева форма, справа ASCII-цветок.
   if (!me.user) {
@@ -373,11 +390,17 @@ export default function Cabinet() {
       <main className="px-3 sm:px-6 pb-12 pt-4 max-w-6xl mx-auto">
         {/* Табы-пилюли */}
         <div className="ember-glass rounded-full p-1 inline-flex gap-1 mb-4">
-          <button className="px-4 py-2 rounded-full bg-[#F26522] text-white text-[13px] font-medium flex items-center gap-2 cursor-default">
+          <button
+            onClick={() => setTab('app')}
+            className={`px-4 py-2 rounded-full text-[13px] font-medium flex items-center gap-2 transition-colors cursor-pointer ${tab === 'app' ? 'bg-[#F26522] text-white' : 'text-[#888888] hover:text-white'}`}
+          >
             <Map className="w-4 h-4" /> Карты 2ГИС
           </button>
-          <button disabled title="Скоро" className="px-4 py-2 rounded-full text-[#888888] text-[13px] font-medium flex items-center gap-2 cursor-not-allowed">
-            <Send className="w-4 h-4" /> Telegram
+          <button
+            onClick={() => setTab('base')}
+            className={`px-4 py-2 rounded-full text-[13px] font-medium flex items-center gap-2 transition-colors cursor-pointer ${tab === 'base' ? 'bg-[#F26522] text-white' : 'text-[#888888] hover:text-white'}`}
+          >
+            <Database className="w-4 h-4" /> База
           </button>
         </div>
 
@@ -389,7 +412,7 @@ export default function Cabinet() {
             </p>
           )}
           {subscribed ? (
-            <AppPanel />
+            tab === 'base' ? <BasePanel /> : <AppPanel />
           ) : (
             <div className="text-center py-10">
               <h2 className="font-heading text-2xl font-medium tracking-[-0.02em] text-[#ffffff] sm:text-3xl">Программа Fracs Parser</h2>

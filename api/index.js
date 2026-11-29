@@ -211,7 +211,9 @@ var userOf = (r) => withAdmin({
   firstName: r.first_name,
   createdAt: r.created_at,
   subscriptionUntil: r.subscription_until,
-  planId: r.plan_id ?? null
+  planId: r.plan_id ?? null,
+  businessConnectionId: r.business_connection_id ?? null,
+  isPremium: !!r.is_premium
 });
 async function getUser(id) {
   if (!UUID.test(id)) return null;
@@ -248,7 +250,9 @@ async function upsertTgUser(from) {
     firstName: from.first_name || "\u041F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044C",
     createdAt: (/* @__PURE__ */ new Date()).toISOString(),
     subscriptionUntil: null,
-    planId: null
+    planId: null,
+    businessConnectionId: null,
+    isPremium: false
   };
   memUsers.set(id, newUser);
   memTgUsers.set(from.id, id);
@@ -272,7 +276,9 @@ async function upsertEmailUser(email) {
     firstName: email.split("@")[0] || "\u041F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044C",
     createdAt: (/* @__PURE__ */ new Date()).toISOString(),
     subscriptionUntil: null,
-    planId: null
+    planId: null,
+    businessConnectionId: null,
+    isPremium: false
   };
   memUsers.set(id, newUser);
   memEmailUsers.set(email, id);
@@ -772,6 +778,95 @@ async function demoCounts(userId) {
   }
   return { day, total };
 }
+var memCards = /* @__PURE__ */ new Map();
+var cardOf = (r) => ({
+  id: r.id,
+  userId: r.user_id,
+  createdAt: r.created_at,
+  data: r.data,
+  postcardData: r.postcard_data ?? null,
+  demoSlug: r.demo_slug ?? null,
+  postcardBuilt: !!r.postcard_built
+});
+async function cardSave(userId, data) {
+  const id = newId();
+  if (useSupabase) {
+    const r = await sb().from("cards").insert({ id, user_id: userId, data }).select("id").single();
+    if (r.error) throw new Error(`[db] cardSave: ${r.error.message}`);
+    return id;
+  }
+  memCards.set(id, { id, userId, createdAt: (/* @__PURE__ */ new Date()).toISOString(), data, postcardData: null, demoSlug: null, postcardBuilt: false });
+  return id;
+}
+async function cardList(userId) {
+  if (useSupabase) {
+    const r = await sb().from("cards").select("*").eq("user_id", userId).order("created_at", { ascending: false });
+    if (r.error) throw new Error(`[db] cardList: ${r.error.message}`);
+    return (r.data || []).map(cardOf);
+  }
+  return [...memCards.values()].filter((c) => c.userId === userId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+async function cardGet(id, userId) {
+  if (useSupabase) {
+    const r = await sb().from("cards").select("*").eq("id", id).eq("user_id", userId).maybeSingle();
+    if (r.error) throw new Error(`[db] cardGet: ${r.error.message}`);
+    return r.data ? cardOf(r.data) : null;
+  }
+  const c = memCards.get(id);
+  return c && c.userId === userId ? c : null;
+}
+async function cardDelete(id, userId) {
+  if (useSupabase) {
+    const r = await sb().from("cards").delete().eq("id", id).eq("user_id", userId);
+    if (r.error) throw new Error(`[db] cardDelete: ${r.error.message}`);
+    return;
+  }
+  const c = memCards.get(id);
+  if (c && c.userId === userId) memCards.delete(id);
+}
+async function cardSetPostcard(id, userId, pngBase64, demoSlug) {
+  if (useSupabase) {
+    const r = await sb().from("cards").update({ postcard_data: pngBase64, demo_slug: demoSlug, postcard_built: true }).eq("id", id).eq("user_id", userId);
+    if (r.error) throw new Error(`[db] cardSetPostcard: ${r.error.message}`);
+    return;
+  }
+  const c = memCards.get(id);
+  if (c && c.userId === userId) {
+    c.postcardData = pngBase64;
+    c.demoSlug = demoSlug;
+    c.postcardBuilt = true;
+  }
+}
+async function getBusinessConnection(userId) {
+  const u = await getUser(userId);
+  return { connectionId: u?.businessConnectionId ?? null, isPremium: !!u?.isPremium };
+}
+async function setBusinessConnection(tgId, connectionId, isPremium) {
+  if (useSupabase) {
+    const r = await sb().from("users").update({ business_connection_id: connectionId, is_premium: isPremium }).eq("tg_id", tgId);
+    if (r.error) throw new Error(`[db] setBusinessConnection: ${r.error.message}`);
+    return;
+  }
+  for (const [, u] of memUsers.entries()) {
+    if (u.tgId === tgId) {
+      u.businessConnectionId = connectionId;
+      u.isPremium = isPremium;
+    }
+  }
+}
+async function clearBusinessConnection(tgId) {
+  if (useSupabase) {
+    const r = await sb().from("users").update({ business_connection_id: null, is_premium: false }).eq("tg_id", tgId);
+    if (r.error) throw new Error(`[db] clearBusinessConnection: ${r.error.message}`);
+    return;
+  }
+  for (const [, u] of memUsers.entries()) {
+    if (u.tgId === tgId) {
+      u.businessConnectionId = null;
+      u.isPremium = false;
+    }
+  }
+}
 async function cleanup(retentionDays) {
   if (useSupabase) {
     const c = sb();
@@ -1211,6 +1306,36 @@ async function notify(tgId, text, extra = {}) {
   } catch (e) {
     console.error("[bot] sendMessage", e);
     return false;
+  }
+}
+async function businessSendPhoto(businessConnectionId, chatId, png, caption) {
+  if (!config.botToken || !businessConnectionId) return { ok: false, error: "no_business_connection" };
+  try {
+    const form = new FormData();
+    form.append("business_connection_id", businessConnectionId);
+    form.append("chat_id", chatId);
+    form.append("caption", caption);
+    form.append("photo", new Blob([new Uint8Array(png)], { type: "image/png" }), "postcard.png");
+    const r = await fetch(`https://api.telegram.org/bot${config.botToken}/sendPhoto`, {
+      method: "POST",
+      body: form,
+      signal: AbortSignal.timeout(3e4)
+    });
+    const j = await r.json();
+    return { ok: !!j.ok, error: j.description, error_code: j.error_code };
+  } catch (e) {
+    console.error("[bot] businessSendPhoto", e);
+    return { ok: false, error: String(e?.message || e) };
+  }
+}
+async function businessSendMessage(businessConnectionId, chatId, text) {
+  if (!config.botToken || !businessConnectionId) return { ok: false, error: "no_business_connection" };
+  try {
+    const j = await tg("sendMessage", { business_connection_id: businessConnectionId, chat_id: chatId, text }, 15e3);
+    return { ok: !!j.ok, error: j.description, error_code: j.error_code };
+  } catch (e) {
+    console.error("[bot] businessSendMessage", e);
+    return { ok: false, error: String(e?.message || e) };
   }
 }
 var botIdCache = 0;
@@ -1879,6 +2004,19 @@ async function handleSubCallback(cb) {
   await finalizeStart(chatId, user, intent, param);
 }
 async function handleUpdate(update) {
+  const bc = update?.business_connection;
+  if (bc) {
+    try {
+      const tgId = bc.user?.id ? Number(bc.user.id) : 0;
+      if (tgId) {
+        if (bc.is_enabled) await setBusinessConnection(tgId, String(bc.id), !!bc.user.is_premium);
+        else await clearBusinessConnection(tgId);
+      }
+    } catch (e) {
+      console.error("[bot] business_connection", e);
+    }
+    return;
+  }
   const cb = update?.callback_query;
   if (cb) {
     const cbData = String(cb.data || "");
@@ -2024,9 +2162,8 @@ async function ensureWebhook() {
     const r = await tg("setWebhook", {
       url: `${config.appUrl}/api/bot/webhook`,
       secret_token: config.webhookSecret,
-      allowed_updates: ["message", "callback_query"]
+      allowed_updates: ["message", "callback_query", "business_connection"]
     });
-    if (!r.ok) throw new Error(`setWebhook: ${r.description}`);
     if (!r.ok) throw new Error(`setWebhook: ${r.description}`);
     const mb = await tg("setChatMenuButton", {
       menu_button: { type: "web_app", text: "\u041F\u0430\u043D\u0435\u043B\u044C", web_app: { url: `${config.appUrl}/admin.html` } }
@@ -3118,6 +3255,18 @@ appRouter.get("/download/:platform", requireAuth, h2(async (req, res) => {
   if (!loc) return void res.status(502).json({ error: "download_failed", message: "\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043F\u043E\u043B\u0443\u0447\u0438\u0442\u044C \u0444\u0430\u0439\u043B. \u041F\u043E\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u043F\u043E\u0437\u0436\u0435." });
   res.redirect(302, loc);
 }));
+function semverLt(a, b) {
+  if (!a || !b) return false;
+  const pa = String(a).split(".").map((x) => parseInt(x, 10) || 0);
+  const pb = String(b).split(".").map((x) => parseInt(x, 10) || 0);
+  while (pa.length < pb.length) pa.push(0);
+  while (pb.length < pa.length) pb.push(0);
+  for (let i = 0; i < pa.length; i++) {
+    if (pa[i] < pb[i]) return true;
+    if (pa[i] > pb[i]) return false;
+  }
+  return false;
+}
 appRouter.post("/verify", h2(async (req, res) => {
   if (!await rateLimit(`app-verify:${req.ip}`, 60, 10 * 6e4, true)) return void res.status(429).json({ ok: false, reason: "rate_limited" });
   const uid = parseKey(req.body?.key);
@@ -3126,6 +3275,17 @@ appRouter.post("/verify", h2(async (req, res) => {
   if (!user) return void res.json({ ok: false, reason: "invalid" });
   if (!isSubscribed(user)) return void res.json({ ok: false, reason: "expired" });
   if (!await checkChannelSubs(user.tgId)) return void res.json({ ok: false, reason: "channels_required" });
+  const cliVer = String(req.body?.version || "").trim();
+  if (config.appMinVersion && cliVer && semverLt(cliVer, config.appMinVersion)) {
+    return void res.status(426).json({
+      ok: false,
+      reason: "update_required",
+      min_version: config.appMinVersion,
+      latest_version: config.appLatestVersion || config.appMinVersion,
+      download_url: "/app",
+      message: "\u0412\u044B\u0448\u043B\u043E \u043E\u0431\u043D\u043E\u0432\u043B\u0435\u043D\u0438\u0435 \u043F\u0440\u043E\u0433\u0440\u0430\u043C\u043C\u044B. \u0421\u043A\u0430\u0447\u0430\u0439\u0442\u0435 \u043D\u043E\u0432\u0443\u044E \u0432\u0435\u0440\u0441\u0438\u044E \u2014 \u0432\u0441\u0435 \u0434\u0430\u043D\u043D\u044B\u0435 \u0441\u043E\u0445\u0440\u0430\u043D\u044F\u0442\u0441\u044F."
+    });
+  }
   res.json({
     ok: true,
     until: user.subscriptionUntil,
@@ -4296,6 +4456,123 @@ appRouter.post("/demo", h2(async (req, res) => {
   const url = `${config.appUrl}/v/${id}`;
   res.json({ ok: true, id, url, slug: slug || null });
 }));
+async function appAuth(req) {
+  const raw = orAuthKey(req);
+  if (!raw) {
+    const su = req.user;
+    if (!su) return { error: [401, { ok: false, reason: "invalid" }] };
+    if (!isSubscribed(su)) return { error: [402, { ok: false, reason: "expired" }] };
+    if (!await checkChannelSubs(su.tgId)) return { error: [403, { ok: false, reason: "channels_required" }] };
+    return { user: su, features: await getActiveFeatures(su) };
+  }
+  const uid = raw.length <= 256 ? parseKey(raw) : null;
+  if (!uid) return { error: [401, { ok: false, reason: "invalid" }] };
+  const user = await getUser(uid);
+  if (!user) return { error: [401, { ok: false, reason: "invalid" }] };
+  if (!isSubscribed(user)) return { error: [402, { ok: false, reason: "expired" }] };
+  if (!await checkChannelSubs(user.tgId)) return { error: [403, { ok: false, reason: "channels_required" }] };
+  return { user, features: await getActiveFeatures(user) };
+}
+var ULTRA_FEATURES = ["business", "fracs_ai", "ai"];
+var hasUltra = (feats) => feats.some((f) => ULTRA_FEATURES.includes(f));
+function stripOwners(data) {
+  if (!data || typeof data !== "object") return data;
+  const { owner, ...rest } = data;
+  return rest;
+}
+appRouter.post("/cards", h2(async (req, res) => {
+  if (!await rateLimit(`app-cards:${req.ip}`, 120, 6e4, true)) return void res.status(429).json({ ok: false, reason: "rate_limited" });
+  const a = await appAuth(req);
+  if ("error" in a) return void res.status(a.error[0]).json(a.error[1]);
+  if (!a.features.includes("cards")) return void res.status(402).json({ ok: false, error: "feature_required", message: "\u0421\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u0438\u0435 \u043A\u0430\u0440\u0442\u043E\u0447\u0435\u043A \u2014 \u043D\u0430 \u043B\u044E\u0431\u043E\u043C \u0442\u0430\u0440\u0438\u0444\u0435 \u0441 \u043A\u0430\u0440\u0442\u0430\u043C\u0438." });
+  const data = req.body?.data;
+  if (!data || typeof data !== "object") return void res.status(400).json({ ok: false, error: "bad_data" });
+  try {
+    const id = await cardSave(a.user.id, data);
+    if (a.user.tgId != null) {
+      const name = String(data.name || "").trim();
+      notify(
+        a.user.tgId,
+        `\u{1F5C2} \u041D\u043E\u0432\u0430\u044F \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0432 \u0411\u0430\u0437\u0435${name ? `: \xAB${name}\xBB` : ""}.
+\u0412\u0441\u0435\u0433\u043E \u043A\u0430\u0440\u0442\u043E\u0447\u0435\u043A \u0432 \u0411\u0430\u0437\u0435: ${(await cardList(a.user.id).catch(() => [])).length}`,
+        { reply_markup: { inline_keyboard: [[{ text: "\u{1F5C2} \u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0431\u0430\u0437\u0443", web_app: { url: `${publicUrl()}/app?tab=base` } }]] } }
+      ).catch(() => {
+      });
+    }
+    res.json({ ok: true, id });
+  } catch (e) {
+    res.status(500).json({ ok: false, error: "db", message: String(e?.message || e) });
+  }
+}));
+appRouter.get("/cards", h2(async (req, res) => {
+  const a = await appAuth(req);
+  if ("error" in a) return void res.status(a.error[0]).json(a.error[1]);
+  if (!a.features.includes("cards")) return void res.status(402).json({ ok: false, error: "feature_required" });
+  try {
+    const cards = await cardList(a.user.id);
+    const showOwners = a.features.includes("owners");
+    const out = cards.map((c) => ({ ...c, data: showOwners ? c.data : stripOwners(c.data) }));
+    res.json({ ok: true, cards: out, features: a.features });
+  } catch (e) {
+    res.status(500).json({ ok: false, error: "db", message: String(e?.message || e) });
+  }
+}));
+appRouter.delete("/cards/:id", h2(async (req, res) => {
+  const a = await appAuth(req);
+  if ("error" in a) return void res.status(a.error[0]).json(a.error[1]);
+  if (!a.features.includes("cards")) return void res.status(402).json({ ok: false, error: "feature_required" });
+  await cardDelete(String(req.params.id), a.user.id);
+  res.json({ ok: true });
+}));
+appRouter.post("/cards/:id/postcard", h2(async (req, res) => {
+  const a = await appAuth(req);
+  if ("error" in a) return void res.status(a.error[0]).json(a.error[1]);
+  if (!hasUltra(a.features)) return void res.status(402).json({ ok: false, error: "feature_required", message: "\u0421\u0431\u043E\u0440\u043A\u0430 \u043C\u0430\u043A\u0435\u0442\u0430 \u0438 \u043E\u0442\u043F\u0440\u0430\u0432\u043A\u0430 \u043E\u0442\u043A\u0440\u044B\u0442\u043E\u043A \u2014 \u043D\u0430 \u0442\u0430\u0440\u0438\u0444\u0435 Ultra." });
+  const png = String(req.body?.png || "");
+  if (!png || png.length > 2e6 || !/^[A-Za-z0-9+/=]+$/.test(png)) return void res.status(400).json({ ok: false, error: "bad_png" });
+  const demoSlug = req.body?.demoSlug ? String(req.body.demoSlug) : null;
+  try {
+    await cardSetPostcard(String(req.params.id), a.user.id, png, demoSlug);
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ ok: false, error: "db", message: String(e?.message || e) });
+  }
+}));
+appRouter.post("/cards/:id/send", h2(async (req, res) => {
+  const a = await appAuth(req);
+  if ("error" in a) return void res.status(a.error[0]).json(a.error[1]);
+  if (!hasUltra(a.features)) return void res.status(402).json({ ok: false, error: "feature_required", message: "\u041E\u0442\u043F\u0440\u0430\u0432\u043A\u0430 \u043E\u0442\u043A\u0440\u044B\u0442\u043E\u043A \u2014 \u043D\u0430 \u0442\u0430\u0440\u0438\u0444\u0435 Ultra." });
+  const bc = await getBusinessConnection(a.user.id);
+  if (!bc.connectionId) return void res.status(403).json({ ok: false, error: "no_business", message: "\u041F\u043E\u0434\u043A\u043B\u044E\u0447\u0438\u0442\u0435 \u0431\u043E\u0442\u0430 \u0432 Telegram \u2192 Business (\u043D\u0443\u0436\u0435\u043D Telegram Premium)." });
+  if (!bc.isPremium) return void res.status(403).json({ ok: false, error: "no_premium", message: "Telegram Business \u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D \u0442\u043E\u043B\u044C\u043A\u043E \u0441 Telegram Premium." });
+  const recipient = String(req.body?.recipient || "").trim();
+  if (!recipient) return void res.status(400).json({ ok: false, error: "bad_recipient", message: "\u0423\u043A\u0430\u0436\u0438\u0442\u0435 \u043F\u043E\u043B\u0443\u0447\u0430\u0442\u0435\u043B\u044F (@username)." });
+  const message = String(req.body?.message || "").trim();
+  if (!message) return void res.status(400).json({ ok: false, error: "bad_message", message: "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0438\u043B\u0438 \u043D\u0430\u043F\u0438\u0448\u0438\u0442\u0435 \u0448\u0430\u0431\u043B\u043E\u043D \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F." });
+  const card = await cardGet(String(req.params.id), a.user.id);
+  if (!card) return void res.status(404).json({ ok: false, error: "not_found" });
+  try {
+    let result;
+    if (card.postcardData) {
+      const png = Buffer.from(card.postcardData, "base64");
+      result = await businessSendPhoto(bc.connectionId, recipient, png, message);
+    } else {
+      const link = card.demoSlug ? `https://fracs.pro/v/${card.demoSlug}` : "";
+      result = await businessSendMessage(bc.connectionId, recipient, link ? `${message}
+
+${link}` : message);
+    }
+    res.json(result);
+  } catch (e) {
+    res.status(500).json({ ok: false, error: "send", message: String(e?.message || e) });
+  }
+}));
+appRouter.get("/business/state", h2(async (req, res) => {
+  const a = await appAuth(req);
+  if ("error" in a) return void res.status(a.error[0]).json(a.error[1]);
+  const bc = await getBusinessConnection(a.user.id);
+  res.json({ ok: true, connected: !!bc.connectionId, isPremium: bc.isPremium, botUsername: config.botUsername || "", hasUltra: hasUltra(a.features) });
+}));
 var demoPage = async (req, res) => {
   try {
     const id = String(req.params.id || "");
@@ -5176,8 +5453,6 @@ function buildApp() {
     }
   }));
   app.post("/api/bot/webhook", webhookHandler);
-  // Демо-страницы видеообзора: только /v/:id (слаг = id демо). Wildcard-субдомены
-  // <slug>.fracs.pro не используются — на Vercel Hobby нет wildcard-доменов.
   app.get("/v/:id", demoPage);
   app.use("/api", noStoreApi, csrfGuard);
   app.use("/api/cities", limit("cities", 60, 6e4));

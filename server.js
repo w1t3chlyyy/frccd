@@ -11,11 +11,27 @@ var port = Number(env.PORT || 3e3);
 var rawVercelHost = env.VERCEL_PROJECT_PRODUCTION_URL || env.VERCEL_URL || "";
 var vercelUrl = rawVercelHost ? `https://${rawVercelHost.replace(/^https?:\/\//, "")}` : "";
 var cleanToken = (v) => (v || "").trim().replace(/^["']|["']$/g, "");
+var FREE_DEFS = [
+  { id: "gemini", keyEnv: "GEMINI_API_KEY", url: "https://generativelanguage.googleapis.com/v1beta/openai", model: "gemini-2.5-flash", maxOut: 32768, vision: true },
+  { id: "cerebras", keyEnv: "CEREBRAS_API_KEY", url: "https://api.cerebras.ai/v1", model: "gpt-oss-120b", maxOut: 16384 },
+  { id: "groq", keyEnv: "GROQ_API_KEY", url: "https://api.groq.com/openai/v1", model: "llama-3.3-70b-versatile", maxOut: 8192 },
+  { id: "mistral", keyEnv: "MISTRAL_API_KEY", url: "https://api.mistral.ai/v1", model: "mistral-small-latest", maxOut: 16384, vision: true },
+  { id: "nvidia", keyEnv: "NVIDIA_API_KEY", url: "https://integrate.api.nvidia.com/v1", model: "meta/llama-3.3-70b-instruct", maxOut: 8192 },
+  { id: "sambanova", keyEnv: "SAMBANOVA_API_KEY", url: "https://api.sambanova.ai/v1", model: "Meta-Llama-3.3-70B-Instruct", maxOut: 8192 }
+];
+var freeProviders = FREE_DEFS.map((d) => ({
+  id: d.id,
+  key: cleanToken(process.env[d.keyEnv]),
+  url: (cleanToken(process.env[`${d.id.toUpperCase()}_BASE_URL`]) || d.url).replace(/\/$/, ""),
+  model: cleanToken(process.env[`${d.id.toUpperCase()}_MODEL`]) || d.model,
+  maxOut: d.maxOut,
+  vision: Boolean(d.vision)
+})).filter((d) => d.key);
 var config = {
   isProd,
   port,
   appUrl: (cleanToken(env.APP_URL) || vercelUrl || `http://localhost:${port}`).replace(/\/$/, ""),
-  sessionSecret: env.SESSION_SECRET || (isProd ? crypto.randomBytes(32).toString("hex") : "dev-secret-change-me"),
+  sessionSecret: env.SESSION_SECRET || crypto.randomBytes(32).toString("hex"),
   supabaseUrl: cleanToken(env.SUPABASE_URL).replace(/\/$/, ""),
   supabaseKey: cleanToken(env.SUPABASE_SERVICE_ROLE_KEY),
   cronSecret: cleanToken(env.CRON_SECRET),
@@ -30,6 +46,18 @@ var config = {
   fracsAiBackend: ["ollama", "openrouter"].includes(cleanToken(env.FRACS_AI_BACKEND).toLowerCase()) ? cleanToken(env.FRACS_AI_BACKEND).toLowerCase() : "auto",
   openrouterApiKey: cleanToken(env.OPENROUTER_API_KEY),
   openrouterUrl: "https://openrouter.ai/api/v1",
+  // RusApix (OpenAI-совместимый шлюз, баланс в рублях) — ПЕРВЫЙ движок Fracs AI: делает генерацию сайтов,
+  // правки и чат; для фраз Telegram вызывается только если остальные провайдеры не справились.
+  // Модели берём недорогие. Если точный id модели отличается — задайте его переменной ниже
+  // (список id: GET <RUSAPIX_BASE_URL>/models). Ключ — только на сервере.
+  rusapixApiKey: cleanToken(env.RUSAPIX_API_KEY),
+  rusapixUrl: ((v) => /^https:\/\//i.test(v) ? v : "https://rusapix.ru/v1")(cleanToken(env.RUSAPIX_BASE_URL)).replace(/\/$/, ""),
+  // Сайты/правки — СПИСОК через запятую (перебираются по очереди при ошибке первой).
+  // По умолчанию: GPT-6.1 Terra → GPT-6 Luna (обе «Дёшево», OpenAI via RusApix).
+  // Env: RUSAPIX_BUILD_MODEL=openai/gpt-6.1-terra,openai/gpt-6-luna
+  rusapixBuildModel: (env.RUSAPIX_BUILD_MODEL || "openai/gpt-6.1-terra,openai/gpt-6-luna").trim(),
+  rusapixFastModel: cleanToken(env.RUSAPIX_FAST_MODEL) || "deepseek/deepseek-v4.1-flash",
+  // чат, тексты, фразы (дёшево)
   // Cohere (Command A) работает ВМЕСТЕ с OpenRouter внутри Fracs AI: пишет тексты/арт-дирекшн и
   // вычитывает готовый сайт, а вёрстку собирает основная модель. Ключ — только на сервере.
   cohereApiKey: cleanToken(env.COHERE_API_KEY),
@@ -39,6 +67,10 @@ var config = {
   qwenApiKey: cleanToken(env.QWEN_API_KEY),
   qwenUrl: (cleanToken(env.QWEN_BASE_URL) || "https://dashscope-intl.aliyuncs.com/compatible-mode/v1").replace(/\/$/, ""),
   qwenModel: cleanToken(env.QWEN_MODEL) || "qwen-plus-character",
+  // Бесплатные запасные провайдеры (Gemini, Cerebras, Groq, Mistral, NVIDIA, SambaNova) — см. FREE_DEFS выше.
+  freeProviders,
+  // Бесплатные :free-модели OpenRouter на том же ключе — работают даже при нулевом балансе (лимит ~50 запросов/сутки).
+  openrouterFreeModel: cleanToken(env.OPENROUTER_FREE_MODEL) || "meta-llama/llama-3.3-70b-instruct:free",
   botToken: cleanToken(env.TELEGRAM_BOT_TOKEN),
   botUsername: cleanToken(env.TELEGRAM_BOT_USERNAME).replace(/^@/, ""),
   // На Vercel работает только webhook. polling — для локальной разработки.
@@ -59,6 +91,11 @@ var config = {
   xrocketApi: ["legacy", "pay"].includes(cleanToken(env.XROCKET_API_VERSION)) ? cleanToken(env.XROCKET_API_VERSION) : "auto",
   usdtRubRate: Number(env.USDT_RUB_RATE || 95),
   supportUsername: (env.SUPPORT_TG_USERNAME || "HelpManage").replace(/^@/, ""),
+  // Минимальная версия desktop-программы (semver). Если version.py < appMinVersion —
+  // сервер требует обновления (блокировка работы, данные сохраняются).
+  // Env: APP_MIN_VERSION=2.0.0 (пусто = проверка отключена).
+  appMinVersion: cleanToken(env.APP_MIN_VERSION),
+  appLatestVersion: cleanToken(env.APP_LATEST_VERSION),
   dailySearchLimit: Number(env.DAILY_SEARCH_LIMIT || 40),
   // Telegram ID админа (число, не @username): подписка ему не нужна, всё открыто.
   adminTgId: Number(env.ADMIN_TG_ID) || 0,
@@ -171,7 +208,9 @@ var userOf = (r) => withAdmin({
   firstName: r.first_name,
   createdAt: r.created_at,
   subscriptionUntil: r.subscription_until,
-  planId: r.plan_id ?? null
+  planId: r.plan_id ?? null,
+  businessConnectionId: r.business_connection_id ?? null,
+  isPremium: !!r.is_premium
 });
 async function getUser(id) {
   if (!UUID.test(id)) return null;
@@ -208,7 +247,9 @@ async function upsertTgUser(from) {
     firstName: from.first_name || "\u041F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044C",
     createdAt: (/* @__PURE__ */ new Date()).toISOString(),
     subscriptionUntil: null,
-    planId: null
+    planId: null,
+    businessConnectionId: null,
+    isPremium: false
   };
   memUsers.set(id, newUser);
   memTgUsers.set(from.id, id);
@@ -232,7 +273,9 @@ async function upsertEmailUser(email) {
     firstName: email.split("@")[0] || "\u041F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044C",
     createdAt: (/* @__PURE__ */ new Date()).toISOString(),
     subscriptionUntil: null,
-    planId: null
+    planId: null,
+    businessConnectionId: null,
+    isPremium: false
   };
   memUsers.set(id, newUser);
   memEmailUsers.set(email, id);
@@ -242,11 +285,11 @@ var isSubscribed = (u) => !!u.subscriptionUntil && Date.parse(u.subscriptionUnti
 async function getActiveFeatures(u) {
   if (isAdminTg(u.tgId)) return [...ALL_FEATURES];
   if (!isSubscribed(u)) return [];
-  if (!u.planId) return ["base"];
+  if (!u.planId) return ["start"];
   const plans = await getPlans();
   const planId = u.planId === "month" || u.planId === "quarter" ? "start" : u.planId;
   const plan = plans.find((p) => p.id === planId);
-  return plan?.features ?? ["base"];
+  return plan?.features ?? ["start"];
 }
 async function extendSubscription(userId, days, planId) {
   const u = await getUser(userId);
@@ -254,7 +297,7 @@ async function extendSubscription(userId, days, planId) {
   if (isAdminTg(u.tgId)) return u;
   const base = isSubscribed(u) ? Date.parse(u.subscriptionUntil) : Date.now();
   const until = new Date(base + days * 864e5).toISOString();
-  const nextPlanId = planId ?? u.planId ?? null;
+  const nextPlanId = planId ?? u.planId ?? "start";
   if (useSupabase) {
     const patch = { subscription_until: until };
     if (planId !== void 0) patch.plan_id = nextPlanId;
@@ -687,7 +730,19 @@ async function aiTokensSpend(userId, tokens) {
 }
 var memDemos = /* @__PURE__ */ new Map();
 var DEMO_TTL_DAYS = 45;
-async function demoCreate(userId, html) {
+async function demoCreate(userId, html, slug) {
+  const want = slug && /^[a-z0-9-]{3,48}$/.test(slug) ? slug : "";
+  if (want) {
+    if (useSupabase) {
+      const ex = await sb().from("demos").select("user_id").eq("id", want).gt("created_at", ago(DEMO_TTL_DAYS * 864e5)).maybeSingle();
+      if (ex.data && ex.data.user_id !== userId) throw new Error("slug_taken");
+      const r = await sb().from("demos").upsert({ id: want, user_id: userId, size: html.length, html }, { onConflict: "id" }).select("id").single();
+      if (r.error) throw new Error(`[db] demoCreate: ${r.error.message}`);
+      return want;
+    }
+    memDemos.set(want, { userId, html, at: Date.now() });
+    return want;
+  }
   const id = crypto2.randomBytes(9).toString("base64url");
   if (useSupabase) {
     const r = await sb().from("demos").insert({ id, user_id: userId, size: html.length, html });
@@ -719,6 +774,95 @@ async function demoCounts(userId) {
     if (Date.now() - v.at < 864e5) day++;
   }
   return { day, total };
+}
+var memCards = /* @__PURE__ */ new Map();
+var cardOf = (r) => ({
+  id: r.id,
+  userId: r.user_id,
+  createdAt: r.created_at,
+  data: r.data,
+  postcardData: r.postcard_data ?? null,
+  demoSlug: r.demo_slug ?? null,
+  postcardBuilt: !!r.postcard_built
+});
+async function cardSave(userId, data) {
+  const id = newId();
+  if (useSupabase) {
+    const r = await sb().from("cards").insert({ id, user_id: userId, data }).select("id").single();
+    if (r.error) throw new Error(`[db] cardSave: ${r.error.message}`);
+    return id;
+  }
+  memCards.set(id, { id, userId, createdAt: (/* @__PURE__ */ new Date()).toISOString(), data, postcardData: null, demoSlug: null, postcardBuilt: false });
+  return id;
+}
+async function cardList(userId) {
+  if (useSupabase) {
+    const r = await sb().from("cards").select("*").eq("user_id", userId).order("created_at", { ascending: false });
+    if (r.error) throw new Error(`[db] cardList: ${r.error.message}`);
+    return (r.data || []).map(cardOf);
+  }
+  return [...memCards.values()].filter((c) => c.userId === userId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+async function cardGet(id, userId) {
+  if (useSupabase) {
+    const r = await sb().from("cards").select("*").eq("id", id).eq("user_id", userId).maybeSingle();
+    if (r.error) throw new Error(`[db] cardGet: ${r.error.message}`);
+    return r.data ? cardOf(r.data) : null;
+  }
+  const c = memCards.get(id);
+  return c && c.userId === userId ? c : null;
+}
+async function cardDelete(id, userId) {
+  if (useSupabase) {
+    const r = await sb().from("cards").delete().eq("id", id).eq("user_id", userId);
+    if (r.error) throw new Error(`[db] cardDelete: ${r.error.message}`);
+    return;
+  }
+  const c = memCards.get(id);
+  if (c && c.userId === userId) memCards.delete(id);
+}
+async function cardSetPostcard(id, userId, pngBase64, demoSlug) {
+  if (useSupabase) {
+    const r = await sb().from("cards").update({ postcard_data: pngBase64, demo_slug: demoSlug, postcard_built: true }).eq("id", id).eq("user_id", userId);
+    if (r.error) throw new Error(`[db] cardSetPostcard: ${r.error.message}`);
+    return;
+  }
+  const c = memCards.get(id);
+  if (c && c.userId === userId) {
+    c.postcardData = pngBase64;
+    c.demoSlug = demoSlug;
+    c.postcardBuilt = true;
+  }
+}
+async function getBusinessConnection(userId) {
+  const u = await getUser(userId);
+  return { connectionId: u?.businessConnectionId ?? null, isPremium: !!u?.isPremium };
+}
+async function setBusinessConnection(tgId, connectionId, isPremium) {
+  if (useSupabase) {
+    const r = await sb().from("users").update({ business_connection_id: connectionId, is_premium: isPremium }).eq("tg_id", tgId);
+    if (r.error) throw new Error(`[db] setBusinessConnection: ${r.error.message}`);
+    return;
+  }
+  for (const [, u] of memUsers.entries()) {
+    if (u.tgId === tgId) {
+      u.businessConnectionId = connectionId;
+      u.isPremium = isPremium;
+    }
+  }
+}
+async function clearBusinessConnection(tgId) {
+  if (useSupabase) {
+    const r = await sb().from("users").update({ business_connection_id: null, is_premium: false }).eq("tg_id", tgId);
+    if (r.error) throw new Error(`[db] clearBusinessConnection: ${r.error.message}`);
+    return;
+  }
+  for (const [, u] of memUsers.entries()) {
+    if (u.tgId === tgId) {
+      u.businessConnectionId = null;
+      u.isPremium = false;
+    }
+  }
 }
 async function cleanup(retentionDays) {
   if (useSupabase) {
@@ -1148,11 +1292,48 @@ async function tg(method, body = {}, timeoutMs = 1e4) {
   return r.json();
 }
 async function notify(tgId, text, extra = {}) {
-  if (tgId == null || !config.botToken) return;
+  if (tgId == null || !config.botToken) return false;
   try {
-    await tg("sendMessage", { chat_id: tgId, text, ...extra });
+    const r = await tg("sendMessage", { chat_id: tgId, text, ...extra });
+    if (r && r.ok === false) {
+      if (r.error_code === 403) console.warn(`[bot] user ${tgId} blocked the bot \u2014 skip future notifies`);
+      else if (r.error_code === 429) console.warn(`[bot] TG rate limited, retry_after=${r.parameters?.retry_after}s`);
+      return false;
+    }
+    return true;
   } catch (e) {
     console.error("[bot] sendMessage", e);
+    return false;
+  }
+}
+async function businessSendPhoto(businessConnectionId, chatId, png, caption) {
+  if (!config.botToken || !businessConnectionId) return { ok: false, error: "no_business_connection" };
+  try {
+    const form = new FormData();
+    form.append("business_connection_id", businessConnectionId);
+    form.append("chat_id", chatId);
+    form.append("caption", caption);
+    form.append("photo", new Blob([new Uint8Array(png)], { type: "image/png" }), "postcard.png");
+    const r = await fetch(`https://api.telegram.org/bot${config.botToken}/sendPhoto`, {
+      method: "POST",
+      body: form,
+      signal: AbortSignal.timeout(3e4)
+    });
+    const j = await r.json();
+    return { ok: !!j.ok, error: j.description, error_code: j.error_code };
+  } catch (e) {
+    console.error("[bot] businessSendPhoto", e);
+    return { ok: false, error: String(e?.message || e) };
+  }
+}
+async function businessSendMessage(businessConnectionId, chatId, text) {
+  if (!config.botToken || !businessConnectionId) return { ok: false, error: "no_business_connection" };
+  try {
+    const j = await tg("sendMessage", { business_connection_id: businessConnectionId, chat_id: chatId, text }, 15e3);
+    return { ok: !!j.ok, error: j.description, error_code: j.error_code };
+  } catch (e) {
+    console.error("[bot] businessSendMessage", e);
+    return { ok: false, error: String(e?.message || e) };
   }
 }
 var botIdCache = 0;
@@ -1208,8 +1389,8 @@ async function checkChannelSubs(tgId) {
       }
     }
   } catch (e) {
-    console.warn("[bot] checkChannelSubs", tgId, e);
-    ok = true;
+    console.warn("[bot] checkChannelSubs (fail-open, no-cache)", tgId, e);
+    return true;
   }
   subsCache.set(tgId, { at: Date.now(), ok });
   return ok;
@@ -1821,6 +2002,19 @@ async function handleSubCallback(cb) {
   await finalizeStart(chatId, user, intent, param);
 }
 async function handleUpdate(update) {
+  const bc = update?.business_connection;
+  if (bc) {
+    try {
+      const tgId = bc.user?.id ? Number(bc.user.id) : 0;
+      if (tgId) {
+        if (bc.is_enabled) await setBusinessConnection(tgId, String(bc.id), !!bc.user.is_premium);
+        else await clearBusinessConnection(tgId);
+      }
+    } catch (e) {
+      console.error("[bot] business_connection", e);
+    }
+    return;
+  }
   const cb = update?.callback_query;
   if (cb) {
     const cbData = String(cb.data || "");
@@ -1984,9 +2178,8 @@ async function ensureWebhook() {
     const r = await tg("setWebhook", {
       url: `${config.appUrl}/api/bot/webhook`,
       secret_token: config.webhookSecret,
-      allowed_updates: ["message", "callback_query"]
+      allowed_updates: ["message", "callback_query", "business_connection"]
     });
-    if (!r.ok) throw new Error(`setWebhook: ${r.description}`);
     if (!r.ok) throw new Error(`setWebhook: ${r.description}`);
     const mb = await tg("setChatMenuButton", {
       menu_button: { type: "web_app", text: "\u041F\u0430\u043D\u0435\u043B\u044C", web_app: { url: `${config.appUrl}/admin.html` } }
@@ -2954,7 +3147,7 @@ function verifyXRocketSig(rawBody, headers) {
     }
     return false;
   }
-  return !config.xrocketWebhookToken;
+  return false;
 }
 async function handleXRocketWebhook(body, rawBody, headers = {}) {
   if (!config.xrocketKey) return;
@@ -3118,6 +3311,18 @@ appRouter.get("/download/:platform", requireAuth, h2(async (req, res) => {
   if (!loc) return void res.status(502).json({ error: "download_failed", message: "\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043F\u043E\u043B\u0443\u0447\u0438\u0442\u044C \u0444\u0430\u0439\u043B. \u041F\u043E\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u043F\u043E\u0437\u0436\u0435." });
   res.redirect(302, loc);
 }));
+function semverLt(a, b) {
+  if (!a || !b) return false;
+  const pa = String(a).split(".").map((x) => parseInt(x, 10) || 0);
+  const pb = String(b).split(".").map((x) => parseInt(x, 10) || 0);
+  while (pa.length < pb.length) pa.push(0);
+  while (pb.length < pa.length) pb.push(0);
+  for (let i = 0; i < pa.length; i++) {
+    if (pa[i] < pb[i]) return true;
+    if (pa[i] > pb[i]) return false;
+  }
+  return false;
+}
 appRouter.post("/verify", h2(async (req, res) => {
   if (!await rateLimit(`app-verify:${req.ip}`, 60, 10 * 6e4, true)) return void res.status(429).json({ ok: false, reason: "rate_limited" });
   const uid = parseKey(req.body?.key);
@@ -3126,7 +3331,25 @@ appRouter.post("/verify", h2(async (req, res) => {
   if (!user) return void res.json({ ok: false, reason: "invalid" });
   if (!isSubscribed(user)) return void res.json({ ok: false, reason: "expired" });
   if (!await checkChannelSubs(user.tgId)) return void res.json({ ok: false, reason: "channels_required" });
-  res.json({ ok: true, until: user.subscriptionUntil, name: user.firstName, features: await getActiveFeatures(user) });
+  const cliVer = String(req.body?.version || "").trim();
+  if (config.appMinVersion && cliVer && semverLt(cliVer, config.appMinVersion)) {
+    return void res.status(426).json({
+      ok: false,
+      reason: "update_required",
+      min_version: config.appMinVersion,
+      latest_version: config.appLatestVersion || config.appMinVersion,
+      download_url: "/app",
+      message: "\u0412\u044B\u0448\u043B\u043E \u043E\u0431\u043D\u043E\u0432\u043B\u0435\u043D\u0438\u0435 \u043F\u0440\u043E\u0433\u0440\u0430\u043C\u043C\u044B. \u0421\u043A\u0430\u0447\u0430\u0439\u0442\u0435 \u043D\u043E\u0432\u0443\u044E \u0432\u0435\u0440\u0441\u0438\u044E \u2014 \u0432\u0441\u0435 \u0434\u0430\u043D\u043D\u044B\u0435 \u0441\u043E\u0445\u0440\u0430\u043D\u044F\u0442\u0441\u044F."
+    });
+  }
+  res.json({
+    ok: true,
+    until: user.subscriptionUntil,
+    name: user.firstName,
+    features: await getActiveFeatures(user),
+    minVersion: config.appMinVersion || null,
+    latestVersion: config.appLatestVersion || null
+  });
 }));
 appRouter.post("/training", h2(async (req, res) => {
   if (!await rateLimit(`app-training-ip:${req.ip}`, 60, 10 * 6e4)) {
@@ -3152,6 +3375,8 @@ appRouter.post("/parse-start", h2(async (req, res) => {
   if (!user) return void res.status(401).json({ ok: false, error: "invalid", message: "\u041D\u0435\u0432\u0435\u0440\u043D\u044B\u0439 \u043A\u043B\u044E\u0447 \u043B\u0438\u0446\u0435\u043D\u0437\u0438\u0438." });
   if (!isSubscribed(user)) return void res.status(402).json({ ok: false, error: "expired", message: "\u041F\u043E\u0434\u043F\u0438\u0441\u043A\u0430 \u0437\u0430\u043A\u043E\u043D\u0447\u0438\u043B\u0430\u0441\u044C." });
   if (!await checkChannelSubs(user.tgId)) return void res.status(403).json({ ok: false, error: "channels_required", message: "\u041F\u043E\u0434\u043F\u0438\u0448\u0438\u0442\u0435\u0441\u044C \u043D\u0430 \u043E\u0431\u044F\u0437\u0430\u0442\u0435\u043B\u044C\u043D\u044B\u0435 \u043A\u0430\u043D\u0430\u043B\u044B \u0432 \u0431\u043E\u0442\u0435 Fracs." });
+  const feats = await getActiveFeatures(user);
+  if (!feats.includes("cards")) return void res.status(403).json({ ok: false, error: "plan", message: "\u041F\u0430\u0440\u0441\u0438\u043D\u0433 \u043A\u0430\u0440\u0442 \u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D \u0441 \u0442\u0430\u0440\u0438\u0444\u0430 Start." });
   if (user.tgId !== config.adminTgId && !await rateLimit(`maps-cooldown:${user.id}`, 1, 6 * 60 * 6e4)) {
     return void res.status(429).json({
       ok: false,
@@ -3168,6 +3393,8 @@ appRouter.post("/tg-search", h2(async (req, res) => {
   if (!user) return void res.status(401).json({ ok: false, reason: "invalid", error: "\u041D\u0435\u0432\u0435\u0440\u043D\u044B\u0439 \u043A\u043B\u044E\u0447 \u043B\u0438\u0446\u0435\u043D\u0437\u0438\u0438" });
   if (!isSubscribed(user)) return void res.status(402).json({ ok: false, reason: "expired", error: "\u041F\u043E\u0434\u043F\u0438\u0441\u043A\u0430 \u0437\u0430\u043A\u043E\u043D\u0447\u0438\u043B\u0430\u0441\u044C" });
   if (!await checkChannelSubs(user.tgId)) return void res.status(403).json({ ok: false, error: "channels_required", message: "\u041F\u043E\u0434\u043F\u0438\u0448\u0438\u0442\u0435\u0441\u044C \u043D\u0430 \u043E\u0431\u044F\u0437\u0430\u0442\u0435\u043B\u044C\u043D\u044B\u0435 \u043A\u0430\u043D\u0430\u043B\u044B \u0432 \u0431\u043E\u0442\u0435 Fracs." });
+  const feats = await getActiveFeatures(user);
+  if (!feats.includes("telegram")) return void res.status(403).json({ ok: false, error: "plan", message: "Telegram-\u043F\u043E\u0438\u0441\u043A \u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D \u0441 \u0442\u0430\u0440\u0438\u0444\u0430 Start." });
   if (!await rateLimit(`app-tg-user:${user.id}`, 20, 10 * 6e4)) return void res.status(429).json({ ok: false, error: "\u041B\u0438\u043C\u0438\u0442: 20 \u043F\u043E\u0438\u0441\u043A\u043E\u0432 \u0437\u0430 10 \u043C\u0438\u043D\u0443\u0442" });
   const phrase = cleanText(req.body?.phrase, 120);
   const days = Math.min(3, Math.max(1, Math.round(Number(req.body?.days) || 3)));
@@ -3230,9 +3457,9 @@ var AI_LIMITS = {
 };
 var DESIGN_MARKER = "DESIGN_SYSTEM_VERSION:";
 var isOllamaActive = () => config.fracsAiBackend === "ollama" ? Boolean(config.ollamaApiKey) : config.fracsAiBackend === "openrouter" ? false : Boolean(config.ollamaApiKey);
-var hasAnyAiKey = () => Boolean(config.ollamaApiKey || config.openrouterApiKey || config.cohereApiKey || config.qwenApiKey);
+var hasAnyAiKey = () => Boolean(config.rusapixApiKey || config.ollamaApiKey || config.openrouterApiKey || config.cohereApiKey || config.qwenApiKey || config.freeProviders.length);
 var COHERE_MODEL = "command-a-03-2025";
-var FRACS_BUILD_MODEL = (process.env.FRACS_AI_BUILD_MODEL || (isOllamaActive() ? "kimi-k2.7-code" : "anthropic/claude-sonnet-4")).trim();
+var FRACS_BUILD_MODEL = (process.env.FRACS_AI_BUILD_MODEL || (isOllamaActive() ? "glm-5.3-flash" : "anthropic/claude-sonnet-4")).trim();
 var FRACS_FAST_MODEL = (process.env.FRACS_AI_FAST_MODEL || (isOllamaActive() ? "deepseek-v4.1-flash:1017" : "deepseek/deepseek-chat")).trim();
 var FRACS_EDIT_MODEL = config.cohereApiKey || config.openrouterApiKey && !isOllamaActive() ? COHERE_MODEL : FRACS_FAST_MODEL;
 var FRACS_MODEL_ALIASES = {
@@ -3245,10 +3472,9 @@ var FRACS_MODEL_ALIASES = {
   "fracs-ai-edit": FRACS_EDIT_MODEL,
   "fracs-ai-copy": FRACS_EDIT_MODEL
 };
-var AI_MODELS = new Set((process.env.AI_ALLOWED_MODELS || "anthropic/claude-sonnet-4,anthropic/claude-3.5-sonnet,google/gemini-2.5-flash,kimi-k2.7-code,deepseek-v4-pro:0813,deepseek-v4.1-flash:1017,deepseek-v4.1-flash,glm-5.3,glm-5.3-flash,gemma4:31b,kimi-k3.1-pro,mistral-large-4,minimax-m3.1-flash,anthropic/claude-sonnet-5.5,openai/gpt-5.6-terra-pro,deepseek/deepseek-v4-pro-0813,deepseek/deepseek-v4.1-flash-1017,openai/gpt-4o-mini,anthropic/claude-3.5-haiku,google/gemini-2.0-flash-001,meta-llama/llama-3.3-70b-instruct,deepseek/deepseek-chat,qwen/qwen-2.5-72b-instruct,command-a-03-2025").split(",").map((s) => s.trim()).filter(Boolean));
+var AI_MODELS = new Set((process.env.AI_ALLOWED_MODELS || "anthropic/claude-sonnet-4,anthropic/claude-3.5-sonnet,google/gemini-2.5-flash,deepseek-v4-pro:0813,deepseek-v4.1-flash:1017,deepseek-v4.1-flash,glm-5.3,glm-5.3-flash,gemma4:31b,kimi-k3.1-pro,mistral-large-4,minimax-m3.1-flash,anthropic/claude-sonnet-5.5,openai/gpt-5.6-terra-pro,openai/gpt-6.1-terra,openai/gpt-6-luna,deepseek/deepseek-v4-pro-0813,deepseek/deepseek-v4.1-flash-1017,openai/gpt-4o-mini,anthropic/claude-3.5-haiku,google/gemini-2.0-flash-001,meta-llama/llama-3.3-70b-instruct,deepseek/deepseek-chat,qwen/qwen-2.5-72b-instruct,command-a-03-2025").split(",").map((s) => s.trim()).filter(Boolean));
 var AI_PRICE = {
   // Ollama Cloud (для внутреннего учёта квот)
-  "kimi-k2.7-code": [0.3, 1.2],
   "deepseek-v4-pro:0813": [0.15, 0.8],
   "deepseek-v4.1-flash:1017": [0.1, 0.4],
   "deepseek-v4.1-flash": [0.1, 0.4],
@@ -3264,6 +3490,8 @@ var AI_PRICE = {
   "google/gemini-2.5-flash": [0.15, 0.6],
   "anthropic/claude-sonnet-5.5": [2, 10],
   "openai/gpt-5.6-terra-pro": [2, 12],
+  "openai/gpt-6.1-terra": [0.15, 0.6],
+  "openai/gpt-6-luna": [0.15, 0.6],
   "deepseek/deepseek-v4-pro-0813": [0.1, 5],
   "deepseek/deepseek-v4.1-flash-1017": [0.15, 0.6],
   // бюджетные (чат/фразы)
@@ -3282,11 +3510,15 @@ var COHERE_VIA_OR = "cohere/command-a";
 var COHERE_MAX_OUT = 8e3;
 var MODELS_NO_TEMP = /* @__PURE__ */ new Set([
   "anthropic/claude-sonnet-5.5",
-  "openai/gpt-5.6-terra-pro"
+  "openai/gpt-5.6-terra-pro",
+  "openai/gpt-6.1-terra",
+  "openai/gpt-6-luna"
 ]);
 var MODELS_LOW_REASONING = /* @__PURE__ */ new Set([
   "anthropic/claude-sonnet-5.5",
-  "openai/gpt-5.6-terra-pro"
+  "openai/gpt-5.6-terra-pro",
+  "openai/gpt-6.1-terra",
+  "openai/gpt-6-luna"
 ]);
 var isQwenModel = (m) => m === config.qwenModel;
 function prepareUpstreamBody(baseBody, targetModel, stripExtra = false) {
@@ -3302,7 +3534,61 @@ function prepareUpstreamBody(baseBody, targetModel, stripExtra = false) {
   }
   return out;
 }
-function buildFallbackModels(primaryModel, imageCount) {
+var RUSAPIX_CATALOG_TTL = 10 * 6e4;
+var RUSAPIX_FIRST_TOKEN_MS = envNum("RUSAPIX_FIRST_TOKEN_MS", process.env.VERCEL ? 12e4 : 15e4);
+var RUSAPIX_REASONING_MS = envNum("RUSAPIX_REASONING_MS", process.env.VERCEL ? 18e4 : 24e4);
+var RUSAPIX_IDLE_MS = envNum("RUSAPIX_IDLE_MS", 12e4);
+var RUSAPIX_ONLY = !/^(0|false|no|off)$/i.test((process.env.FRACS_AI_RUSAPIX_ONLY || "1").trim());
+var rusapixCatalog = { at: 0, ids: [] };
+var normModelId = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "");
+async function refreshRusapixCatalog() {
+  if (!config.rusapixApiKey || Date.now() - rusapixCatalog.at < RUSAPIX_CATALOG_TTL) return;
+  rusapixCatalog.at = Date.now();
+  try {
+    const r = await fetch(config.rusapixUrl + "/models", {
+      headers: { Authorization: `Bearer ${config.rusapixApiKey}` },
+      signal: AbortSignal.timeout(2500)
+    });
+    if (!r.ok) return;
+    const d = await r.json();
+    const ids = (Array.isArray(d?.data) ? d.data : []).map((m) => String(m?.id || "")).filter(Boolean);
+    if (ids.length) rusapixCatalog = { at: Date.now(), ids };
+  } catch {
+  }
+}
+function rusapixModelId(wanted) {
+  const ids = rusapixCatalog.ids;
+  if (!ids.length || ids.includes(wanted)) return wanted;
+  const w = normModelId(wanted);
+  const exact = ids.find((id) => normModelId(id) === w);
+  if (exact) return exact;
+  const near = ids.filter((id) => normModelId(id).includes(w)).sort((a, b) => a.length - b.length)[0];
+  if (near) return near;
+  console.warn("[ai] RusApix: \u043C\u043E\u0434\u0435\u043B\u0438", wanted, "\u043D\u0435\u0442 \u0432 \u043A\u0430\u0442\u0430\u043B\u043E\u0433\u0435, \u043F\u0440\u043E\u0431\u0443\u044E \u043A\u0430\u043A \u0435\u0441\u0442\u044C. \u0414\u043E\u0441\u0442\u0443\u043F\u043D\u044B\u0435:", ids.slice(0, 40).join(", "));
+  return wanted;
+}
+function rusapixCandidates(imageCount, mode) {
+  if (!config.rusapixApiKey) return [];
+  const builds = config.rusapixBuildModel.split(",").map((s) => s.trim()).filter(Boolean).map((m) => rusapixModelId(m));
+  const fast = rusapixModelId(config.rusapixFastModel);
+  const order = imageCount > 0 ? builds : mode === "phrase" ? [fast] : mode === "build" ? builds : [fast, ...builds];
+  const out = [];
+  for (const m of order) {
+    if (!m) continue;
+    const id = `rusapix:${m}`;
+    if (!out.includes(id)) out.push(id);
+  }
+  return out;
+}
+function resolveRusapix(body, model) {
+  if (!config.rusapixApiKey) return null;
+  const b = { ...body, model };
+  delete b.usage;
+  delete b.reasoning;
+  b.max_tokens = Math.min(Number(b.max_tokens) || 12e3, 16e3);
+  return { url: config.rusapixUrl + "/chat/completions", key: config.rusapixApiKey, body: b, via: "rusapix", model };
+}
+function buildFallbackModels(primaryModel, imageCount, mode = "build") {
   const list = [primaryModel];
   if (isOllamaActive()) {
     if (primaryModel === COHERE_MODEL) {
@@ -3324,11 +3610,23 @@ function buildFallbackModels(primaryModel, imageCount) {
     }
   }
   if (config.qwenApiKey) list.push(config.qwenModel);
-  return interleaveByProvider(Array.from(new Set(list)));
+  for (const fp of config.freeProviders) if (imageCount === 0 || fp.vision) list.push(`free:${fp.id}`);
+  if (config.openrouterApiKey && imageCount === 0) list.push("free:orfree");
+  const rest = interleaveByProvider(Array.from(new Set(list)));
+  const rus = rusapixCandidates(imageCount, mode);
+  if (!rus.length) return [];
+  if (RUSAPIX_ONLY) return rus;
+  return mode === "phrase" ? [...rest, ...rus] : [...rus, ...rest];
 }
 var providerDownUntil = {};
 var isProviderDown = (v) => (providerDownUntil[v] || 0) > Date.now();
-function markProviderFailure(v, status) {
+var providerLastErr = {};
+function markProviderFailure(v, status, detail = "") {
+  providerLastErr[v] = `${status}${detail ? " " + detail : ""}`.slice(0, 160);
+  if (v === "rusapix" && status === 599) {
+    console.warn("[ai] RusApix: \u0442\u0430\u0439\u043C\u0430\u0443\u0442/\u043E\u0431\u0440\u044B\u0432, \u043F\u0440\u043E\u0432\u0430\u0439\u0434\u0435\u0440 \u043D\u0435 \u043E\u0442\u043A\u043B\u044E\u0447\u0430\u044E \u2014", providerLastErr[v]);
+    return;
+  }
   const ms = status === 401 || status === 402 || status === 403 ? 10 * 6e4 : status === 429 ? 3e4 : 6e4;
   providerDownUntil[v] = Date.now() + ms;
   console.warn(`[ai] \u043F\u0440\u043E\u0432\u0430\u0439\u0434\u0435\u0440 ${v} \u0432\u0440\u0435\u043C\u0435\u043D\u043D\u043E \u043E\u0442\u043A\u043B\u044E\u0447\u0451\u043D \u043D\u0430 ${Math.round(ms / 1e3)} \u0441 (status ${status})`);
@@ -3374,7 +3672,29 @@ function hasNonEmptyCompletion(parsed) {
   }
   return typeof ch?.text === "string" && ch.text.trim().length > 0;
 }
+function resolveFree(body, id) {
+  if (id === "orfree" && config.openrouterApiKey) {
+    const b2 = { ...body, model: config.openrouterFreeModel };
+    delete b2.usage;
+    delete b2.reasoning;
+    b2.max_tokens = Math.min(Number(b2.max_tokens) || 8192, 8192);
+    return { url: config.openrouterUrl + "/chat/completions", key: config.openrouterApiKey, body: b2, via: "free:orfree", model: config.openrouterFreeModel };
+  }
+  const fp = id ? config.freeProviders.find((p) => p.id === id) : config.freeProviders[0];
+  if (!fp) return null;
+  const b = { ...body, model: fp.model };
+  delete b.usage;
+  delete b.reasoning;
+  b.max_tokens = Math.min(Number(b.max_tokens) || fp.maxOut, fp.maxOut);
+  return { url: fp.url + "/chat/completions", key: fp.key, body: b, via: `free:${fp.id}`, model: fp.model };
+}
 function resolveUpstream(body, forceOpenRouter = false, overrideModel, stripExtra = false) {
+  const target = overrideModel || body.model;
+  if (typeof target === "string" && target.startsWith("rusapix:")) return resolveRusapix(body, target.slice(8));
+  if (typeof target === "string" && target.startsWith("free:")) return resolveFree(body, target.slice(5));
+  return resolveUpstreamCore(body, forceOpenRouter, overrideModel, stripExtra) || resolveFree(body);
+}
+function resolveUpstreamCore(body, forceOpenRouter = false, overrideModel, stripExtra = false) {
   const target = overrideModel || body.model;
   if (isQwenModel(target)) {
     if (!config.qwenApiKey) return null;
@@ -3422,7 +3742,7 @@ function resolveUpstream(body, forceOpenRouter = false, overrideModel, stripExtr
     return { url: config.openrouterUrl + "/chat/completions", key: config.openrouterApiKey, body: orBody, via: "openrouter", model: target };
   }
   if (config.ollamaApiKey) {
-    const fallbackOllamaModel = target.includes("/") ? "kimi-k2.7-code" : target;
+    const fallbackOllamaModel = target.includes("/") ? "glm-5.3-flash" : target;
     const olBody = prepareUpstreamBody(body, fallbackOllamaModel, stripExtra);
     delete olBody.usage;
     return { url: config.ollamaUrl + "/chat/completions", key: config.ollamaApiKey, body: olBody, via: "ollama", model: fallbackOllamaModel };
@@ -3436,7 +3756,7 @@ function resolveUpstream(body, forceOpenRouter = false, overrideModel, stripExtr
   return null;
 }
 var FRACS_TASKS = /* @__PURE__ */ new Set(["copy", "critique", "build"]);
-var priceOf = (model) => AI_PRICE[model] || [1, 4];
+var priceOf = (model) => model.startsWith("free:") ? [0, 0] : model.startsWith("rusapix:") ? AI_PRICE[model.slice(8)] || AI_PRICE[model.slice(8).split("/").pop() || ""] || [0.3, 1.2] : AI_PRICE[model] || [1, 4];
 var aiErr = (status, error, message, extra = {}) => [status, { ok: false, error, message, ...extra }];
 function detectSiteBuild(messages, maxTokens, imageCount) {
   if (imageCount > 0 || maxTokens > 2200) return true;
@@ -3486,6 +3806,64 @@ function assessAiComplexity(maxTokens, inChars, imageCount, isSiteBuild, isPhras
     reserveOutputTokens: maxTokens
   };
 }
+function parseCardUrl(messages) {
+  const text = messages.map((m) => typeof m?.content === "string" ? m.content : "").join("\n");
+  const m2gis = text.match(/https:\/\/2gis\.(?:ru|kz|by|az|kg|uz|cz|eg|it|sa|com\.cy|ae|cl|qa|om|bh|kw|iq)\/(?:[^/\s]+\/)?firm\/(\d+)/i);
+  if (m2gis) return { kind: "2gis", url: m2gis[0], id: m2gis[1] };
+  const myandex = text.match(/https:\/\/yandex\.(?:ru|com)\/maps\/(?:org|business)\/[^/?#\s]+/i);
+  if (myandex) return { kind: "yandex", url: myandex[0] };
+  return null;
+}
+async function fetch2gisCard(firmId) {
+  if (!config.gisKey) return "";
+  try {
+    const url = new URL("https://catalog.api.2gis.com/3.0/items");
+    url.searchParams.set("firm_id", firmId);
+    url.searchParams.set("fields", "items.contact_groups,items.reviews,items.address_name,items.rubrics");
+    url.searchParams.set("key", config.gisKey);
+    const resp = await fetch(url, { signal: AbortSignal.timeout(1e4) });
+    if (!resp.ok) return "";
+    const data = await resp.json();
+    const it = data?.result?.items?.[0];
+    if (!it) return "";
+    const contacts = (it.contact_groups ?? []).flatMap((g) => g.contacts ?? []);
+    const phone = contacts.find((c) => c.type === "phone");
+    const rubrics = (it.rubrics ?? []).map((r) => r.name).filter(Boolean).join(", ");
+    const lines = [
+      "\u0414\u0410\u041D\u041D\u042B\u0415 \u041A\u0410\u0420\u0422\u041E\u0427\u041A\u0418 \u0411\u0418\u0417\u041D\u0415\u0421\u0410 (\u0438\u0441\u0442\u043E\u0447\u043D\u0438\u043A: 2\u0413\u0418\u0421):",
+      `\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435: ${it.name ?? ""}`,
+      `\u0420\u0443\u0431\u0440\u0438\u043A\u0430: ${rubrics}`,
+      `\u0410\u0434\u0440\u0435\u0441: ${it.address_name ?? ""}`,
+      `\u0422\u0435\u043B\u0435\u0444\u043E\u043D: ${phone?.text ?? phone?.value ?? ""}`,
+      `\u0420\u0435\u0439\u0442\u0438\u043D\u0433: ${it.reviews?.general_rating ?? ""} (${it.reviews?.general_review_count ?? 0} \u043E\u0442\u0437\u044B\u0432\u043E\u0432)`
+    ];
+    return lines.filter((l) => !l.endsWith(": ") && !l.endsWith(": (0 \u043E\u0442\u0437\u044B\u0432\u043E\u0432)")).join("\n");
+  } catch {
+    return "";
+  }
+}
+async function fetchYandexCard(cardUrl) {
+  try {
+    const resp = await fetch(cardUrl, { signal: AbortSignal.timeout(1e4), headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" } });
+    if (!resp.ok) return "";
+    const html = await resp.text();
+    const m = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/i);
+    if (!m) return "";
+    const parsed = JSON.parse(m[1]);
+    const b = Array.isArray(parsed) ? parsed.find((x) => /LocalBusiness|Organization|Place/.test(String(x["@type"] ?? ""))) : parsed;
+    if (!b) return "";
+    const lines = [
+      "\u0414\u0410\u041D\u041D\u042B\u0415 \u041A\u0410\u0420\u0422\u041E\u0427\u041A\u0418 \u0411\u0418\u0417\u041D\u0415\u0421\u0410 (\u0438\u0441\u0442\u043E\u0447\u043D\u0438\u043A: \u042F\u043D\u0434\u0435\u043A\u0441 \u041A\u0430\u0440\u0442\u044B):",
+      `\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435: ${b.name ?? ""}`,
+      `\u0410\u0434\u0440\u0435\u0441: ${b.address?.streetAddress ?? b.address ?? ""}`,
+      `\u0422\u0435\u043B\u0435\u0444\u043E\u043D: ${b.telephone ?? ""}`,
+      `\u0420\u0435\u0439\u0442\u0438\u043D\u0433: ${b.aggregateRating?.ratingValue ?? ""} (${b.aggregateRating?.reviewCount ?? 0} \u043E\u0442\u0437\u044B\u0432\u043E\u0432)`
+    ];
+    return lines.filter((l) => !l.endsWith(": ") && !l.endsWith(": (0 \u043E\u0442\u0437\u044B\u0432\u043E\u0432)")).join("\n");
+  } catch {
+    return "";
+  }
+}
 function sanitizeAiBody(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { err: aiErr(400, "bad_request", "\u041E\u0436\u0438\u0434\u0430\u0435\u0442\u0441\u044F \u0442\u0435\u043B\u043E chat/completions.") };
   const rawModel = String(raw.model || "").trim() || "fracs-ai";
@@ -3534,6 +3912,7 @@ function sanitizeAiBody(raw) {
   };
 }
 appRouter.post("/ai", h2(async (req, res) => {
+  const reqStartedAt = Date.now();
   const rawKey = orAuthKey(req);
   const preUid = rawKey.length <= 256 ? parseKey(rawKey) : null;
   if (!preUid && !await rateLimit(`app-ai-bad:${req.ip}`, 60, 10 * 6e4, true)) {
@@ -3546,17 +3925,26 @@ appRouter.post("/ai", h2(async (req, res) => {
     return void res.status(429).json({ ok: false, reason: "rate_limited" });
   }
   if (!hasAnyAiKey()) {
-    return void res.status(503).json({ ok: false, error: "not_configured", message: "Fracs AI \u0432\u0440\u0435\u043C\u0435\u043D\u043D\u043E \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D. \u041F\u043E\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u043F\u043E\u0437\u0436\u0435." });
+    return void res.status(503).json({ ok: false, error: "not_configured", message: "Fracs AI \u0432\u0440\u0435\u043C\u0435\u043D\u043D\u043E \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D. \u041F\u043E\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u043F\u043E\u0437\u0436\u0435." + (isAdmin ? " [\u0434\u0438\u0430\u0433\u043D\u043E\u0441\u0442\u0438\u043A\u0430 \u0430\u0434\u043C\u0438\u043D\u0430: \u043D\u0430 \u0441\u0435\u0440\u0432\u0435\u0440\u0435 \u043D\u0435 \u0437\u0430\u0434\u0430\u043D \u043D\u0438 \u043E\u0434\u0438\u043D \u043A\u043B\u044E\u0447 \u2014 \u043F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 RUSAPIX_API_KEY \u0432 env \u0438 \u0441\u0434\u0435\u043B\u0430\u0439\u0442\u0435 redeploy]" : "") });
   }
   const uid = String(gate2.user.id);
   const clean = sanitizeAiBody(req.body?.body ?? req.body);
   if ("err" in clean) return void res.status(clean.err[0]).json(clean.err[1]);
   const { body, inChars, imageCount } = clean;
-  if (!resolveUpstream(body)) {
+  if (!resolveUpstream(body) && !config.rusapixApiKey) {
     return void res.status(503).json({ ok: false, error: "not_configured", message: "Fracs AI \u0432\u0440\u0435\u043C\u0435\u043D\u043D\u043E \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D. \u041F\u043E\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u043F\u043E\u0437\u0436\u0435." });
   }
+  const card = parseCardUrl(body.messages);
+  let cardChars = 0;
+  if (card) {
+    const cardData = card.kind === "2gis" && card.id ? await fetch2gisCard(card.id) : await fetchYandexCard(card.url);
+    if (cardData) {
+      body.messages.unshift({ role: "system", content: cardData + "\n\n\u0418\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0439 \u044D\u0442\u0438 \u0434\u0430\u043D\u043D\u044B\u0435 \u043A\u0430\u043A \u0435\u0434\u0438\u043D\u0441\u0442\u0432\u0435\u043D\u043D\u044B\u0439 \u0438\u0441\u0442\u043E\u0447\u043D\u0438\u043A \u0444\u0430\u043A\u0442\u043E\u0432 \u0434\u043B\u044F \u0441\u0430\u0439\u0442\u0430. \u041D\u0435 \u0432\u044B\u0434\u0443\u043C\u044B\u0432\u0430\u0439 \u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435/\u0430\u0434\u0440\u0435\u0441/\u0442\u0435\u043B\u0435\u0444\u043E\u043D/\u0443\u0441\u043B\u0443\u0433\u0438 \u2014 \u0431\u0435\u0440\u0438 \u0438\u0437 \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0438." });
+      cardChars = cardData.length + 120;
+    }
+  }
   const cheapTask = (clean.task === "copy" || clean.task === "critique") && imageCount === 0 && body.max_tokens <= COHERE_MAX_OUT && (body.model === COHERE_MODEL || clean.rawModel === "fracs-ai-edit" || clean.rawModel === "fracs-ai-copy");
-  const isSiteBuild = cheapTask ? false : detectSiteBuild(body.messages, body.max_tokens, imageCount);
+  const isSiteBuild = cheapTask ? false : detectSiteBuild(body.messages, body.max_tokens, imageCount) || !!card;
   const isPhraseGen = detectPhraseGen(body.messages, body.max_tokens, inChars, isSiteBuild);
   const complexity = cheapTask ? { points: 1, tier: "light", label: clean.task === "copy" ? "\u0422\u0435\u043A\u0441\u0442\u044B \u0438 \u043A\u043E\u043D\u0446\u0435\u043F\u0446\u0438\u044F" : "\u0412\u044B\u0447\u0438\u0442\u043A\u0430", reserveOutputTokens: Math.min(body.max_tokens, 4500) } : assessAiComplexity(body.max_tokens, inChars, imageCount, isSiteBuild, isPhraseGen);
   let designChars = 0;
@@ -3567,7 +3955,7 @@ appRouter.post("/ai", h2(async (req, res) => {
     body.messages.unshift({ role: "system", content: sys });
     designChars = sys.length;
   }
-  const totalInChars = inChars + designChars;
+  const totalInChars = inChars + designChars + cardChars;
   if (!isAdmin) {
     if (!await rateLimit(`ai-u-min:${uid}`, AI_LIMITS.perMinute, 6e4, true)) {
       return void res.status(429).json({ ok: false, error: "quota_minute", resetAt: Date.now() + 6e4, message: "\u0421\u043B\u0438\u0448\u043A\u043E\u043C \u0447\u0430\u0441\u0442\u044B\u0435 \u0437\u0430\u043F\u0440\u043E\u0441\u044B. \u041F\u043E\u0434\u043E\u0436\u0434\u0438\u0442\u0435 \u043C\u0438\u043D\u0443\u0442\u0443 \u0438 \u043F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u0435." });
@@ -3642,7 +4030,7 @@ appRouter.post("/ai", h2(async (req, res) => {
     return void res.status(429).json({ ok: false, error: "quota_budget", resetAt: nextUtcMidnight.getTime(), message: "\u0414\u043D\u0435\u0432\u043D\u043E\u0439 \u043B\u0438\u043C\u0438\u0442 Fracs AI \u043F\u043E \u043E\u0431\u044A\u0451\u043C\u0443 \u0433\u0435\u043D\u0435\u0440\u0430\u0446\u0438\u0438 \u0438\u0441\u0447\u0435\u0440\u043F\u0430\u043D. \u041E\u043D \u043E\u0431\u043D\u043E\u0432\u0438\u0442\u0441\u044F \u0437\u0430\u0432\u0442\u0440\u0430 \u0438\u043B\u0438 \u043F\u043E\u0441\u043B\u0435 \u043F\u043E\u043A\u0443\u043F\u043A\u0438 \u043F\u0430\u043A\u0435\u0442\u0430 \u0442\u043E\u043A\u0435\u043D\u043E\u0432." });
   }
   try {
-    const callUpstreamSmart = async (u, overallTimeoutMs, firstTokenTimeoutMs, useStream) => {
+    const callUpstreamSmart = async (u, overallTimeoutMs, firstTokenTimeoutMs, useStream, slow = false) => {
       const ac = new AbortController();
       let timerReason = "";
       const overallTimer = setTimeout(() => {
@@ -3694,7 +4082,7 @@ appRouter.post("/ai", h2(async (req, res) => {
           idleTimer = setTimeout(() => {
             timerReason = "stream_idle_timeout";
             ac.abort();
-          }, 2e4);
+          }, slow ? RUSAPIX_IDLE_MS : 2e4);
         };
         resetIdle();
         let sawReasoning = false;
@@ -3734,7 +4122,7 @@ appRouter.post("/ai", h2(async (req, res) => {
               firstTokenTimer = setTimeout(() => {
                 timerReason = "first_content_timeout";
                 ac.abort();
-              }, Math.min(overallTimeoutMs, 24e3));
+              }, Math.min(overallTimeoutMs, slow ? RUSAPIX_REASONING_MS : 24e3));
             }
           }
         };
@@ -3778,19 +4166,27 @@ appRouter.post("/ai", h2(async (req, res) => {
         clearTimers();
       }
     };
-    const candidates = buildFallbackModels(body.model, imageCount);
+    await refreshRusapixCatalog();
+    const aiMode = isPhraseGen ? "phrase" : isSiteBuild ? "build" : "light";
+    const candidates = buildFallbackModels(body.model, imageCount, aiMode);
     const reasons = /* @__PURE__ */ new Set();
+    const trace = [];
+    const redact = (t) => t.replace(/sk-[A-Za-z0-9_\-]{6,}/g, "sk-***").replace(/\s+/g, " ").slice(0, 160);
+    if (!candidates.length) trace.push("\u043D\u0435\u0442 \u043A\u0430\u043D\u0434\u0438\u0434\u0430\u0442\u043E\u0432 (\u043D\u0438 \u043E\u0434\u0438\u043D \u043F\u0440\u043E\u0432\u0430\u0439\u0434\u0435\u0440 \u043D\u0435 \u043D\u0430\u0441\u0442\u0440\u043E\u0435\u043D)");
     const anyProviderUp = candidates.some((c) => {
       const u = resolveUpstream(body, false, c, false);
       return !!u && !isProviderDown(u.via);
     });
     const isVercel = Boolean(process.env.VERCEL);
-    const deadline = Date.now() + envNum("AI_DEADLINE_MS", isVercel ? 55e3 : 155e3);
+    const deadline = reqStartedAt + envNum("AI_DEADLINE_MS", isVercel ? 28e4 : 3e5);
     let okUpstream = null;
     let lastStatus = 502;
     for (let idx = 0; idx < candidates.length; idx++) {
       const remaining = deadline - Date.now();
-      if (remaining <= 3e3) break;
+      if (remaining <= 3e3) {
+        trace.push("\u0432\u044B\u0448\u043B\u043E \u0432\u0440\u0435\u043C\u044F (\u043E\u0431\u0449\u0438\u0439 \u0434\u0435\u0434\u043B\u0430\u0439\u043D " + Math.round((deadline - reqStartedAt) / 1e3) + " \u0441, \u043F\u0440\u043E\u0448\u043B\u043E " + Math.round((Date.now() - reqStartedAt) / 1e3) + " \u0441)");
+        break;
+      }
       const candidate = candidates[idx];
       const hasMore = idx + 1 < candidates.length;
       const overallMs = isVercel ? remaining : Math.min(remaining, hasMore ? 75e3 : remaining);
@@ -3798,6 +4194,7 @@ appRouter.post("/ai", h2(async (req, res) => {
       const attempts = [];
       const u1 = resolveUpstream(body, false, candidate, false);
       if (u1) attempts.push(u1);
+      else trace.push(`${candidate}: \u043D\u0435\u0442 \u043C\u0430\u0440\u0448\u0440\u0443\u0442\u0430`);
       if (candidate === COHERE_MODEL && config.cohereApiKey && config.openrouterApiKey) {
         const uOr = resolveUpstream(body, true, candidate, false);
         if (uOr) attempts.push(uOr);
@@ -3805,11 +4202,16 @@ appRouter.post("/ai", h2(async (req, res) => {
       for (const route of attempts) {
         if (anyProviderUp && isProviderDown(route.via)) {
           console.warn("[ai] \u043F\u0440\u043E\u043F\u0443\u0441\u043A\u0430\u044E", route.via, "\u2014 \u043F\u0440\u043E\u0432\u0430\u0439\u0434\u0435\u0440 \u043D\u0435\u0434\u0430\u0432\u043D\u043E \u043F\u0430\u0434\u0430\u043B");
+          trace.push(`${route.via}: \u043F\u0440\u043E\u043F\u0443\u0449\u0435\u043D, \u043D\u0435\u0434\u0430\u0432\u043D\u043E \u043F\u0430\u0434\u0430\u043B (${providerLastErr[route.via] || "?"})`);
           continue;
         }
-        const canStream = route.via === "openrouter" || route.via === "ollama" || route.via === "qwen";
+        const canStream = route.via === "openrouter" || route.via === "ollama" || route.via === "qwen" || route.via === "rusapix" || route.via.startsWith("free:");
+        const attemptStartedAt = Date.now();
         try {
-          let resUp = await callUpstreamSmart(route, overallMs, Math.max(4e3, firstTokMs), canStream);
+          const slow = route.via === "rusapix";
+          const rOverall = slow ? Math.max(4e3, deadline - Date.now()) : overallMs;
+          const rFirstTok = slow ? Math.min(rOverall - 2e3, hasMore ? RUSAPIX_FIRST_TOKEN_MS : rOverall) : firstTokMs;
+          let resUp = await callUpstreamSmart(route, rOverall, Math.max(4e3, rFirstTok), canStream, slow);
           if (resUp.status === 400 || resUp.status === 422) {
             const safeMaxTok = Math.min(Number(route.body.max_tokens) || 8192, 8192);
             const stripped = resolveUpstream(
@@ -3820,7 +4222,7 @@ appRouter.post("/ai", h2(async (req, res) => {
             );
             if (stripped) {
               const rem2 = Math.max(4e3, deadline - Date.now());
-              resUp = await callUpstreamSmart(stripped, rem2, Math.min(rem2, firstTokMs), canStream);
+              resUp = await callUpstreamSmart(stripped, rem2, Math.min(rem2, slow ? rFirstTok : firstTokMs), canStream, slow);
             }
           }
           if (resUp.status === 402 && !hasMore && (Number(route.body.max_tokens) || 0) > 6144) {
@@ -3832,13 +4234,13 @@ appRouter.post("/ai", h2(async (req, res) => {
             );
             if (capped) {
               const rem2 = Math.max(4e3, deadline - Date.now());
-              resUp = await callUpstreamSmart(capped, rem2, rem2, canStream);
+              resUp = await callUpstreamSmart(capped, rem2, rem2, canStream, slow);
             }
           }
           lastStatus = resUp.status;
           if (!(resUp.status >= 200 && resUp.status < 300)) {
             if ([401, 402, 403, 429].includes(resUp.status) || resUp.status >= 500) {
-              markProviderFailure(route.via, resUp.status);
+              markProviderFailure(route.via, resUp.status, redact(String(resUp.rawText)).slice(0, 110));
               reasons.add(failReason(resUp.status));
             }
           }
@@ -3851,17 +4253,20 @@ appRouter.post("/ai", h2(async (req, res) => {
                 break;
               }
               reasons.add("empty");
+              trace.push(`${route.via}/${route.model} \u2192 \u043F\u0443\u0441\u0442\u043E\u0439 \u043E\u0442\u0432\u0435\u0442`);
               console.error("[ai] upstream empty completion:", candidate, String(resUp.rawText).slice(0, 240));
             } catch (parseErr) {
               console.error("[ai] upstream invalid json:", candidate, parseErr);
             }
           } else {
             console.error("[ai] upstream error:", candidate, route.via, resUp.status, String(resUp.rawText).slice(0, 300));
+            trace.push(`${route.via}/${route.model} \u2192 ${resUp.status} ${redact(String(resUp.rawText))}`);
           }
         } catch (err) {
           console.error("[ai] upstream fetch failed:", candidate, route.via, err?.message || err);
-          markProviderFailure(route.via, 599);
+          markProviderFailure(route.via, 599, redact(String(err?.message || err)));
           reasons.add(/timeout/.test(String(err?.message)) ? "timeout" : "network");
+          trace.push(`${route.via}/${route.model} \u2192 ${redact(String(err?.message || err))} (\u043D\u0430 \u043F\u043E\u043F\u044B\u0442\u043A\u0443 \u0443\u0448\u043B\u043E ${Math.round((Date.now() - attemptStartedAt) / 1e3)} \u0441 \u0438\u0437 \u0434\u0435\u0434\u043B\u0430\u0439\u043D\u0430 ${Math.round((deadline - reqStartedAt) / 1e3)} \u0441)`);
         }
       }
       if (okUpstream) break;
@@ -3874,8 +4279,12 @@ appRouter.post("/ai", h2(async (req, res) => {
       const [usedIn, usedOut] = priceOf(okUpstream.model);
       try {
         const u = parsed?.usage || {};
-        const tokens = Number(u.total_tokens) || (Number(u.prompt_tokens) || 0) + (Number(u.completion_tokens) || 0);
-        const cost = Number(u.cost) > 0 ? Number(u.cost) : ((Number(u.prompt_tokens) || totalInChars / 3.5) * usedIn + (Number(u.completion_tokens) || complexity.reserveOutputTokens) * usedOut) / 1e6;
+        const outText = parsed?.choices?.[0]?.message?.content;
+        const outChars = typeof outText === "string" ? outText.length : 0;
+        const promptTok = Number(u.prompt_tokens) || Math.round(totalInChars / 3.5);
+        const compTok = Number(u.completion_tokens) || (outChars ? Math.round(outChars / 3.5) : complexity.reserveOutputTokens);
+        const tokens = Number(u.total_tokens) || promptTok + compTok;
+        const cost = Number(u.cost) > 0 && !okUpstream.model.startsWith("rusapix:") ? Number(u.cost) : (promptTok * usedIn + compTok * usedOut) / 1e6;
         await aiUsageAdd(uid, tokens, cost);
         if (!isAdmin) {
           const prevOver = Math.max(0, usage.userTokens - AI_LIMITS.dailyTokens);
@@ -3897,7 +4306,8 @@ appRouter.post("/ai", h2(async (req, res) => {
         await refundBudgetWindow(cxKey, cxCost);
       }
       outStatus = lastStatus >= 500 ? lastStatus : 502;
-      safeBody = JSON.stringify({ ok: false, error: "upstream", reasons: [...reasons], message: "Fracs AI \u0432\u0440\u0435\u043C\u0435\u043D\u043D\u043E \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D. \u041F\u043E\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u043F\u043E\u0437\u0436\u0435." });
+      const dbg = isAdmin && trace.length ? ` [\u0434\u0438\u0430\u0433\u043D\u043E\u0441\u0442\u0438\u043A\u0430 \u0430\u0434\u043C\u0438\u043D\u0430: ${trace.join(" | ")}]` : "";
+      safeBody = JSON.stringify({ ok: false, error: "upstream", reasons: [...reasons], message: "Fracs AI \u0432\u0440\u0435\u043C\u0435\u043D\u043D\u043E \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D. \u041F\u043E\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u043F\u043E\u0437\u0436\u0435." + dbg });
     }
     res.setHeader("X-Fracs-Complexity-Tier", complexity.tier);
     res.setHeader("X-Fracs-Complexity-Cost", String(cxCost));
@@ -4090,13 +4500,139 @@ appRouter.post("/demo", h2(async (req, res) => {
     if (c.day >= DEMO_PER_DAY) return void res.status(429).json({ ok: false, error: "quota_day", message: `\u041B\u0438\u043C\u0438\u0442 \u043F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u0439 \u0434\u0435\u043C\u043E: ${DEMO_PER_DAY} \u0432 \u0441\u0443\u0442\u043A\u0438.` });
     if (c.total >= DEMO_MAX_ACTIVE) return void res.status(429).json({ ok: false, error: "quota_total", message: "\u0421\u043B\u0438\u0448\u043A\u043E\u043C \u043C\u043D\u043E\u0433\u043E \u0430\u043A\u0442\u0438\u0432\u043D\u044B\u0445 \u0434\u0435\u043C\u043E \u2014 \u0441\u0442\u0430\u0440\u044B\u0435 \u0443\u0434\u0430\u043B\u044F\u044E\u0442\u0441\u044F \u0447\u0435\u0440\u0435\u0437 45 \u0434\u043D\u0435\u0439." });
   }
-  const id = await demoCreate(user.id, html);
-  res.json({ ok: true, id, url: `${config.appUrl}/v/${id}` });
+  const slugRaw = typeof req.body?.slug === "string" ? req.body.slug.trim().toLowerCase() : "";
+  const slug = /^[a-z0-9-]{3,48}$/.test(slugRaw) ? slugRaw : "";
+  let id;
+  try {
+    id = await demoCreate(user.id, html, slug || void 0);
+  } catch (e) {
+    if (String(e?.message || "").includes("slug_taken")) return void res.status(409).json({ ok: false, error: "slug_taken", message: "\u042D\u0442\u043E \u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435 \u0443\u0436\u0435 \u0437\u0430\u043D\u044F\u0442\u043E \u2014 \u0432\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0434\u0440\u0443\u0433\u043E\u0435." });
+    throw e;
+  }
+  const url = `${config.appUrl}/v/${id}`;
+  res.json({ ok: true, id, url, slug: slug || null });
+}));
+async function appAuth(req) {
+  const raw = orAuthKey(req);
+  if (!raw) {
+    const su = req.user;
+    if (!su) return { error: [401, { ok: false, reason: "invalid" }] };
+    if (!isSubscribed(su)) return { error: [402, { ok: false, reason: "expired" }] };
+    if (!await checkChannelSubs(su.tgId)) return { error: [403, { ok: false, reason: "channels_required" }] };
+    return { user: su, features: await getActiveFeatures(su) };
+  }
+  const uid = raw.length <= 256 ? parseKey(raw) : null;
+  if (!uid) return { error: [401, { ok: false, reason: "invalid" }] };
+  const user = await getUser(uid);
+  if (!user) return { error: [401, { ok: false, reason: "invalid" }] };
+  if (!isSubscribed(user)) return { error: [402, { ok: false, reason: "expired" }] };
+  if (!await checkChannelSubs(user.tgId)) return { error: [403, { ok: false, reason: "channels_required" }] };
+  return { user, features: await getActiveFeatures(user) };
+}
+var ULTRA_FEATURES = ["business", "fracs_ai", "ai"];
+var hasUltra = (feats) => feats.some((f) => ULTRA_FEATURES.includes(f));
+function stripOwners(data) {
+  if (!data || typeof data !== "object") return data;
+  const { owner, ...rest } = data;
+  return rest;
+}
+appRouter.post("/cards", h2(async (req, res) => {
+  if (!await rateLimit(`app-cards:${req.ip}`, 120, 6e4, true)) return void res.status(429).json({ ok: false, reason: "rate_limited" });
+  const a = await appAuth(req);
+  if ("error" in a) return void res.status(a.error[0]).json(a.error[1]);
+  if (!a.features.includes("cards")) return void res.status(402).json({ ok: false, error: "feature_required", message: "\u0421\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u0438\u0435 \u043A\u0430\u0440\u0442\u043E\u0447\u0435\u043A \u2014 \u043D\u0430 \u043B\u044E\u0431\u043E\u043C \u0442\u0430\u0440\u0438\u0444\u0435 \u0441 \u043A\u0430\u0440\u0442\u0430\u043C\u0438." });
+  const data = req.body?.data;
+  if (!data || typeof data !== "object") return void res.status(400).json({ ok: false, error: "bad_data" });
+  try {
+    const id = await cardSave(a.user.id, data);
+    if (a.user.tgId != null) {
+      const name = String(data.name || "").trim();
+      notify(
+        a.user.tgId,
+        `\u{1F5C2} \u041D\u043E\u0432\u0430\u044F \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0432 \u0411\u0430\u0437\u0435${name ? `: \xAB${name}\xBB` : ""}.
+\u0412\u0441\u0435\u0433\u043E \u043A\u0430\u0440\u0442\u043E\u0447\u0435\u043A \u0432 \u0411\u0430\u0437\u0435: ${(await cardList(a.user.id).catch(() => [])).length}`,
+        { reply_markup: { inline_keyboard: [[{ text: "\u{1F5C2} \u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0431\u0430\u0437\u0443", web_app: { url: `${publicUrl()}/app?tab=base` } }]] } }
+      ).catch(() => {
+      });
+    }
+    res.json({ ok: true, id });
+  } catch (e) {
+    res.status(500).json({ ok: false, error: "db", message: String(e?.message || e) });
+  }
+}));
+appRouter.get("/cards", h2(async (req, res) => {
+  const a = await appAuth(req);
+  if ("error" in a) return void res.status(a.error[0]).json(a.error[1]);
+  if (!a.features.includes("cards")) return void res.status(402).json({ ok: false, error: "feature_required" });
+  try {
+    const cards = await cardList(a.user.id);
+    const showOwners = a.features.includes("owners");
+    const out = cards.map((c) => ({ ...c, data: showOwners ? c.data : stripOwners(c.data) }));
+    res.json({ ok: true, cards: out, features: a.features });
+  } catch (e) {
+    res.status(500).json({ ok: false, error: "db", message: String(e?.message || e) });
+  }
+}));
+appRouter.delete("/cards/:id", h2(async (req, res) => {
+  const a = await appAuth(req);
+  if ("error" in a) return void res.status(a.error[0]).json(a.error[1]);
+  if (!a.features.includes("cards")) return void res.status(402).json({ ok: false, error: "feature_required" });
+  await cardDelete(String(req.params.id), a.user.id);
+  res.json({ ok: true });
+}));
+appRouter.post("/cards/:id/postcard", h2(async (req, res) => {
+  const a = await appAuth(req);
+  if ("error" in a) return void res.status(a.error[0]).json(a.error[1]);
+  if (!hasUltra(a.features)) return void res.status(402).json({ ok: false, error: "feature_required", message: "\u0421\u0431\u043E\u0440\u043A\u0430 \u043C\u0430\u043A\u0435\u0442\u0430 \u0438 \u043E\u0442\u043F\u0440\u0430\u0432\u043A\u0430 \u043E\u0442\u043A\u0440\u044B\u0442\u043E\u043A \u2014 \u043D\u0430 \u0442\u0430\u0440\u0438\u0444\u0435 Ultra." });
+  const png = String(req.body?.png || "");
+  if (!png || png.length > 2e6 || !/^[A-Za-z0-9+/=]+$/.test(png)) return void res.status(400).json({ ok: false, error: "bad_png" });
+  const demoSlug = req.body?.demoSlug ? String(req.body.demoSlug) : null;
+  try {
+    await cardSetPostcard(String(req.params.id), a.user.id, png, demoSlug);
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ ok: false, error: "db", message: String(e?.message || e) });
+  }
+}));
+appRouter.post("/cards/:id/send", h2(async (req, res) => {
+  const a = await appAuth(req);
+  if ("error" in a) return void res.status(a.error[0]).json(a.error[1]);
+  if (!hasUltra(a.features)) return void res.status(402).json({ ok: false, error: "feature_required", message: "\u041E\u0442\u043F\u0440\u0430\u0432\u043A\u0430 \u043E\u0442\u043A\u0440\u044B\u0442\u043E\u043A \u2014 \u043D\u0430 \u0442\u0430\u0440\u0438\u0444\u0435 Ultra." });
+  const bc = await getBusinessConnection(a.user.id);
+  if (!bc.connectionId) return void res.status(403).json({ ok: false, error: "no_business", message: "\u041F\u043E\u0434\u043A\u043B\u044E\u0447\u0438\u0442\u0435 \u0431\u043E\u0442\u0430 \u0432 Telegram \u2192 Business (\u043D\u0443\u0436\u0435\u043D Telegram Premium)." });
+  if (!bc.isPremium) return void res.status(403).json({ ok: false, error: "no_premium", message: "Telegram Business \u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D \u0442\u043E\u043B\u044C\u043A\u043E \u0441 Telegram Premium." });
+  const recipient = String(req.body?.recipient || "").trim();
+  if (!recipient) return void res.status(400).json({ ok: false, error: "bad_recipient", message: "\u0423\u043A\u0430\u0436\u0438\u0442\u0435 \u043F\u043E\u043B\u0443\u0447\u0430\u0442\u0435\u043B\u044F (@username)." });
+  const message = String(req.body?.message || "").trim();
+  if (!message) return void res.status(400).json({ ok: false, error: "bad_message", message: "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0438\u043B\u0438 \u043D\u0430\u043F\u0438\u0448\u0438\u0442\u0435 \u0448\u0430\u0431\u043B\u043E\u043D \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F." });
+  const card = await cardGet(String(req.params.id), a.user.id);
+  if (!card) return void res.status(404).json({ ok: false, error: "not_found" });
+  try {
+    let result;
+    if (card.postcardData) {
+      const png = Buffer.from(card.postcardData, "base64");
+      result = await businessSendPhoto(bc.connectionId, recipient, png, message);
+    } else {
+      const link = card.demoSlug ? `https://fracs.pro/v/${card.demoSlug}` : "";
+      result = await businessSendMessage(bc.connectionId, recipient, link ? `${message}
+
+${link}` : message);
+    }
+    res.json(result);
+  } catch (e) {
+    res.status(500).json({ ok: false, error: "send", message: String(e?.message || e) });
+  }
+}));
+appRouter.get("/business/state", h2(async (req, res) => {
+  const a = await appAuth(req);
+  if ("error" in a) return void res.status(a.error[0]).json(a.error[1]);
+  const bc = await getBusinessConnection(a.user.id);
+  res.json({ ok: true, connected: !!bc.connectionId, isPremium: bc.isPremium, botUsername: config.botUsername || "", hasUltra: hasUltra(a.features) });
 }));
 var demoPage = async (req, res) => {
   try {
     const id = String(req.params.id || "");
-    if (!/^[A-Za-z0-9_-]{8,24}$/.test(id)) return void res.status(404).type("text/plain").send("\u041D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u043E");
+    if (!/^[A-Za-z0-9_-]{3,48}$/.test(id)) return void res.status(404).type("text/plain").send("\u041D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u043E");
     if (!await rateLimit(`demo-view:${req.ip}`, 120, 6e4, false)) return void res.status(429).type("text/plain").send("\u0421\u043B\u0438\u0448\u043A\u043E\u043C \u0447\u0430\u0441\u0442\u043E");
     const rawHtml = await demoGet(id);
     if (!rawHtml) return void res.status(404).type("text/plain; charset=utf-8").send("\u0414\u0435\u043C\u043E \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u043E \u0438\u043B\u0438 \u0441\u0440\u043E\u043A \u0445\u0440\u0430\u043D\u0435\u043D\u0438\u044F \u0438\u0441\u0442\u0451\u043A.");
@@ -4374,14 +4910,16 @@ async function cronHandler(req, res) {
   const got = (req.get("authorization") || "").replace(/^Bearer\s+/i, "");
   if (!config.cronSecret || !safeEqual(got, config.cronSecret)) return void res.status(401).json({ error: "unauthorized" });
   await cleanup(config.searchRetentionDays);
-  let reminded = 0;
+  let reminded = 0, blocked = 0;
   for (const u of await usersToRemind()) {
     const left = Math.max(1, Math.ceil((Date.parse(u.subscriptionUntil) - Date.now()) / 864e5));
-    await notify(u.tgId, `\u23F3 \u041F\u043E\u0434\u043F\u0438\u0441\u043A\u0430 Fracs \u0437\u0430\u043A\u043E\u043D\u0447\u0438\u0442\u0441\u044F \u0447\u0435\u0440\u0435\u0437 ${left} \u0434\u043D. (${new Date(u.subscriptionUntil).toLocaleDateString("ru-RU")}). \u041F\u0440\u043E\u0434\u043B\u0438\u0442\u044C: ${config.appUrl}/app`);
+    const ok = await notify(u.tgId, `\u23F3 \u041F\u043E\u0434\u043F\u0438\u0441\u043A\u0430 Fracs \u0437\u0430\u043A\u043E\u043D\u0447\u0438\u0442\u0441\u044F \u0447\u0435\u0440\u0435\u0437 ${left} \u0434\u043D. (${new Date(u.subscriptionUntil).toLocaleDateString("ru-RU")}). \u041F\u0440\u043E\u0434\u043B\u0438\u0442\u044C: ${config.appUrl}/app`);
     await markReminded(u.id, u.subscriptionUntil);
-    reminded++;
+    if (ok) reminded++;
+    else blocked++;
+    await new Promise((r) => setTimeout(r, 35));
   }
-  res.json({ ok: true, reminded });
+  res.json({ ok: true, reminded, blocked });
 }
 
 // server/routes.ts

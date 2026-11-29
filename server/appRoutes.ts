@@ -5,8 +5,7 @@ import { getUser, isAdminTg, getActiveFeatures, getTraining, isSubscribed, rateL
 import { requireAuth } from './auth.ts';
 import { searchTg } from './providers.ts';
 import { cleanText } from './util.ts';
-import { checkChannelSubs, businessSendPhoto, businessSendMessage } from './bot.ts';
-import { notify } from './bot.ts';
+import { checkChannelSubs, businessSendPhoto, businessSendMessage, notify, publicUrl } from './bot.ts';
 import { createPayment, type PaymentMethod } from './payments.ts';
 import { DESIGN_VERSION, DESIGN_LIBRARIES, FRACS_DESIGN_SYSTEM } from './aiDesign.ts';
 
@@ -1435,10 +1434,19 @@ appRouter.post('/demo', h(async (req, res) => {
 /* ── База: сохранённые карточки + отправка открыток через Telegram Business ── */
 
 /** Достаёт пользователя по ключу лицензии (Authorization: Bearer или body.key) — для
- *  desktop-программы (страница «База»). Без гейта тарифа — гейт проверяется в каждом
- *  endpoint отдельно: cards — 'cards' (все тарифы), postcard/send — Ultra. */
+ *  desktop-программы (страница «База»). Без ключа — фолбэк на cookie-сессию кабинета
+ *  (миниапп: страница «База» показывает те же карточки). Без гейта тарифа — гейт
+ *  проверяется в каждом endpoint отдельно: cards — 'cards' (все тарифы), postcard/send — Ultra. */
 async function appAuth(req: any): Promise<{ user: any; features: string[] } | { error: [number, any] }> {
   const raw = orAuthKey(req);
+  if (!raw) {
+    // Миниапп/кабинет: пользователь уже залогинен через cookie-сессию (attachUser).
+    const su = req.user;
+    if (!su) return { error: [401, { ok: false, reason: 'invalid' }] };
+    if (!isSubscribed(su)) return { error: [402, { ok: false, reason: 'expired' }] };
+    if (!(await checkChannelSubs(su.tgId))) return { error: [403, { ok: false, reason: 'channels_required' }] };
+    return { user: su, features: await getActiveFeatures(su) };
+  }
   const uid = raw.length <= 256 ? parseKey(raw) : null;
   if (!uid) return { error: [401, { ok: false, reason: 'invalid' }] };
   const user = await getUser(uid);
@@ -1469,6 +1477,13 @@ appRouter.post('/cards', h(async (req, res) => {
   if (!data || typeof data !== 'object') return void res.status(400).json({ ok: false, error: 'bad_data' });
   try {
     const id = await cardSave(a.user.id, data);
+    // Уведомление в бота для пользователей, зарегистрированных через Telegram:
+    // «новая карточка в базе» с инлайн-кнопкой «Открыть базу» (миниапп, та же База).
+    if (a.user.tgId != null) {
+      const name = String(data.name || '').trim();
+      notify(a.user.tgId, `🗂 Новая карточка в Базе${name ? `: «${name}»` : ''}.\nВсего карточек в Базе: ${((await cardList(a.user.id).catch(() => [] as any[])) as any[]).length}`,
+        { reply_markup: { inline_keyboard: [[{ text: '🗂 Открыть базу', web_app: { url: `${publicUrl()}/app?tab=base` } }]] } }).catch(() => { /* не мешаем сохранению */ });
+    }
     res.json({ ok: true, id });
   } catch (e: any) {
     res.status(500).json({ ok: false, error: 'db', message: String(e?.message || e) });

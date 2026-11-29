@@ -437,8 +437,16 @@ def create_app():
 
     @app.route('/api/cards', methods=['POST'])
     def api_cards_save():
-        """Сохранить карточку в Базу. Тело: {data: {name, address, contacts, owner, ...}}."""
+        """Сохранить карточку в Базу. Тело: {data: {name, address, contacts, owner, ...}}.
+        Только после ПОЛНОГО парсинга: 2ГИС (url) + Яндекс Карты (ymaps) + владельцы (owner)."""
         data = request.get_json(force=True, silent=True) or {}
+        rec = data.get('data') or {}
+        owner = rec.get('owner') or {}
+        if not (rec.get('url') and rec.get('ymaps')
+                and (owner.get('name') or owner.get('phone') or owner.get('email') or owner.get('inn'))):
+            return jsonify({'ok': False, 'error': 'full_parse_required',
+                            'message': 'В Базу можно добавлять карточки только после полного '
+                                       'парсинга: 2ГИС + Яндекс Карты + владельцы.'}), 400
         return jsonify(fracs_license.app_fetch('/api/app/cards', payload=data))
 
     @app.route('/api/cards/<card_id>', methods=['DELETE'])

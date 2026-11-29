@@ -216,7 +216,9 @@ async function finalizeStart(chatId: number, user: User, intent: 'ref' | 'login'
   );
 }
 
-const publicUrl = () =>
+/** Публичный https-адрес сайта (для web_app-кнопок и ссылок в боте):
+ *  config.appUrl, если это https-домен (не localhost), иначе fracs.pro. */
+export const publicUrl = () =>
   /^https:\/\/(?!localhost\b|127\.0\.0\.1\b)/i.test(config.appUrl) ? config.appUrl : 'https://fracs.pro';
 
 function docsMarkup(includeCabinet = true) {

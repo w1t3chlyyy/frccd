@@ -286,18 +286,6 @@
   .empty{text-align:center;color:var(--muted);padding:70px 16px;font-size:15px;line-height:1.6}
   .empty .big{font-size:42px;margin-bottom:10px;opacity:.5}
 
-  /* ---- Telegram work ---- */
-  .tg-hint{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px;
-    color:var(--muted);font-size:13.5px;line-height:1.5}
-  .tg-hint b{color:var(--primary)}
-  .tg-card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:17px;box-shadow:var(--shadow);
-    display:flex;flex-direction:column;gap:8px}
-  .tg-card .meta{color:var(--muted)}
-  .tg-card .txt{font-size:13.5px;line-height:1.5;white-space:pre-wrap;color:var(--text)}
-  .tg-card .head{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
-  .tg-card h2{font-size:15px;margin:0;font-weight:650;color:var(--text)}
-  #tgGrid{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(320px,1fr))}
-
   /* ---- Обучение ---- */
   .learn-tabs{display:flex;gap:6px;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:4px}
   .learn-tabs button{background:none;border:none;padding:8px 18px;border-radius:999px;cursor:pointer;
@@ -588,10 +576,9 @@
 <div class="shell">
   <nav class="rail">
     <button data-tab="parse" class="on" title="Парсинг 2ГИС"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/></svg></button>
-    <button data-tab="tg" title="Telegram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21 4 3 11l5 2 2 6 3-4 5 4z"/><path d="m8 13 9-6"/></svg></button>
     <button data-tab="learn" title="Обучение"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 6c-2-1.2-5-1.6-8-1.6v14c3 0 6 .4 8 1.6 2-1.2 5-1.6 8-1.6v-14c-3 0-6 .4-8 1.6z"/><path d="M12 6v14"/></svg></button>
     <button data-tab="ai" title="AI-Агент"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="4" y="7" width="16" height="12" rx="3"/><path d="M12 7V4M9 13h.01M15 13h.01M9 17h6"/><circle cx="12" cy="3" r="1"/></svg></button>
-    <button data-tab="base" title="База — сохранённые карточки и рассылка открыток"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/><path d="M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg></button>
+    <button data-tab="base" title="База — сохранённые карточки и отправка открыток"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/><path d="M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg></button>
     <div class="spacer"></div>
     <button id="rail-lic" title="Лицензия / Подписка"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/><path d="M14 8.5a2.5 2 0 0 0-2-1c-1.4 0-2.5.8-2.5 2s1.1 1.6 2.5 2 2.5.8 2.5 2-1.1 2-2.5 2a2.5 2 0 0 1-2-1M12 6.5v11"/></svg></button>
   </nav>
@@ -716,35 +703,14 @@
       </div>
     </div>
 
-    <!-- ═══ TELEGRAM — side panel ═══ -->
-    <div class="side-panel" data-panel="tg" hidden>
-      <span class="tab-pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 4 3 11l5 2 2 6 3-4 5 4z"/></svg>Telegram</span>
-      <div class="group">
-        <label class="h" data-i18n="tg_phrase_label">Фразы</label>
-        <textarea id="tgPhrase" placeholder="нужен сайт, ищу бухгалтер, дизайн" style="min-height:80px"></textarea>
-        <div class="hint" data-i18n="tg_phrase_hint">По одной фразе на строку. Можно несколько фраз.</div>
-      </div>
-      <details class="sect" id="tgGen">
-        <summary><span class="ic-inline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg></span> Создать фразы (FracsAI)</summary>
-        <div class="sectbody">
-          <div class="hint" data-i18n="tg_ai_hint">Введите фразу — FracsAI сделает 20 похожих и по ним будет идти парсинг после вашего одобрения. Нейросеть берётся из настроек AI-Агента.</div>
-          <button type="button" class="btn-gen" id="tgGenBtn" data-i18n="tg_gen_btn">Сгенерировать похожие</button>
-        </div>
-      </details>
-      <label class="field"><span data-i18n="tg_days">Период</span>
-        <select id="tgDays"><option value="1" data-i18n="tg_d1">За 1 день</option><option value="2" data-i18n="tg_d2">За 2 дня</option><option value="3" selected data-i18n="tg_d3">За 3 дня</option></select></label>
-      <div class="actions-bar">
-        <button class="btn-run" id="tgGo" data-i18n="run">Запустить</button>
-      </div>
-    </div>
     <div class="side-panel" data-panel="base" hidden></div>
   </aside>
 
   <main class="main">
     <div class="topbar">
-      <span id="count" data-tabs="parse tg"></span>
-      <input id="search" type="search" data-i18n-ph="search_ph" placeholder="Поиск в результатах…" autocomplete="off" data-tabs="parse tg">
-      <select id="sort" class="sortsel" data-i18n-title="sort_title" title="Сортировка" data-tabs="parse tg">
+      <span id="count" data-tabs="parse"></span>
+      <input id="search" type="search" data-i18n-ph="search_ph" placeholder="Поиск в результатах…" autocomplete="off" data-tabs="parse">
+      <select id="sort" class="sortsel" data-i18n-title="sort_title" title="Сортировка" data-tabs="parse">
         <option value="default" data-i18n="sort_default">Сортировкасыз</option>
         <option value="name_asc" data-i18n="sort_name_asc">Название А–Я</option>
         <option value="name_desc" data-i18n="sort_name_desc">Название Я–А</option>
@@ -760,7 +726,7 @@
         <button data-cols="2" title="2 колонки"><svg width="16" height="16" viewBox="0 0 16 16"><rect x="2" y="2" width="5" height="12" rx="1.5" fill="currentColor"/><rect x="9" y="2" width="5" height="12" rx="1.5" fill="currentColor"/></svg></button>
         <button data-cols="3" title="3 колонки"><svg width="16" height="16" viewBox="0 0 16 16"><rect x="1.5" y="2" width="3.2" height="12" rx="1" fill="currentColor"/><rect x="6.4" y="2" width="3.2" height="12" rx="1" fill="currentColor"/><rect x="11.3" y="2" width="3.2" height="12" rx="1" fill="currentColor"/></svg></button>
       </div>
-      <div class="dl" id="dlbar" data-tabs="parse tg">
+      <div class="dl" id="dlbar" data-tabs="parse">
         <span class="dl-label" data-i18n="dl_label">Скачать:</span>
         <button class="dl-fmt" data-fmt="html" disabled>HTML</button>
         <button class="dl-fmt" data-fmt="csv" disabled>CSV</button>
@@ -775,8 +741,7 @@
         <button class="btn-ya dark" id="owners" data-i18n="owners_btn" data-i18n-title="owners_title" title="Third pass: look up business owners (director / ИП) in open registries (PRO)" disabled>Владельцы</button>
         <label class="check mini" id="auto_owners_wrap"><input type="checkbox" id="auto_owners"> <span data-i18n="auto_owners">искать владельцев после парсинга</span></label>
       </div>
-      <button class="btn-clear" id="clear" data-i18n="clear" data-i18n-title="clear_title" title="Очистить результаты (останутся в Истории)" disabled data-tabs="parse tg"><span class="ic-inline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></span> Очистить</button>
-      <button class="btn-clear" id="tgCsv" style="display:none" data-tabs="tg"><span class="ic-inline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17V3M7 12l5 5 5-5M5 21h14"/></svg></span> CSV</button>
+      <button class="btn-clear" id="clear" data-i18n="clear" data-i18n-title="clear_title" title="Очистить результаты (останутся в Истории)" disabled data-tabs="parse"><span class="ic-inline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></span> Очистить</button>
       <div class="learn-tabs" id="learnTabs" data-tabs="learn" style="display:none">
         <button class="on" data-lt="lessons" data-i18n="lt_lessons">Обучение</button>
         <button data-lt="strat" data-i18n="lt_strat">Стратегии</button>
@@ -793,15 +758,6 @@
         </details>
         <div class="grid" id="grid"></div>
         <div class="empty" id="empty"><div class="big"><span class="ic-inline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/></svg></span></div><span data-i18n="empty_start">Укажите направления слева и нажмите «Запустить».</span></div>
-      </div>
-
-      <!-- TELEGRAM work -->
-      <div class="work-panel" data-panel="tg" hidden>
-        <div class="tg-hint" id="tgMsg" data-i18n="tg_ai_hint">Введите фразу — FracsAI сделает 20 похожих и по ним будет идти парсинг после вашего одобрения.</div>
-        <div class="ai-chips" id="tgPhrases" hidden style="margin:8px 0 2px"></div>
-        <details class="log" id="tgLogwrap"><summary data-i18n="log_title">Журнал парсинга</summary>
-          <div id="tgLogbox" style="display:none"></div></details>
-        <div id="tgGrid"></div>
       </div>
 
       <!-- ОБУЧЕНИЕ work -->
@@ -984,7 +940,7 @@
       st_coffee:'Coffee shop website', st_auto:'Auto service landing', st_med:'Dental clinic site',
       ai_desc:'Set up your AI agent in a couple of minutes. The neural network builds websites from business cards or a prompt and produces a postcard with a QR code. One shared Fracs prompt protects from “neuroslop”, your ExtraPrompt is added on top.',
       files_title:'File transfer', files_agent:'Agent files', files_my:'My files (in chat)',
-      tg_ai_hint:'Enter a phrase — FracsAI will generate 20 similar ones and parse them after your approval.', tg_d1:'1 day', tg_d2:'2 days', tg_d3:'3 days', tg_days:'Period', tg_gen_btn:'Generate similar', tg_phrase_hint:'One phrase per line. Multiple phrases allowed.', tg_phrase_label:'Phrases', owners_btn:'Business owners', owners_title:'Third pass: look up company owners (director / sole trader) in open registries (PRO и Ultra)', auto_owners:'Look up business owners after parsing'
+      owners_btn:'Business owners', owners_title:'Third pass: look up company owners (director / sole trader) in open registries (PRO и Ultra)', auto_owners:'Look up business owners after parsing'
     },
     ru:{
       urls_label:'Направления', urls_hint:'По одной ссылке 2GIS на строку. Можно несколько городов и рубрик.',
@@ -1027,7 +983,7 @@
       st_coffee:'Сайт для кофейни в Москве', st_auto:'Лендинг автосервиса', st_med:'Сайт для клиники',
       ai_desc:'Настройте своего AI агента за пару минут. Нейросеть создаёт сайты по карточкам бизнеса или промту и выдаёт открытку с QR-кодом. Один общий промт Fracs защищает от «нейрослопа», ваш ExtraПромт добавляется поверх.',
       files_title:'Передача файлов', files_agent:'Файлы агента', files_my:'Мои файлы (в чате)',
-      tg_ai_hint:'Введите фразу — FracsAI сделает 20 похожих и по ним будет идти парсинг после вашего одобрения.', tg_d1:'За 1 день', tg_d2:'За 2 дня', tg_d3:'За 3 дня', tg_days:'Период', tg_gen_btn:'Сгенерировать похожие', tg_phrase_hint:'По одной фразе на строку. Можно несколько фраз.', tg_phrase_label:'Фразы', owners_btn:'Владельцы', owners_title:'Третий проход: поиск владельцев компании (директор / ИП) в открытых реестрах (PRO и Ultra)', auto_owners:'искать владельцев после парсинга'
+      owners_btn:'Владельцы', owners_title:'Третий проход: поиск владельцев компании (директор / ИП) в открытых реестрах (PRO и Ultra)', auto_owners:'искать владельцев после парсинга'
     }
   };
   var LANG='en', lastStatus='idle';
@@ -1142,10 +1098,14 @@
     var _feats=window.FRACS_FEATURES||[];
     var _mkOk=_feats.indexOf('ai_provider')>=0||_feats.indexOf('fracs_ai')>=0||_feats.indexOf('ai')>=0;
     var _mkbtn=_mkOk?'<button class="mkbtn" data-id="'+esc(id)+'" title="AI соберёт макет сайта по этой карточке">Собрать макет</button>':'';
-    // «в Базу» — сохранение карточки на сервер (страница «База»). Доступно на всех тарифах
-    // с 'cards'; rec кэшируется в window.__recsById для обработчика клика в base.js.
+    // «в Базу» — сохранение карточки на сервер (страница «База»). Только после ПОЛНОГО
+    // парсинга: 2ГИС + Яндекс Карты + владельцы. rec кэшируется в window.__recsById
+    // для обработчика клика в base.js; сервер тоже проверяет полноту карточки.
     (window.__recsById=window.__recsById||{})[id]=r;
-    var _savebtn='<button class="savebtn" data-id="'+esc(id)+'" title="Сохранить карточку в Базу">в Базу</button>';
+    var _fullParsed=Boolean(r.ymaps&&r.owner&&(r.owner.name||r.owner.phone||r.owner.email||r.owner.inn));
+    var _savebtn=_fullParsed
+      ?'<button class="savebtn" data-id="'+esc(id)+'" title="Сохранить карточку в Базу">в Базу</button>'
+      :'<button class="savebtn" disabled title="Доступно после полного парсинга: 2ГИС + Яндекс Карты + владельцы">в Базу</button>';
     var foot='<div class="cardfoot">'+_savebtn+_mkbtn+'</div>';
     return '<article class="card" data-s="'+esc(blob)+'">'+
       '<div class="card-head"><h2>'+esc(r.name)+'</h2>'+rating+favbtn+'</div>'+rub+
@@ -1192,7 +1152,12 @@
   function tick(){
     fetch('/api/status?cursor='+cursor).then(function(r){return r.json()}).then(function(d){
       cursor=d.cursor;
-      if(d.logs && d.logs.length){var lb=$('logbox'); lb.textContent+=(lb.textContent?'\n':'')+d.logs.join('\n'); lb.scrollTop=lb.scrollHeight;}
+      if(d.logs && d.logs.length){
+        var lb=$('logbox');
+        var stick=(lb.scrollHeight-lb.scrollTop-lb.clientHeight)<40;   // скроллим вниз только если пользователь у низа
+        lb.textContent+=(lb.textContent?'\n':'')+d.logs.join('\n');
+        if(stick)lb.scrollTop=lb.scrollHeight;
+      }
       $('count').textContent=d.count?(d.count+' '+(d.running?t('collected'):t('found'))):'';
       setStatus(d.status);
       if(!d.running){
@@ -1659,7 +1624,6 @@
       b.classList.toggle('on',b.getAttribute('data-tab')===tab);
     });
     if(tab==='learn') loadLearn();
-    if(tab==='tg' && typeof window.tgRender==='function') window.tgRender();
   }
   [].forEach.call(document.querySelectorAll('.rail button[data-tab]'),function(b){
     b.addEventListener('click',function(){setTab(b.getAttribute('data-tab'));});
@@ -1700,127 +1664,6 @@
   window.setTab=setTab; window.loadLearn=loadLearn;
   setTab('parse');
 })();
-/* ── Telegram tab ── */
-(function(){
-  var $=function(id){return document.getElementById(id)};
-  var esc=function(s){return (s==null?'':String(s)).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
-  var safeUrl=function(u){u=(u==null?'':String(u)).trim();return /^(https?:\/\/|tg:\/\/)/i.test(u)?u:'#';};
-  var rows=[];
-  function render(){
-    $('tgGrid').innerHTML=rows.map(function(r){
-      var d=r.date?new Date(r.date).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'';
-      return '<article class="tg-card"><div class="head"><h2>'+esc(r.name)+(r.username?' <span style="font-weight:400;color:var(--muted)">@'+esc(r.username)+'</span>':'')+'</h2><span class="meta">'+esc(d)+'</span></div><div class="meta">'+esc(r.chat)+'</div><div class="txt">'+esc(r.text.length>400?r.text.slice(0,400)+'…':r.text)+'</div><div class="acts"><a class="b tg" target="_blank" rel="noopener" href="'+esc(safeUrl(r.link))+'">Написать</a></div></article>';
-    }).join('');
-    var csv=$('tgCsv'); if(csv) csv.style.display=rows.length?'':'none';
-  }
-  window.tgRender=render;
-  function run(){
-    var raw=$('tgPhrase').value.split('\n').map(function(s){return s.trim();}).filter(Boolean);
-    var phrase=raw[0]||'';
-    if(phrase.length<3){$('tgMsg').textContent='Опишите, что ищут: например, «нужен сайт».';return;}
-    var btn=$('tgGo'), orig=btn.textContent; btn.disabled=true; btn.textContent='Ищем…';
-    $('tgMsg').textContent='Поиск идёт до 40 секунд…';
-    fetch('/api/tg/search',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phrase:phrase,days:parseInt($('tgDays').value,10)})})
-      .then(function(r){return r.json()})
-      .then(function(d){
-        if(!d.ok){$('tgMsg').textContent=d.error==='license'?'Подписка закончилась.':(d.error||'Ошибка поиска');return;}
-        rows=d.rows||[]; window.__tgRows=rows; render();
-        $('tgMsg').textContent=rows.length?('Найдено: '+rows.length):'Ничего свежего не нашлось — попробуйте другую формулировку.';
-      })
-      .catch(function(){$('tgMsg').textContent='Нет связи с программой.';})
-      .then(function(){btn.disabled=false;btn.textContent=orig;});
-  }
-  $('tgGo').addEventListener('click',run);
-  $('tgPhrase').addEventListener('keydown',function(e){if(e.key==='Enter'&&(e.metaKey||e.ctrlKey))run();});
-  /* FracsAI-генератор похожих фраз: реальный вызов LLM через конфиг AI-Агента. */
-  var genPhrases=[];
-  function renderGenPhrases(){
-    var box=$('tgPhrases'); if(!box)return;
-    if(!genPhrases.length){box.hidden=true;box.innerHTML='';return;}
-    box.hidden=false;
-    var chips=genPhrases.map(function(p,i){
-      return '<span class="ai-chip"><span class="cn">'+esc(p)+'</span><button type="button" data-ph="'+i+'" title="Добавить в список фраз">+</button></span>';
-    }).join('');
-    box.innerHTML=chips+'<span class="ai-chip" style="cursor:pointer;border-color:rgba(242,101,34,.5);color:var(--primary)" id="tgPhAll"><b>Добавить все '+genPhrases.length+'</b></span>';
-    [].forEach.call(box.querySelectorAll('[data-ph]'),function(btn){
-      btn.addEventListener('click',function(){
-        addPhrase(genPhrases[+btn.getAttribute('data-ph')]);
-        btn.disabled=true;btn.textContent='✓';btn.style.color='var(--ok)';
-      });
-    });
-    var all=box.querySelector('#tgPhAll');
-    if(all)all.addEventListener('click',function(){
-      genPhrases.forEach(addPhrase);
-      $('tgPhrases').hidden=true;genPhrases=[];
-      $('tgMsg').textContent='Фразы добавлены в поле слева — проверьте и нажмите «Запустить».';
-    });
-  }
-  function addPhrase(p){
-    var ta=$('tgPhrase'); if(!ta||!p)return;
-    var cur=ta.value.split('\n').map(function(s){return s.trim();}).filter(Boolean);
-    if(cur.indexOf(p)<0)cur.push(p);
-    ta.value=cur.join('\n');
-    $('tgMsg').textContent='Фраза добавлена. Отмечайте остальные или добавьте все — потом «Запустить».';
-  }
-  $('tgGenBtn').addEventListener('click',function(){
-    var raw=$('tgPhrase').value.split('\n').map(function(s){return s.trim();}).filter(Boolean);
-    var phrase=raw[0]||'';
-    if(phrase.length<3){$('tgMsg').textContent='Сначала введите исходную фразу в поле «Фразы» слева.';return;}
-    var btn=this,orig=btn.textContent; btn.disabled=true;btn.textContent='Генерируем…';
-    var ready=(window.aiEnsureReady?window.aiEnsureReady(false):Promise.resolve());
-    ready.then(function(){
-      var cfg=window.aiGetConfig?window.aiGetConfig():null;
-      if(!cfg){$('tgMsg').textContent='Нет связи с настройками AI-Агента.';btn.disabled=false;btn.textContent=orig;return;}
-      if(cfg.need_key&&!cfg.key){$('tgMsg').textContent='Вставьте API-ключ на вкладке AI-Агент — генератор фраз работает через вашу нейросеть.';btn.disabled=false;btn.textContent=orig;return;}
-      if(!cfg.allowed){$('tgMsg').textContent='Fracs AI доступен только на тарифе Ultra. Оформите Ultra или используйте AI-агент со своим провайдером (PRO).';btn.disabled=false;btn.textContent=orig;return;}
-      var provLabel=(cfg.provider==='Fracs AI')?'Fracs AI':('FracsAI ('+cfg.provider+(cfg.model?(' · '+cfg.model):'')+')');
-      $('tgMsg').textContent=provLabel+' придумывает фразы…';
-      fetch('/api/ai/phrases',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({phrase:phrase,provider:cfg.provider,api_key:cfg.key,model:cfg.model,base_url:cfg.base_url})})
-        .then(function(r){return r.json()})
-        .then(function(d){
-          if(d&&d.ok){
-            genPhrases=d.phrases||[];
-            $('tgMsg').textContent='FracsAI предложил '+genPhrases.length+' фраз. Отмечайте нужные («+») или добавьте все — фразы встанут в поле слева, потом «Запустить».';
-            renderGenPhrases();
-            if(typeof window.refreshAiUsage==='function')window.refreshAiUsage();
-          }else{
-            if(d&&d.pro_required){$('tgMsg').textContent='Fracs AI доступен только на тарифе Ultra.';}
-            else if(d&&(d.reset_at||/лимит|токен|сложност|quota|бюджет|фраз/i.test(d.error||''))){
-              var timerNote='';
-              if(d.reset_at){
-                var s=Math.max(0,Math.ceil((d.reset_at-Date.now())/1000));
-                var hh=Math.floor(s/3600),mm=Math.floor((s%3600)/60);
-                timerNote=' (обновление через '+hh+'ч '+mm+'м)';
-              }
-              $('tgMsg').innerHTML=esc(d.error||'Лимит исчерпан.')+esc(timerNote)+' <button type="button" class="dl-fmt" id="tgBuyLimitBtn" style="margin-left:8px;color:#ff9c58;border-color:rgba(242,101,34,.45)">Докупить лимиты</button>';
-              var bBtn=$('tgBuyLimitBtn');
-              if(bBtn&&typeof window.openAiBuyModal==='function')bBtn.onclick=function(){window.openAiBuyModal();};
-              if(typeof window.handleAiQuotaError==='function')window.handleAiQuotaError(d.error,d.reset_at||0,d.error_code||'');
-            }else{
-              $('tgMsg').textContent=(d&&d.error)||'Не удалось сгенерировать фразы.';
-            }
-          }
-        })
-        .catch(function(){$('tgMsg').textContent='Нет связи с программой.';})
-        .then(function(){btn.disabled=false;btn.textContent=orig;});
-    });
-  });
-  $('tgCsv').addEventListener('click',function(){
-    var cell=function(v){var s=v==null?'':String(v);if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
-    var cols=[['Username','username'],['Имя','name'],['Чат','chat'],['Сообщение','text'],['Дата','date'],['Ссылка','link']];
-    var csv='\uFEFF'+[cols.map(function(c){return cell(c[0]);}).join(';')].concat(rows.map(function(r){return cols.map(function(c){return cell(r[c[1]]);}).join(';');})).join('\r\n');
-    var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
-    a.download='telegram-leads.csv';document.body.appendChild(a);a.click();a.remove();
-  });
-  $('tgGrid').addEventListener('click',function(e){
-    var ext=e.target.closest('a[target="_blank"]');if(!ext)return;e.preventDefault();
-    var u=ext.getAttribute('href');
-    fetch('/api/open',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:u})})
-      .then(function(r){if(!r.ok)window.open(u,'_blank','noopener');})
-      .catch(function(){window.open(u,'_blank','noopener');});
-  });
-})();
 /* AI-Агент tab — real chat that drives site generation through the backend.
    Провайдеры и модели подтягиваются автоматически; файлы — скрепкой прямо в чате;
    Fracs AI включается только на тарифе Ultra. */
@@ -1844,7 +1687,20 @@
     });
   }
 
+  /* Автоскролл чата: тянем к низу только если пользователь сам находится у низа.
+     Решение принимается ДО мутации DOM (aiNearBottom), иначе опрос задачи
+     каждую секунду выбрасывал бы пользователя, прокрутившего вверх, вниз. */
+  var aiStickBefore=true;
+  function aiNearBottom(){
+    var c=$('aiChat');
+    if(c&&(c.scrollHeight-c.scrollTop-c.clientHeight)>=140)return false;
+    var w=document.querySelector('.work');
+    if(w&&(w.scrollHeight-w.clientHeight)>0&&(w.scrollHeight-w.scrollTop-w.clientHeight)>=140)return false;
+    return true;
+  }
   function scrollAiToBottom(){
+    var ok=aiStickBefore;
+    if(!ok)return;   // пользователь читает историю — не трогаем его скролл
     requestAnimationFrame(function(){
       var c=$('aiChat');
       if(c)c.scrollTop=c.scrollHeight;
@@ -1875,6 +1731,7 @@
     }).join('');
   }
   function addMsg(cls,text,meta){
+    aiStickBefore=aiNearBottom();   // фиксируем позицию пользователя ДО добавления сообщения
     var c=$('aiChat'),m=$('aiMascot');
     if(c&&c.hidden)c.hidden=false;
     if(m)m.style.display='none';
@@ -1895,7 +1752,6 @@
       msg.textContent=text;
     }
     c.appendChild(msg);
-    c.scrollTop=c.scrollHeight;
     scrollAiToBottom();
     return msg;
   }
@@ -1903,6 +1759,7 @@
   var activeBotTurn=null, lastRetryAction=null;
   function updateBotTurn(turn,opts){
     if(!turn||!opts)return;
+    aiStickBefore=aiNearBottom();   // фиксируем позицию пользователя ДО обновления хода
     turn.classList.remove('is-working','is-done','is-failed');
     if(opts.state==='working')turn.classList.add('is-working');
     else if(opts.state==='done')turn.classList.add('is-done');
@@ -3181,5 +3038,4 @@
   check();setInterval(check,60000);
 })();
 </script>
-<script src="/static/tgsend.js"></script>
 <script src="/static/base.js"></script>
