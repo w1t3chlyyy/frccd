@@ -974,6 +974,12 @@ export async function ensureWebhook() {
       allowed_updates: ['message', 'callback_query', 'business_connection'],
     });
     if (!r.ok) throw new Error(`setWebhook: ${r.description}`);
+    // Menu Button бота (кнопка «Приложение» слева от поля ввода): URL строим из config.appUrl —
+    // при смене домена BotFather-настройка перезаписывается сама, без ручной правки.
+    const mb = await tg('setChatMenuButton', {
+      menu_button: { type: 'web_app', text: 'Панель', web_app: { url: `${config.appUrl}/admin.html` } },
+    });
+    if (!mb.ok) console.error('[bot] setChatMenuButton:', mb.description);
     console.log(`[bot] webhook проверен/восстановлен: ${config.appUrl}/api/bot/webhook`);
   } catch (e: any) {
     console.error('[bot] ensureWebhook:', e?.message || e);

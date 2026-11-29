@@ -1987,6 +1987,11 @@ async function ensureWebhook() {
       allowed_updates: ["message", "callback_query"]
     });
     if (!r.ok) throw new Error(`setWebhook: ${r.description}`);
+    if (!r.ok) throw new Error(`setWebhook: ${r.description}`);
+    const mb = await tg("setChatMenuButton", {
+      menu_button: { type: "web_app", text: "\u041F\u0430\u043D\u0435\u043B\u044C", web_app: { url: `${config.appUrl}/admin.html` } }
+    });
+    if (!mb.ok) console.error("[bot] setChatMenuButton:", mb.description);
     console.log(`[bot] webhook \u043F\u0440\u043E\u0432\u0435\u0440\u0435\u043D/\u0432\u043E\u0441\u0441\u0442\u0430\u043D\u043E\u0432\u043B\u0435\u043D: ${config.appUrl}/api/bot/webhook`);
   } catch (e) {
     console.error("[bot] ensureWebhook:", e?.message || e);
