@@ -262,6 +262,21 @@ export default function Cabinet() {
   const [me, setMe] = useState<Me | null>(null);
   const [plansOpen, setPlansOpen] = useState(false);
   const [paidBanner, setPaidBanner] = useState(false);
+  // Вкладка кабинета: «Карты 2ГИС» (программа) или «База» (миниапп-просмотр карточек).
+  // Кнопка «Открыть базу» в боте ведёт на /app?tab=base — открываем сразу Базу.
+  // ВАЖНО: хук объявлен до любых условных return, иначе число хуков
+  // меняется между рендерами → React error #310.
+  const [tab, setTab] = useState<'app' | 'base'>(() => {
+    const p = new URLSearchParams(window.location.search);
+    const t = p.get('tab');
+    if (t === 'base') {
+      p.delete('tab');
+      const rest = p.toString();
+      window.history.replaceState({}, '', '/app' + (rest ? `?${rest}` : ''));
+      return 'base';
+    }
+    return 'app';
+  });
 
   const refresh = useCallback(async () => {
     const m = await api.me();
@@ -325,20 +340,6 @@ export default function Cabinet() {
   const subscribed = !!me.subscription?.active;
   const logout = async () => { await api.logout(); setMe({ user: null }); };
   const openPlans = () => setPlansOpen(true);
-
-  // Вкладка кабинета: «Карты 2ГИС» (программа) или «База» (миниапп-просмотр карточек).
-  // Кнопка «Открыть базу» в боте ведёт на /app?tab=base — открываем сразу Базу.
-  const [tab, setTab] = useState<'app' | 'base'>(() => {
-    const p = new URLSearchParams(window.location.search);
-    const t = p.get('tab');
-    if (t === 'base') {
-      p.delete('tab');
-      const rest = p.toString();
-      window.history.replaceState({}, '', '/app' + (rest ? `?${rest}` : ''));
-      return 'base';
-    }
-    return 'app';
-  });
 
   // Не вошёл — полноэкранный экран входа: слева форма, справа ASCII-цветок.
   if (!me.user) {
