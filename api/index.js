@@ -46,6 +46,9 @@ var config = {
   bannerStartUrl: cleanToken(env.BOT_BANNER_START_URL),
   bannerMailUrl: cleanToken(env.BOT_BANNER_MAIL_URL),
   bannerBaseUrl: cleanToken(env.BOT_BANNER_BASE_URL),
+  // Версия баннеров для кэша Telegram (подставляется в URL как ?v=...). По умолчанию —
+  // время старта процесса: Telegram перекачает картинку после каждого рестарта.
+  bannerVersion: cleanToken(env.BOT_BANNER_VERSION),
   // Почта для OTP-кодов (Resend API, опционально)
   resendApiKey: cleanToken(env.RESEND_API_KEY),
   resendFrom: env.RESEND_FROM || "Fracs <onboarding@resend.dev>",
@@ -1315,10 +1318,14 @@ async function notify(tgId, text, extra = {}) {
     return false;
   }
 }
+var BOOT_V = String(Math.floor(Date.now() / 1e3));
 function botBannerUrl(kind) {
   const byEnv = kind === "start" ? config.bannerStartUrl : kind === "mail" ? config.bannerMailUrl : config.bannerBaseUrl;
   const file = kind === "start" ? "banner-start.gif" : kind === "mail" ? "banner-mail.png" : "banner-base.png";
-  return (byEnv || `${publicUrl()}/${file}`).trim();
+  const url = (byEnv || `${publicUrl()}/${file}`).trim();
+  const v = config.bannerVersion || BOOT_V;
+  if (!v || /(^|[?&])v=/.test(url)) return url;
+  return url + (url.includes("?") ? "&" : "?") + "v=" + encodeURIComponent(v);
 }
 async function notifyWithBanner(tgId, text, extra = {}, kind = "start") {
   if (tgId == null || !config.botToken) return false;
@@ -2184,6 +2191,19 @@ async function webhookHandler(req, res) {
   res.sendStatus(200);
 }
 var webhookEnsured = false;
+async function setupMenuButtons() {
+  const mb = await tg("setChatMenuButton", {
+    menu_button: { type: "web_app", text: "\u041A\u0430\u0431\u0438\u043D\u0435\u0442", web_app: { url: `${config.appUrl}/app` } }
+  });
+  if (!mb.ok) console.error("[bot] setChatMenuButton:", mb.description);
+  if (config.adminTgId > 0) {
+    const adm = await tg("setChatMenuButton", {
+      chat_id: config.adminTgId,
+      menu_button: { type: "web_app", text: "\u0410\u0434\u043C\u0438\u043D-\u043F\u0430\u043D\u0435\u043B\u044C", web_app: { url: `${config.appUrl}/admin.html` } }
+    });
+    if (!adm.ok) console.error("[bot] setChatMenuButton(admin):", adm.description);
+  }
+}
 async function ensureWebhook() {
   if (webhookEnsured || !config.botToken || config.botMode !== "webhook") return;
   webhookEnsured = true;
@@ -2198,10 +2218,7 @@ async function ensureWebhook() {
       allowed_updates: ["message", "callback_query", "business_connection"]
     });
     if (!r.ok) throw new Error(`setWebhook: ${r.description}`);
-    const mb = await tg("setChatMenuButton", {
-      menu_button: { type: "web_app", text: "\u041F\u0430\u043D\u0435\u043B\u044C", web_app: { url: `${config.appUrl}/admin.html` } }
-    });
-    if (!mb.ok) console.error("[bot] setChatMenuButton:", mb.description);
+    await setupMenuButtons();
     console.log(`[bot] webhook \u043F\u0440\u043E\u0432\u0435\u0440\u0435\u043D/\u0432\u043E\u0441\u0441\u0442\u0430\u043D\u043E\u0432\u043B\u0435\u043D: ${config.appUrl}/api/bot/webhook`);
   } catch (e) {
     console.error("[bot] ensureWebhook:", e?.message || e);

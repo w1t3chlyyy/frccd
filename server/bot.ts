@@ -55,6 +55,12 @@ export async function notify(tgId: number | null, text: string, extra: Record<st
  *  banner-start.gif (для /start) / banner-mail.png / banner-base.png. */
 export type BotBannerKind = 'start' | 'mail' | 'base';
 
+/** Кэш Telegram: картинка (особенно GIF) кешируется по URL — замена файла по тому же
+ *  адресу не подхватится, бот будет слать старую. Поэтому к URL добавляется версия:
+ *  env BOT_BANNER_VERSION, а по умолчанию — время старта процесса (после каждого
+ *  рестарта Telegram перекачает картинку заново). */
+const BOOT_V = String(Math.floor(Date.now() / 1000));
+
 export function botBannerUrl(kind: BotBannerKind): string {
   const byEnv = kind === 'start' ? config.bannerStartUrl
     : kind === 'mail' ? config.bannerMailUrl
@@ -62,7 +68,10 @@ export function botBannerUrl(kind: BotBannerKind): string {
   const file = kind === 'start' ? 'banner-start.gif'
     : kind === 'mail' ? 'banner-mail.png'
       : 'banner-base.png';
-  return (byEnv || `${publicUrl()}/${file}`).trim();
+  const url = (byEnv || `${publicUrl()}/${file}`).trim();
+  const v = config.bannerVersion || BOOT_V;
+  if (!v || /(^|[?&])v=/.test(url)) return url; // версия уже зашита в ссылку вручную
+  return url + (url.includes('?') ? '&' : '?') + 'v=' + encodeURIComponent(v);
 }
 
 /** Сообщение с баннером: для /start — sendAnimation (GIF сверху + текст в подписи),
@@ -1006,6 +1015,24 @@ async function poll() {
 
 let webhookEnsured = false;
 
+/** Кнопка меню бота («Приложение» слева от поля ввода):
+ *  всем пользователям — личный кабинет (/app), а в чате админа — админ-панель (/admin.html).
+ *  API админ-панели в любом случае защищено (HMAC initData + ADMIN_TG_ID), но сам интерфейс
+ *  админки не должен открываться по кнопке у обычных пользователей. */
+export async function setupMenuButtons(): Promise<void> {
+  const mb = await tg('setChatMenuButton', {
+    menu_button: { type: 'web_app', text: 'Кабинет', web_app: { url: `${config.appUrl}/app` } },
+  });
+  if (!mb.ok) console.error('[bot] setChatMenuButton:', mb.description);
+  if (config.adminTgId > 0) {
+    const adm = await tg('setChatMenuButton', {
+      chat_id: config.adminTgId,
+      menu_button: { type: 'web_app', text: 'Админ-панель', web_app: { url: `${config.appUrl}/admin.html` } },
+    });
+    if (!adm.ok) console.error('[bot] setChatMenuButton(admin):', adm.description);
+  }
+}
+
 /** Самовосстановление webhook после деплоя/сброса (webhook пропадает, например,
  *  если где-то поднимался polling-инстанс или после пересоздания функции).
  *  Вызывается fire-and-forget при холодном старте сервера; идемпотентно. */
@@ -1023,12 +1050,7 @@ export async function ensureWebhook() {
       allowed_updates: ['message', 'callback_query', 'business_connection'],
     });
     if (!r.ok) throw new Error(`setWebhook: ${r.description}`);
-    // Menu Button бота (кнопка «Приложение» слева от поля ввода): URL строим из config.appUrl —
-    // при смене домена BotFather-настройка перезаписывается сама, без ручной правки.
-    const mb = await tg('setChatMenuButton', {
-      menu_button: { type: 'web_app', text: 'Панель', web_app: { url: `${config.appUrl}/admin.html` } },
-    });
-    if (!mb.ok) console.error('[bot] setChatMenuButton:', mb.description);
+    await setupMenuButtons();
     console.log(`[bot] webhook проверен/восстановлен: ${config.appUrl}/api/bot/webhook`);
   } catch (e: any) {
     console.error('[bot] ensureWebhook:', e?.message || e);
@@ -1061,6 +1083,8 @@ export async function startBot() {
       scope: { type: 'chat', chat_id: config.adminTgId },
     }).catch(() => {});
   }
+
+  await setupMenuButtons();
 
   if (config.botMode === 'webhook') {
     if (!config.webhookSecret) throw new Error('Для webhook-режима задайте TELEGRAM_WEBHOOK_SECRET');

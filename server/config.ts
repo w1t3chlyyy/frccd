@@ -52,6 +52,9 @@ export const config = {
   bannerStartUrl: cleanToken(env.BOT_BANNER_START_URL),
   bannerMailUrl: cleanToken(env.BOT_BANNER_MAIL_URL),
   bannerBaseUrl: cleanToken(env.BOT_BANNER_BASE_URL),
+  // Версия баннеров для кэша Telegram (подставляется в URL как ?v=...). По умолчанию —
+  // время старта процесса: Telegram перекачает картинку после каждого рестарта.
+  bannerVersion: cleanToken(env.BOT_BANNER_VERSION),
 
   // Почта для OTP-кодов (Resend API, опционально)
   resendApiKey: cleanToken(env.RESEND_API_KEY),

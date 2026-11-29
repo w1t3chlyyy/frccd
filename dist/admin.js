@@ -492,6 +492,15 @@
     }
     try {
       await api('/me');
+    } catch (err) {
+      // Не админ (панель открыта не из чата админа): API вернул 403 — глушим весь интерфейс.
+      me.textContent = 'нет доступа';
+      document.querySelectorAll('.panel').forEach(function (p) { p.classList.remove('active'); });
+      document.querySelectorAll('.tab').forEach(function (t) { t.disabled = true; t.style.opacity = '.4'; });
+      toast('Доступ только для администратора.', true);
+      return;
+    }
+    try {
       await Promise.all([loadPlans(), loadTokenPacks(), loadUsers(), loadTraining(), loadChannels(), loadPromocodes()]);
     } catch (err) {
       toast(err.message, true);
