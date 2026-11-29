@@ -122,7 +122,7 @@ var PLANS = [
     days: 30,
     priceRub: 1800,
     features: ["base", "telegram", "cards"],
-    description: "\u041F\u0430\u0440\u0441\u0438\u043D\u0433 Telegram \u0438 \u043A\u0430\u0440\u0442 2\u0413\u0418\u0421: \u0431\u0430\u0437\u0430 \u043A\u043E\u043D\u0442\u0430\u043A\u0442\u043E\u0432 \u0438 \u0432\u044B\u0433\u0440\u0443\u0437\u043A\u0438 CSV/HTML \u043D\u0430 30 \u0434\u043D\u0435\u0439."
+    description: "\u041F\u043E\u0438\u0441\u043A \u043B\u044E\u0434\u0435\u0439 \u0432 Telegram \u043F\u043E \u0444\u0440\u0430\u0437\u0430\u043C \u0438 \u043F\u0430\u0440\u0441\u0438\u043D\u0433 \u043A\u0430\u0440\u0442 2\u0413\u0418\u0421. \u0411\u0430\u0437\u0430 \u043A\u0430\u0440\u0442\u043E\u0447\u0435\u043A (\u0431\u0435\u0437 \u0432\u043B\u0430\u0434\u0435\u043B\u044C\u0446\u0435\u0432 \u0438 \xAB\u0441\u043E\u0431\u0440\u0430\u0442\u044C \u043C\u0430\u043A\u0435\u0442\xBB), \u0432\u044B\u0433\u0440\u0443\u0437\u043A\u0438 CSV/HTML \u043D\u0430 30 \u0434\u043D\u0435\u0439."
   },
   {
     id: "pro",
@@ -130,8 +130,8 @@ var PLANS = [
     days: 30,
     priceRub: 2700,
     badge: "\u0412\u043B\u0430\u0434\u0435\u043B\u044C\u0446\u044B + \u041E\u0431\u0443\u0447\u0435\u043D\u0438\u0435",
-    features: ["base", "telegram", "cards", "owners", "training", "ai_provider"],
-    description: "\u0412\u0441\u0451 \u0438\u0437 \xABStart\xBB + \u043F\u043E\u0438\u0441\u043A \u0432\u043B\u0430\u0434\u0435\u043B\u044C\u0446\u0435\u0432 (\u0440\u0443\u043A\u043E\u0432\u043E\u0434\u0438\u0442\u0435\u043B\u044C / \u0418\u041F, \u0418\u041D\u041D, \u043A\u043E\u043D\u0442\u0430\u043A\u0442\u044B), \u0440\u0430\u0437\u0434\u0435\u043B \xAB\u041E\u0431\u0443\u0447\u0435\u043D\u0438\u0435\xBB \u0438 AI-\u0430\u0433\u0435\u043D\u0442 \u0441\u043E \u0441\u0432\u043E\u0438\u043C \u043F\u0440\u043E\u0432\u0430\u0439\u0434\u0435\u0440\u043E\u043C (\u0441\u0432\u043E\u0439 API-\u043A\u043B\u044E\u0447)."
+    features: ["base", "telegram", "cards", "owners", "training", "ai_provider", "ai_phrases"],
+    description: "\u0412\u0441\u0451 \u0438\u0437 \xABStart\xBB + \u043F\u043E\u0438\u0441\u043A \u0432\u043B\u0430\u0434\u0435\u043B\u044C\u0446\u0435\u0432 (\u0440\u0443\u043A\u043E\u0432\u043E\u0434\u0438\u0442\u0435\u043B\u044C / \u0418\u041F, \u0418\u041D\u041D, \u043A\u043E\u043D\u0442\u0430\u043A\u0442\u044B), \u0440\u0430\u0437\u0434\u0435\u043B \xAB\u041E\u0431\u0443\u0447\u0435\u043D\u0438\u0435\xBB, AI-\u0430\u0433\u0435\u043D\u0442 \u0441\u043E \u0441\u0432\u043E\u0438\u043C \u043F\u0440\u043E\u0432\u0430\u0439\u0434\u0435\u0440\u043E\u043C (\u0441\u0432\u043E\u0439 API-\u043A\u043B\u044E\u0447), \xAB\u0441\u043E\u0431\u0440\u0430\u0442\u044C \u043C\u0430\u043A\u0435\u0442\xBB (\u0442\u043E\u043B\u044C\u043A\u043E \u0447\u0435\u0440\u0435\u0437 \u0432\u0430\u0448 API-\u043A\u043B\u044E\u0447) \u0438 \u0433\u0435\u043D\u0435\u0440\u0430\u0446\u0438\u044F \u0444\u0440\u0430\u0437 FracsAI \u043D\u0430 \u0432\u043A\u043B\u0430\u0434\u043A\u0435 Telegram (\u0432\u0441\u0442\u0440\u043E\u0435\u043D\u043D\u044B\u0439 Fracs AI, \u0431\u0435\u0437 \u0441\u0432\u043E\u0435\u0433\u043E API). \u042D\u043A\u0441\u043F\u043E\u0440\u0442 XLSX/JSON."
   },
   {
     id: "ultra",
@@ -139,8 +139,8 @@ var PLANS = [
     days: 30,
     priceRub: 4500,
     badge: "\u041C\u0430\u043A\u0441\u0438\u043C\u0443\u043C",
-    features: ["base", "telegram", "cards", "owners", "training", "ai_provider", "fracs_ai", "ai", "business", "tg_broadcast"],
-    description: "\u0412\u0441\u0451 \u0438\u0437 \xABPRO\xBB + \u0432\u0441\u0442\u0440\u043E\u0435\u043D\u043D\u044B\u0439 Fracs AI (\u0433\u0435\u043D\u0435\u0440\u0430\u0446\u0438\u044F \u0441\u0430\u0439\u0442\u043E\u0432 \u0438 \u0444\u0440\u0430\u0437 \u043D\u0430 \u0432\u0441\u0442\u0440\u043E\u0435\u043D\u043D\u043E\u043C \u043A\u043B\u044E\u0447\u0435, \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u0430\u044F \u043A\u043D\u043E\u043F\u043A\u0430 \u0432 AI-\u0430\u0433\u0435\u043D\u0442\u0435). \u0420\u0430\u0441\u0441\u044B\u043B\u043A\u0430 \u043E\u0442\u043A\u0440\u044B\u0442\u043E\u043A \u0438\u0437 \u043F\u0440\u0438\u0432\u044F\u0437\u0430\u043D\u043D\u044B\u0445 Telegram-\u0430\u043A\u043A\u0430\u0443\u043D\u0442\u043E\u0432. \u041C\u0430\u043A\u0441\u0438\u043C\u0443\u043C \u0432\u043E\u0437\u043C\u043E\u0436\u043D\u043E\u0441\u0442\u0435\u0439."
+    features: ["base", "telegram", "cards", "owners", "training", "ai_provider", "ai_phrases", "fracs_ai", "ai", "business"],
+    description: "\u0412\u0441\u0451 \u0438\u0437 \xABPRO\xBB + \u0432\u0441\u0442\u0440\u043E\u0435\u043D\u043D\u044B\u0439 Fracs AI (\u0433\u0435\u043D\u0435\u0440\u0430\u0446\u0438\u044F \u0441\u0430\u0439\u0442\u043E\u0432 \u0438 \u0444\u0440\u0430\u0437 \u043D\u0430 \u0432\u0441\u0442\u0440\u043E\u0435\u043D\u043D\u043E\u043C \u043A\u043B\u044E\u0447\u0435 \u2014 \xAB\u0441\u043E\u0431\u0440\u0430\u0442\u044C \u043C\u0430\u043A\u0435\u0442\xBB \u0431\u0435\u0437 \u0441\u0432\u043E\u0435\u0433\u043E API), \u043E\u0442\u043A\u0440\u044B\u0442\u043A\u0438 \u0438\u0437 \u0411\u0430\u0437\u044B \u0447\u0435\u0440\u0435\u0437 Telegram Business. \u041C\u0430\u043A\u0441\u0438\u043C\u0443\u043C \u0432\u043E\u0437\u043C\u043E\u0436\u043D\u043E\u0441\u0442\u0435\u0439."
   }
 ];
 var TOKEN_PACKS = [
@@ -4538,6 +4538,31 @@ appRouter.post("/cards/:id/postcard", h2(async (req, res) => {
     res.status(500).json({ ok: false, error: "db", message: String(e?.message || e) });
   }
 }));
+var isPhoneRecipient = (r) => /^\+?\d[\d\s\-()]{7,16}\d$/.test(r) && r.replace(/\D/g, "").length >= 8;
+function tgHandleFromCard(card) {
+  const d = card?.data || {};
+  const raw = String(d.contacts?.telegram || d.owner?.telegram || "").trim();
+  if (!raw) return "";
+  const m = raw.match(/(?:t\.me|telegram\.me)\/(@?[A-Za-z0-9_+]+)/i) || raw.match(/^@?([A-Za-z0-9_]{4,32})$/);
+  return m ? "@" + m[1].replace(/^@/, "").replace(/^\+/, "") : "";
+}
+function friendlySendError(res) {
+  if (res.ok) return null;
+  const d = String(res.error || "").toLowerCase();
+  if (d.includes("chat not found"))
+    return "\u041F\u043E\u043B\u0443\u0447\u0430\u0442\u0435\u043B\u044C \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D \u0432 Telegram: \u043D\u043E\u043C\u0435\u0440 \u043D\u0435 \u0437\u0430\u0440\u0435\u0433\u0438\u0441\u0442\u0440\u0438\u0440\u043E\u0432\u0430\u043D \u0432 Telegram (\u0438\u043B\u0438 \u043D\u0435\u0432\u0435\u0440\u043D\u044B\u0439 @username).";
+  if (d.includes("can't initiate") || d.includes("cannot initiate") || d.includes("not have rights to send"))
+    return "Telegram \u043D\u0435 \u0440\u0430\u0437\u0440\u0435\u0448\u0430\u0435\u0442 \u043D\u0430\u043F\u0438\u0441\u0430\u0442\u044C \u043F\u0435\u0440\u0432\u044B\u043C: \u043F\u043E\u043B\u0443\u0447\u0430\u0442\u0435\u043B\u044C \u0434\u043E\u043B\u0436\u0435\u043D \u043D\u0430\u043F\u0438\u0441\u0430\u0442\u044C \u0432\u0430\u043C (\u0438\u043B\u0438 \u0431\u043E\u0442\u0443) \u043F\u0435\u0440\u0432\u044B\u043C, \u043B\u0438\u0431\u043E \u0431\u044B\u0442\u044C \u0432 \u0432\u0430\u0448\u0438\u0445 \u043A\u043E\u043D\u0442\u0430\u043A\u0442\u0430\u0445.";
+  if (d.includes("blocked"))
+    return "\u041F\u043E\u043B\u0443\u0447\u0430\u0442\u0435\u043B\u044C \u0437\u0430\u043F\u0440\u0435\u0442\u0438\u043B \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F \u043E\u0442 \u0432\u0430\u0441 / \u0437\u0430\u0431\u043B\u043E\u043A\u0438\u0440\u043E\u0432\u0430\u043B.";
+  if (d.includes("premium"))
+    return "\u041E\u0442\u043F\u0440\u0430\u0432\u043A\u0430 \u043E\u0442\u043A\u0440\u044B\u0442\u043E\u043A \u0442\u0440\u0435\u0431\u0443\u0435\u0442 Telegram Premium \u043D\u0430 \u0432\u0430\u0448\u0435\u043C \u0430\u043A\u043A\u0430\u0443\u043D\u0442\u0435.";
+  if (d.includes("caption is too long"))
+    return "\u0421\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435 \u0441\u043B\u0438\u0448\u043A\u043E\u043C \u0434\u043B\u0438\u043D\u043D\u043E\u0435 \u0434\u043B\u044F \u043E\u0442\u043A\u0440\u044B\u0442\u043A\u0438 (\u043B\u0438\u043C\u0438\u0442 Telegram \u2014 1024 \u0441\u0438\u043C\u0432\u043E\u043B\u0430).";
+  if (d.includes("too many requests"))
+    return "Telegram \u043E\u0433\u0440\u0430\u043D\u0438\u0447\u0438\u043B \u0447\u0430\u0441\u0442\u043E\u0442\u0443 \u043E\u0442\u043F\u0440\u0430\u0432\u043A\u0438 \u2014 \u043F\u043E\u0434\u043E\u0436\u0434\u0438\u0442\u0435 \u043D\u0435\u043C\u043D\u043E\u0433\u043E \u0438 \u043F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u0435.";
+  return "\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u044C: " + (res.error || "\u043E\u0448\u0438\u0431\u043A\u0430 Telegram") + (res.error_code ? ` (${res.error_code})` : "");
+}
 appRouter.post("/cards/:id/send", h2(async (req, res) => {
   const a = await appAuth(req);
   if ("error" in a) return void res.status(a.error[0]).json(a.error[1]);
@@ -4546,26 +4571,66 @@ appRouter.post("/cards/:id/send", h2(async (req, res) => {
   if (!bc.connectionId) return void res.status(403).json({ ok: false, error: "no_business", message: "\u041F\u043E\u0434\u043A\u043B\u044E\u0447\u0438\u0442\u0435 \u0431\u043E\u0442\u0430 \u0432 Telegram \u2192 Business (\u043D\u0443\u0436\u0435\u043D Telegram Premium)." });
   if (!bc.isPremium) return void res.status(403).json({ ok: false, error: "no_premium", message: "Telegram Business \u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D \u0442\u043E\u043B\u044C\u043A\u043E \u0441 Telegram Premium." });
   const recipient = String(req.body?.recipient || "").trim();
-  if (!recipient) return void res.status(400).json({ ok: false, error: "bad_recipient", message: "\u0423\u043A\u0430\u0436\u0438\u0442\u0435 \u043F\u043E\u043B\u0443\u0447\u0430\u0442\u0435\u043B\u044F (@username)." });
+  if (!recipient) return void res.status(400).json({ ok: false, error: "bad_recipient", message: "\u0423\u043A\u0430\u0436\u0438\u0442\u0435 \u043F\u043E\u043B\u0443\u0447\u0430\u0442\u0435\u043B\u044F: @username \u0438\u043B\u0438 \u043D\u043E\u043C\u0435\u0440 \u0442\u0435\u043B\u0435\u0444\u043E\u043D\u0430." });
   const message = String(req.body?.message || "").trim();
   if (!message) return void res.status(400).json({ ok: false, error: "bad_message", message: "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0438\u043B\u0438 \u043D\u0430\u043F\u0438\u0448\u0438\u0442\u0435 \u0448\u0430\u0431\u043B\u043E\u043D \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F." });
   const card = await cardGet(String(req.params.id), a.user.id);
   if (!card) return void res.status(404).json({ ok: false, error: "not_found" });
+  let chatId = recipient;
+  let note = "";
+  if (isPhoneRecipient(recipient)) {
+    const handle = tgHandleFromCard(card);
+    if (handle) {
+      chatId = handle;
+      note = `\u041F\u043E \u043D\u043E\u043C\u0435\u0440\u0443 Telegram \u043B\u044E\u0434\u0435\u0439 \u043D\u0430\u0439\u0442\u0438 \u043D\u0435\u043B\u044C\u0437\u044F \u2014 \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u043E \u043D\u0430 ${handle} \u0438\u0437 \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0438.`;
+    } else {
+      return void res.json({
+        ok: false,
+        error: "no_telegram_by_phone",
+        message: "\u041D\u043E\u043C\u0435\u0440 \u043D\u0435 \u0437\u0430\u0440\u0435\u0433\u0438\u0441\u0442\u0440\u0438\u0440\u043E\u0432\u0430\u043D \u0432 Telegram \u043B\u0438\u0431\u043E Telegram \u043D\u0435 \u0434\u0430\u0451\u0442 \u0431\u043E\u0442\u0430\u043C \u043D\u0430\u0445\u043E\u0434\u0438\u0442\u044C \u043B\u044E\u0434\u0435\u0439 \u043F\u043E \u043D\u043E\u043C\u0435\u0440\u0443, \u0430 \u0432 \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0435 \u043D\u0435\u0442 Telegram-\u043A\u043E\u043D\u0442\u0430\u043A\u0442\u0430. \u0423\u043A\u0430\u0436\u0438\u0442\u0435 @username \u043F\u043E\u043B\u0443\u0447\u0430\u0442\u0435\u043B\u044F."
+      });
+    }
+  } else if (!recipient.startsWith("@") && !/^-?\d+$/.test(recipient) && /^[A-Za-z0-9_]{4,32}$/.test(recipient)) {
+    chatId = "@" + recipient;
+  }
   try {
     let result;
     if (card.postcardData) {
       const png = Buffer.from(card.postcardData, "base64");
-      result = await businessSendPhoto(bc.connectionId, recipient, png, message);
+      result = await businessSendPhoto(bc.connectionId, chatId, png, message.slice(0, 1024));
     } else {
       const link = card.demoSlug ? `https://fracs.pro/v/${card.demoSlug}` : "";
-      result = await businessSendMessage(bc.connectionId, recipient, link ? `${message}
+      result = await businessSendMessage(bc.connectionId, chatId, link ? `${message}
 
 ${link}` : message);
     }
-    res.json(result);
+    const friendly = friendlySendError(result);
+    if (friendly) return void res.json({ ok: false, error: result.error || "send_failed", message: friendly });
+    res.json({ ok: true, ...note ? { message: note } : {} });
   } catch (e) {
     res.status(500).json({ ok: false, error: "send", message: String(e?.message || e) });
   }
+}));
+appRouter.post("/cards/send-report", h2(async (req, res) => {
+  const a = await appAuth(req);
+  if ("error" in a) return void res.status(a.error[0]).json(a.error[1]);
+  if (!hasUltra(a.features)) return void res.status(402).json({ ok: false, error: "feature_required", message: "\u0420\u0430\u0441\u0441\u044B\u043B\u043A\u0430 \u043E\u0442\u043A\u0440\u044B\u0442\u043E\u043A \u2014 \u043D\u0430 \u0442\u0430\u0440\u0438\u0444\u0435 Ultra." });
+  if (a.user.tgId == null) return void res.json({ ok: true, skipped: "no_telegram" });
+  const total = Math.max(0, Math.min(1e4, Number(req.body?.total) || 0));
+  const sent = Math.max(0, Math.min(1e4, Number(req.body?.sent) || 0));
+  const failed = (Array.isArray(req.body?.failed) ? req.body.failed : []).slice(0, 40).map((f) => ({ name: cleanText(f?.name, 80), reason: cleanText(f?.reason, 160) })).filter((f) => f.name || f.reason);
+  const lines = ["\u{1F4E4} \u0420\u0430\u0441\u0441\u044B\u043B\u043A\u0430 \u043E\u0442\u043A\u0440\u044B\u0442\u043E\u043A \u0437\u0430\u0432\u0435\u0440\u0448\u0435\u043D\u0430.", `\u041E\u0442\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u043E: ${sent} \u0438\u0437 ${total}.`];
+  if (failed.length) {
+    lines.push(
+      `\u041D\u0435 \u0434\u043E\u0441\u0442\u0430\u0432\u043B\u0435\u043D\u043E: ${failed.length}`,
+      "",
+      failed.slice(0, 15).map((f) => `\u2022 ${f.name}${f.reason ? ` \u2014 ${f.reason}` : ""}`).join("\n")
+    );
+  }
+  notify(a.user.tgId, lines.join("\n"), {
+    reply_markup: { inline_keyboard: [[{ text: "\u{1F5C2} \u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0431\u0430\u0437\u0443", web_app: { url: `${publicUrl()}/app?tab=base` } }]] }
+  });
+  res.json({ ok: true });
 }));
 appRouter.get("/business/state", h2(async (req, res) => {
   const a = await appAuth(req);

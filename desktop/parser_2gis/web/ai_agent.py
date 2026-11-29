@@ -3829,8 +3829,13 @@ def register(app, base_url: str = 'http://127.0.0.1:8666') -> None:
         if provider == 'Fracs AI':
             gate = fracs_ai_allowed()
             if not gate.get('allowed'):
-                return jsonify({'ok': False, 'error': str(gate.get('reason') or 'pro_required'),
-                                'pro_required': True})
+                # Исключение для генератора фраз: он доступен и на PRO (фича 'ai_phrases').
+                # На PRO фразы делает встроенный Fracs AI, без своего API-ключа.
+                if 'ai_phrases' in _plan_features():
+                    gate = {'allowed': True}
+                else:
+                    return jsonify({'ok': False, 'error': str(gate.get('reason') or 'pro_required'),
+                                    'pro_required': True})
             if not _fracs_ai_ready():
                 return jsonify({'ok': False, 'error': _FRACS_DOWN})
         else:

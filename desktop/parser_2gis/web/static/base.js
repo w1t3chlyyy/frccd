@@ -1,7 +1,12 @@
-/* base.js — страница «База»: сохранённые карточки + настройки Telegram + отправка открыток.
- * Старт — только сохранение карточек; PRO — видно владельцев (owner в data); Ultra —
- * кнопка «собрать макет» → после сборки «отправить открытку» (sendPhoto через
- * business_connection_id бота Fracs, нужен Telegram Premium). Шаблоны сообщений — localStorage.
+/* base.js — страница «База»: сохранённые карточки + настройки Telegram + рассылка открыток.
+ * Старт — только сохранение карточек; PRO — видно владельцев (owner в data) и кнопка
+ * «собрать макет» (сборка только через СВОЙ AI API-ключ: если он не подключён в
+ * AI-Агенте — показываем сообщение об этом); Ultra — то же на встроенном Fracs AI,
+ * плюс рассылка открыток владельцам: «Отправить открытку» на карточке и «Разослать
+ * владельцам» в шапке Базы — sendPhoto/sendMessage через business_connection_id бота
+ * Fracs (от имени пользователя, нужен Telegram Premium). Получатель — Telegram из
+ * карточки или номер телефона (если номер не в Telegram — сервер вернёт ошибку).
+ * Шаблоны сообщений — localStorage.
  *
  * ВАЖНО: панель сохраняет классы side-panel / work-panel — по ним переключаются вкладки.
  */
@@ -9,6 +14,10 @@
   var $=function(id){return document.getElementById(id);};
   var esc=window.esc||function(s){return (s==null?'':String(s)).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
   var FEATS=window.FRACS_FEATURES||[];
+  /* «Собрать макет» — на PRO и Ultra: PRO собирает только через СВОЙ AI API-ключ
+     (проверка ключа и сообщение — в aiRunFromCard), Ultra — на встроенном Fracs AI. */
+  var hasLayout=function(){return FEATS.indexOf('ai_provider')>=0||FEATS.indexOf('fracs_ai')>=0||FEATS.indexOf('ai')>=0;};
+  /* «Отправить открытку» (Telegram Business) и встроенный Fracs AI — только Ultra. */
   var hasUltra=function(){return FEATS.indexOf('business')>=0||FEATS.indexOf('fracs_ai')>=0||FEATS.indexOf('ai')>=0;};
   var hasOwners=function(){return FEATS.indexOf('owners')>=0;};
 
@@ -113,6 +122,17 @@
     '/* ── Тост ── */',
     '.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--surface3);border:1px solid var(--line);color:var(--text);padding:11px 18px;border-radius:999px;font-size:13px;z-index:99999;box-shadow:0 12px 32px rgba(0,0,0,.45)}',
 
+    '/* ── Массовая рассылка владельцам (Ultra) ── */',
+    '.base-tools button.bulk{display:inline-flex;align-items:center;padding:8px 14px;border-radius:999px;border:1px solid rgba(242,101,34,.4);background:rgba(242,101,34,.10);color:var(--primary);cursor:pointer;font:inherit;font-size:12.5px;font-weight:650;transition:background .15s}',
+    '.base-tools button.bulk:hover{background:var(--primary);color:#fff;border-color:transparent}',
+    '.send-modal .bulk-report{margin-top:10px;display:flex;flex-direction:column;gap:6px}',
+    '.send-modal .bulk-report:empty{display:none}',
+    '.send-modal .bulk-report .rr{font-size:13.5px;font-weight:650}',
+    '.send-modal .bulk-report .rr.ok{color:var(--ok)}',
+    '.send-modal .bulk-report .rr.bad{color:var(--danger)}',
+    '.send-modal .bulk-report .rlist{max-height:180px;overflow:auto;font-size:12px;color:var(--muted);line-height:1.5;border:1px solid var(--line);border-radius:8px;padding:8px 10px}',
+    '.send-modal .bulk-report .rlist b{color:var(--text);font-weight:600}',
+
     '/* ── Кнопка «в Базу» в карточках парсинга ── */',
     'button.savebtn{background:rgba(242,101,34,.14);color:var(--primary);border:1px solid rgba(242,101,34,.35);border-radius:8px;padding:6px 11px;cursor:pointer;font:inherit;font-size:11.5px;font-weight:650}',
     'button.savebtn:hover{background:var(--primary);color:#fff;border-color:transparent}'
@@ -210,6 +230,7 @@
     mainEl.innerHTML=renderHead(0)+'<div class="base-empty" id="baseEmpty">Загрузка базы…</div><div class="base-grid" id="baseGrid"></div>';
     var s=$('baseSearch');
     if(s)s.addEventListener('input',function(){searchTerm=this.value;applyFilter();});
+    var bb=$('baseBulk'); if(bb)bb.onclick=openBulkModal;
     fetch('/api/cards').then(function(r){return r.json()}).then(function(d){
       if(!d||!d.ok){var e=$('baseEmpty');if(e)e.innerHTML=esc((d&&d.message)||'Не удалось загрузить базу. Проверьте подписку.');return;}
       FEATS=d.features||FEATS;
@@ -219,9 +240,12 @@
   }
 
   function renderHead(count){
+    var bulk=(typeof hasUltra==='function'&&hasUltra())
+      ?'<button type="button" class="bulk" id="baseBulk" title="Отправить открытку/сообщение всем владельцам из Базы">Разослать владельцам</button>':'';
     return '<div class="base-head">'+
-      '<div><h2>База</h2><p>Сохранённые карточки и отправка открыток через Telegram</p></div>'+
-      '<div class="base-tools"><span class="base-count" id="baseCount">'+count+' '+plural(count)+'</span>'+
+      '<div><h2>База</h2><p>Сохранённые карточки и рассылка открыток через Telegram</p></div>'+
+      '<div class="base-tools">'+bulk+
+      '<span class="base-count" id="baseCount">'+count+' '+plural(count)+'</span>'+
       '<input id="baseSearch" type="search" placeholder="Поиск по базе…" autocomplete="off" value="'+esc(searchTerm||'')+'"></div>'+
     '</div>';
   }
@@ -230,20 +254,27 @@
 
   function cardHtml(c){
     var d=c.data||{}, ow=d.owner||{}, contacts=d.contacts||{};
-    /* Владелец — поп-апом: кнопка на карточке открывает окно с полными данными. */
+    /* Владелец — поп-апом: кнопка на карточке открывает окно с полными данными.
+       Только на тарифах с фичей owners (PRO и Ultra); на Start данные владельцев скрыты. */
     var hasOwner=Boolean(ow.name||ow.phone||ow.email||ow.inn);
-    var ownerHtml=hasOwner
+    var ownerHtml=(hasOwner&&hasOwners())
       ? '<button class="owner-btn" data-owner="'+esc(c.id)+'" title="Показать данные владельца">'+ICON.user+
         '<span>Владелец'+(ow.name?(' · '+esc(ow.name)):(' · '+esc(ow.phone||ow.email||ow.inn||'')))+'</span></button>'
       : '';
-    /* Кнопки «2ГИС» и «Яндекс» — быстрый просмотр исходных карточек бизнеса. */
+    /* Кнопки «2ГИС» и «Яндекс» — быстрый просмотр исходных карточек бизнеса.
+       «Собрать макет» — PRO и Ultra (на PRO сборка идёт только через свой API-ключ,
+       если он не подключён — AI-Агент покажет сообщение). «Отправить открытку» —
+       только Ultra (Telegram Business). */
     var acts='';
     if(d.url)acts+='<a class="lnk gis" target="_blank" rel="noopener" href="'+esc(d.url)+'" title="Открыть карточку в 2ГИС">2ГИС</a>';
     if(d.ymaps)acts+='<a class="lnk ya" target="_blank" rel="noopener" href="'+esc(d.ymaps)+'" title="Открыть карточку на Яндекс Картах">Яндекс</a>';
-    if(hasUltra()){
-      acts+=c.postcardBuilt
-        ? '<button class="send" data-id="'+esc(c.id)+'" data-name="'+esc(d.name||'')+'">'+ICON.send+'Отправить открытку</button>'
-        : '<button class="mk" data-id="'+esc(c.id)+'">'+ICON.layout+'Собрать макет</button>';
+    if(hasLayout()){
+      if(hasUltra()&&c.postcardBuilt){
+        acts+='<button class="send" data-id="'+esc(c.id)+'" data-name="'+esc(d.name||'')+'">'+ICON.send+'Отправить открытку</button>';
+      }else{
+        acts+='<button class="mk" data-id="'+esc(c.id)+'" title="AI соберёт макет сайта по этой карточке'
+          +(hasUltra()?' (Fracs AI)':' — только через ваш собственный API-ключ (Настроить → в AI-Агенте)')+'">'+ICON.layout+'Собрать макет</button>';
+      }
     }
     acts+='<button class="del" data-del="'+esc(c.id)+'">'+ICON.trash+'Удалить</button>';
     var conn=[];
@@ -266,7 +297,7 @@
     var term=(searchTerm||'').trim().toLowerCase();
     var list=allCards.filter(function(c){
       if(!term)return true;
-      var d=c.data||{}, ow=d.owner||{}, ct=d.contacts||{};
+      var d=c.data||{}, ow=(hasOwners()?d.owner:null)||{}, ct=d.contacts||{};
       var blob=[d.name,d.address,d.city,(d.rubrics||[]).join(' '),ct.phone,ct.telegram,ct.email,ow.name,ow.phone].join(' ').toLowerCase();
       return blob.indexOf(term)>=0;
     });
@@ -381,17 +412,37 @@
   });
 
   // ── Модал отправки открытки ──
+  /* Telegram-контакт из строки: @username или ссылка t.me → '@username'. */
+  function tgHandle(raw){
+    raw=String(raw||'').trim();
+    var m=raw.match(/(?:t\.me|telegram\.me)\/(@?[A-Za-z0-9_+]+)/i)||raw.match(/^@?([A-Za-z0-9_]{4,32})$/);
+    return m?('@'+m[1].replace(/^@/,'')):'';
+  }
+  /* Получатель для карточки: Telegram из контактов/владельца, иначе телефон (если
+     он зарегистрирован в Telegram — Telegram найдёт чат; иначе сервер вернёт ошибку). */
+  function recipientOf(card){
+    var d=(card&&card.data)||{}, ct=d.contacts||{}, ow=d.owner||{};
+    var h=tgHandle(ct.telegram)||tgHandle(ow.telegram);
+    if(h)return h;
+    var ph=String(ct.phone||ow.phone||'').trim();
+    return ph;
+  }
+  function cardById(id){var r=null;allCards.forEach(function(c){if(c.id===id)r=c;});return r;}
+
   function openSendModal(cardId, name){
     var tpls=ensureTpl();
+    var card=cardById(cardId);
+    var prefill=recipientOf(card)||'';
     var overlay=document.createElement('div'); overlay.className='send-modal';
     overlay.innerHTML='<div class="box">'+
       '<h3>Отправить открытку</h3>'+
-      '<label>Кому (@username получателя)</label>'+
-      '<input id="smRcpt" placeholder="@username" autocomplete="off">'+
+      '<label>Кому (@username или номер телефона владельца)</label>'+
+      '<input id="smRcpt" placeholder="@username или +7…" autocomplete="off" value="'+esc(prefill)+'">'+
       '<label>Шаблон сообщения</label>'+
       '<select id="smTpl">'+tpls.map(function(t,i){return '<option value="'+i+'">'+esc(t.slice(0,50))+(t.length>50?'…':'')+'</option>';}).join('')+'</select>'+
       '<label>Текст (можно править, {company} → название)</label>'+
       '<textarea id="smMsg"></textarea>'+
+      '<div class="hint">Открытка уходит от вашего имени через Telegram Business. Если у получателя нет @username и номер не зарегистрирован в Telegram — придёт ошибка.</div>'+
       '<div class="acts"><button class="cancel">Отмена</button><button class="go">Отправить</button></div>'+
       '<div class="err" id="smErr"></div>'+
       '</div>';
@@ -404,16 +455,77 @@
     overlay.querySelector('.go').onclick=function(){
       err.textContent='';
       var r=rcpt.value.trim(), m=msg.value.trim();
-      if(!r){err.textContent='Укажите получателя (@username).';return;}
+      if(!r){err.textContent='Укажите получателя: @username или номер телефона.';return;}
       if(!m){err.textContent='Введите сообщение.';return;}
       var goBtn=overlay.querySelector('.go'); goBtn.disabled=true; goBtn.textContent='Отправка…';
       fetch('/api/cards/'+cardId+'/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({recipient:r,message:m})})
         .then(function(res){return res.json()}).then(function(d){
-          if(d&&d.ok){overlay.remove();toast('Открытка отправлена');load();}
+          if(d&&d.ok){overlay.remove();toast(d.message||'Открытка отправлена');load();}
           else{goBtn.disabled=false;goBtn.textContent='Отправить';err.textContent=(d&&d.message)||(d&&d.error)||'Не удалось отправить.';}
         }).catch(function(){goBtn.disabled=false;goBtn.textContent='Отправить';err.textContent='Нет связи с сервером.';});
     };
     rcpt.focus();
+  }
+
+  /* ── Массовая рассылка владельцам (только Ultra) ──
+     Проходим по карточкам Базы с контактом владельца (Telegram или телефон) и шлём
+     каждому открытку (если собрана) или сообщение со ссылкой. Ошибки (номер не в
+     Telegram, «нельзя написать первым») не прерывают рассылку — попадают в отчёт. */
+  function openBulkModal(){
+    var tpls=ensureTpl();
+    var list=allCards.filter(function(c){return Boolean(recipientOf(c));});
+    if(!list.length){toast('В Базе нет карточек с контактом владельца');return;}
+    var busy=false;
+    var overlay=document.createElement('div'); overlay.className='send-modal';
+    overlay.innerHTML='<div class="box">'+
+      '<h3>Разослать владельцам</h3>'+
+      '<div class="hint">Получателей: <b>'+list.length+'</b> из '+allCards.length+' карточек (у остальных нет Telegram или телефона). Каждому уйдёт открытка, а если макет ещё не собран — сообщение со ссылкой. Отправка от вашего имени через Telegram Business, с паузами, чтобы Telegram не ограничил рассылку.</div>'+
+      '<label>Шаблон сообщения ({company} → название)</label>'+
+      '<select id="smTpl">'+tpls.map(function(t,i){return '<option value="'+i+'">'+esc(t.slice(0,50))+(t.length>50?'…':'')+'</option>';}).join('')+'</select>'+
+      '<textarea id="smMsg"></textarea>'+
+      '<div class="acts"><button class="cancel">Отмена</button><button class="go">Разослать</button></div>'+
+      '<div class="err" id="smErr"></div>'+
+      '<div class="bulk-report" id="smReport"></div>'+
+      '</div>';
+    document.body.appendChild(overlay);
+    var tpl=overlay.querySelector('#smTpl'), msg=overlay.querySelector('#smMsg'),
+        err=overlay.querySelector('#smErr'), rep=overlay.querySelector('#smReport');
+    function fillMsg(){var t=tpls[+tpl.value]||'';msg.value=t;}
+    tpl.onchange=fillMsg; fillMsg();
+    overlay.querySelector('.cancel').onclick=function(){if(!busy)overlay.remove();};
+    overlay.querySelector('.go').onclick=function(){
+      if(busy)return;
+      var m=msg.value.trim();
+      if(!m){err.textContent='Введите сообщение.';return;}
+      busy=true;
+      var goBtn=overlay.querySelector('.go'), cancelBtn=overlay.querySelector('.cancel');
+      goBtn.disabled=true; goBtn.textContent='Отправка…'; cancelBtn.style.display='none';
+      var sent=[], failed=[];
+      (function next(i){
+        if(i>=list.length){
+          goBtn.disabled=false; goBtn.textContent='Готово'; busy=false;
+          var html='<div class="rr ok">Отправлено: '+sent.length+'</div><div class="rr bad">Ошибок: '+failed.length+'</div>';
+          if(failed.length)html+='<div class="rlist">'+failed.map(function(f){return '<div><b>'+esc(f.name)+'</b> — '+esc(f.reason)+'</div>';}).join('')+'</div>';
+          rep.innerHTML=html;
+          load();
+          /* Отчёт о рассылке дублируем в бота: итоги + кнопка «Открыть базу» (миниапп). */
+          fetch('/api/cards/send-report',{method:'POST',headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({total:list.length,sent:sent.length,failed:failed})}).catch(function(){});
+          return;
+        }
+        var c=list[i], d=c.data||{};
+        var name=d.name||'без названия';
+        goBtn.textContent='Отправка… ('+(i+1)+'/'+list.length+')';
+        var tplText=m.replace(/\{company\}/g,name);
+        fetch('/api/cards/'+c.id+'/send',{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({recipient:recipientOf(c),message:tplText})})
+          .then(function(res){return res.json()}).then(function(r){
+            if(r&&r.ok)sent.push(name);
+            else failed.push({name:name,reason:(r&&r.message)||(r&&r.error)||'ошибка'});
+          }).catch(function(){failed.push({name:name,reason:'Нет связи с сервером'});})
+          .then(function(){setTimeout(function(){next(i+1);},700);});   // пауза: Telegram не любит очереди
+      })(0);
+    };
   }
 
   function init(){

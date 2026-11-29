@@ -427,8 +427,10 @@ def create_app():
 
     # ── База: сохранённые карточки + отправка открыток через Telegram Business ──
     # Прокси к /api/app/cards и /api/app/business/state сайта Fracs с ключом лицензии.
-    # Старт — только сохранение; PRO — видно владельцев (сервер сам фильтрует owner в data);
-    # Ultra — кнопка «собрать макет» → после сборки «отправить открытку» через бизнес-бота.
+    # Старт — только сохранение; PRO — видно владельцев (сервер сам фильтрует owner в data)
+    # и кнопка «собрать макет» (сборка только через СВОЙ API-ключ — /api/ai/start требует
+    # ключ для не-Fracs провайдеров); Ultra — то же на встроенном Fracs AI + после сборки
+    # «отправить открытку» через бизнес-бота.
 
     @app.route('/api/cards', methods=['GET'])
     def api_cards_list():
@@ -467,6 +469,13 @@ def create_app():
         Тело: {recipient, message}. Только Ultra + Premium + business_connection."""
         data = request.get_json(force=True, silent=True) or {}
         return jsonify(fracs_license.app_fetch(f'/api/app/cards/{card_id}/send', payload=data))
+
+    @app.route('/api/cards/send-report', methods=['POST'])
+    def api_cards_send_report():
+        """Отчёт о массовой рассылке — сообщением в бота пользователя (Ultra).
+        Тело: {total, sent, failed: [{name, reason}]}."""
+        data = request.get_json(force=True, silent=True) or {}
+        return jsonify(fracs_license.app_fetch('/api/app/cards/send-report', payload=data))
 
     @app.route('/api/business/state', methods=['GET'])
     def api_business_state():
@@ -641,7 +650,7 @@ def create_app():
         return jsonify({'ok': history.delete(hid)})
 
     tg_routes.register(app)
-    tg_routes.register_send(app)
+    # register_send удалён: рассылка открыток больше не входит в продукт.
     ai_agent.register(app, base_url='http://127.0.0.1:8666')
     return app
 

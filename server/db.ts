@@ -820,8 +820,9 @@ export async function demoCounts(userId: string): Promise<{ day: number; total: 
 }
 
 /* ── База: сохранённые карточки после парсинга (таблица cards — supabase/cards.sql) ──
-   Старт — только сохранение карточек; PRO — видно владельцев (owner в data); Ultra —
-   кнопка «собрать макет» → после сборки «отправить открытку» через Telegram Business. */
+   Старт — только сохранение карточек; PRO — видно владельцев (owner в data) и кнопка
+   «собрать макет» (сборка только через СВОЙ AI API-ключ); Ultra — то же на встроенном
+   Fracs AI + после сборки «отправить открытку» через Telegram Business. */
 
 export interface CardRecord {
   id: string;

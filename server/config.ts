@@ -149,9 +149,16 @@ export interface Plan {
   badge?: string;
   description?: string;
   /** Коды возможностей, открываемых тарифом. Гейтятся на сервере и в программе.
-   *  Start — ['base','telegram','cards'] (парсинг Telegram + карты). PRO добавляет
-   *  'owners', 'training' и 'ai_provider' (свой провайдер в AI-агенте). Ultra добавляет
-   *  'fracs_ai' (встроенный Fracs AI) и 'tg_broadcast' (рассылка открыток из привязанных Telegram-аккаунтов). Админ (ADMIN_TG_ID) видит всё. */
+   *  Start — ['base','telegram','cards'] (поиск в Telegram + карты; База без владельцев
+   *  и «собрать макет»; экспорт только CSV/HTML). PRO добавляет 'owners' (владельцы),
+   *  'training', 'ai_provider' (свой провайдер в AI-агенте) и 'ai_phrases' (генерация
+   *  фраз на вкладке Telegram — на встроенном Fracs AI, без своего API). Кнопка
+   *  «собрать макет» есть уже на PRO, но собирает ТОЛЬКО через собственный AI API-ключ
+   *  (/api/ai/start отклоняет сборку без ключа: no_api_key); если ключ не подключён —
+   *  AI-Агент показывает сообщение об этом. Ultra добавляет 'fracs_ai' (встроенный
+   *  Fracs AI — сборка макета без своего ключа) и 'ai', 'business' (рассылка открыток
+   *  владельцам из Базы через Telegram Business: «Отправить открытку» и «Разослать
+   *  владельцам»). Админ (ADMIN_TG_ID) видит всё. */
   features?: string[];
 }
 
@@ -162,7 +169,7 @@ export const PLANS: Plan[] = [
     days: 30,
     priceRub: 1800,
     features: ['base', 'telegram', 'cards'],
-    description: 'Парсинг Telegram и карт 2ГИС: база контактов и выгрузки CSV/HTML на 30 дней.',
+    description: 'Поиск людей в Telegram по фразам и парсинг карт 2ГИС. База карточек (без владельцев и «собрать макет»), выгрузки CSV/HTML на 30 дней.',
   },
   {
     id: 'pro',
@@ -170,8 +177,8 @@ export const PLANS: Plan[] = [
     days: 30,
     priceRub: 2700,
     badge: 'Владельцы + Обучение',
-    features: ['base', 'telegram', 'cards', 'owners', 'training', 'ai_provider'],
-    description: 'Всё из «Start» + поиск владельцев (руководитель / ИП, ИНН, контакты), раздел «Обучение» и AI-агент со своим провайдером (свой API-ключ).',
+    features: ['base', 'telegram', 'cards', 'owners', 'training', 'ai_provider', 'ai_phrases'],
+    description: 'Всё из «Start» + поиск владельцев (руководитель / ИП, ИНН, контакты), раздел «Обучение», AI-агент со своим провайдером (свой API-ключ), «собрать макет» (только через ваш API-ключ) и генерация фраз FracsAI на вкладке Telegram (встроенный Fracs AI, без своего API). Экспорт XLSX/JSON.',
   },
   {
     id: 'ultra',
@@ -179,8 +186,8 @@ export const PLANS: Plan[] = [
     days: 30,
     priceRub: 4500,
     badge: 'Максимум',
-    features: ['base', 'telegram', 'cards', 'owners', 'training', 'ai_provider', 'fracs_ai', 'ai', 'business', 'tg_broadcast'],
-    description: 'Всё из «PRO» + встроенный Fracs AI (генерация сайтов и фраз на встроенном ключе, отдельная кнопка в AI-агенте). Рассылка открыток из привязанных Telegram-аккаунтов. Максимум возможностей.',
+    features: ['base', 'telegram', 'cards', 'owners', 'training', 'ai_provider', 'ai_phrases', 'fracs_ai', 'ai', 'business'],
+    description: 'Всё из «PRO» + встроенный Fracs AI (генерация сайтов и фраз на встроенном ключе — «собрать макет» без своего API), открытки из Базы через Telegram Business. Максимум возможностей.',
   },
 ];
 

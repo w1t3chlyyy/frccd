@@ -294,8 +294,8 @@ const NEW_FEATURES: [string, string][] = [
   ['owners', 'Владельцы компаний'],
   ['training', 'Обучение'],
   ['ai_provider', 'AI со своим провайдером'],
+  ['ai_phrases', 'Генерация фраз FracsAI'],
   ['fracs_ai', 'Встроенный Fracs AI'],
-  ['tg_broadcast', 'Рассылки в Telegram'],
   ['business', 'Бизнес-инструменты'],
 ];
 const LOCKED_LABEL: Record<string, string> = { owners: 'Владельцы компаний', ai_provider: 'AI-агент' };
