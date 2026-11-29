@@ -39,6 +39,7 @@ export const config = {
   port,
   appUrl: (cleanToken(env.APP_URL) || vercelUrl || `http://localhost:${port}`).replace(/\/$/, ''),
   sessionSecret: env.SESSION_SECRET || crypto.randomBytes(32).toString('hex'),
+  licenseSigningKey: cleanToken(env.LICENSE_SIGNING_KEY),
 
   supabaseUrl: cleanToken(env.SUPABASE_URL).replace(/\/$/, ''),
   supabaseKey: cleanToken(env.SUPABASE_SERVICE_ROLE_KEY),
@@ -105,11 +106,11 @@ export const config = {
   botMode: (env.TELEGRAM_BOT_MODE === 'webhook' ? 'webhook' : 'polling') as 'polling' | 'webhook',
   webhookSecret: cleanToken(env.TELEGRAM_WEBHOOK_SECRET),
 
-  mapsProvider: (env.MAPS_PROVIDER || 'mock') as 'mock' | '2gis',
+  mapsProvider: (env.MAPS_PROVIDER === '2gis' ? '2gis' : 'unconfigured') as 'unconfigured' | '2gis',
   gisKey: cleanToken(env.GIS_API_KEY),
   mapsWorkerUrl: cleanToken(env.MAPS_WORKER_URL).replace(/\/$/, ''),
   mapsWorkerToken: cleanToken(env.MAPS_WORKER_TOKEN),
-  tgProvider: (env.TG_PROVIDER || 'mock') as 'mock' | 'http',
+  tgProvider: (env.TG_PROVIDER === 'http' ? 'http' : 'unconfigured') as 'unconfigured' | 'http',
   tgParserUrl: cleanToken(env.TG_PARSER_URL).replace(/\/$/, ''),
   tgParserKey: cleanToken(env.TG_PARSER_KEY),
 
@@ -148,7 +149,7 @@ export const config = {
 // а не работает с дырой. Секрет сгенерируйте так: openssl rand -hex 32.
 if (isProd) {
   const missing = ['SESSION_SECRET', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY'].filter((k) => !env[k]);
-  if (missing.length) console.warn(`[config] Переменные не заданы (работаем в fallback-режиме): ${missing.join(', ')}`);
+  if (missing.length) console.warn(`[config] Переменные не заданы (сервер работает с ограниченным локальным хранилищем): ${missing.join(', ')}`);
   if (env.SESSION_SECRET && env.SESSION_SECRET.length < 32) console.warn('[config] SESSION_SECRET рекомендуется ≥ 32 символов');
 }
 
@@ -188,7 +189,7 @@ export const PLANS: Plan[] = [
     days: 30,
     priceRub: 2700,
     badge: 'Владельцы + Обучение',
-    features: ['base', 'telegram', 'cards', 'owners', 'training', 'ai_provider', 'ai_phrases'],
+    features: ['base', 'telegram', 'cards', 'export_pro', 'owners', 'training', 'ai_provider', 'ai_phrases'],
     description: 'Всё из «Start» + поиск владельцев (руководитель / ИП, ИНН, контакты), раздел «Обучение», AI-агент со своим провайдером (свой API-ключ), «собрать макет» (только через ваш API-ключ) и генерация фраз FracsAI на вкладке Telegram (встроенный Fracs AI, без своего API). Экспорт XLSX/JSON.',
   },
   {
@@ -197,7 +198,7 @@ export const PLANS: Plan[] = [
     days: 30,
     priceRub: 4500,
     badge: 'Максимум',
-    features: ['base', 'telegram', 'cards', 'owners', 'training', 'ai_provider', 'ai_phrases', 'fracs_ai', 'ai', 'business'],
+    features: ['base', 'telegram', 'cards', 'export_pro', 'owners', 'training', 'ai_provider', 'ai_phrases', 'fracs_ai', 'ai', 'business', 'tg_broadcast'],
     description: 'Всё из «PRO» + встроенный Fracs AI (генерация сайтов и фраз на встроенном ключе — «собрать макет» без своего API), открытки из Базы через Telegram Business. Максимум возможностей.',
   },
 ];

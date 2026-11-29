@@ -7,7 +7,6 @@ export interface AppConfig {
   plans: Plan[];
   /** Пакеты токенов Fracs AI: разовая покупка поверх подписки Ultra, баланс не истекает. */
   tokenPacks?: TokenPack[];
-  demo: { maps: boolean; tg: boolean };
   adminUsername?: string;
 }
 export interface Me {

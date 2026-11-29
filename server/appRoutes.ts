@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { Router, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
 import { config, loadTokenPacks } from './config.ts';
-import { getUser, isAdminTg, getActiveFeatures, getTraining, isSubscribed, rateLimit, consumeBudgetWindow, getBudgetWindow, refundBudgetWindow, aiUsageToday, aiUsageAdd, aiTokensGet, aiTokensSpend, demoCreate, demoGet, demoCounts, cardSave, cardList, cardGet, cardDelete, cardSetPostcard, getBusinessConnection } from './db.ts';
+import { getUser, isAdminTg, getActiveFeatures, getTraining, isSubscribed, rateLimit, consumeBudgetWindow, getBudgetWindow, refundBudgetWindow, aiUsageToday, aiUsageAdd, aiTokensGet, aiTokensSpend, demoCreate, demoGet, demoCounts, cardSave, cardCount, cardList, cardGet, cardDelete, cardSetPostcard, getBusinessConnection } from './db.ts';
 import { requireAuth } from './auth.ts';
 import { searchTg } from './providers.ts';
 import { cleanText } from './util.ts';
@@ -118,36 +118,114 @@ function semverLt(a: string, b: string): boolean {
   return false;
 }
 
+let cachedSigningKey: { raw: string; key: crypto.KeyObject | null } = { raw: '', key: null };
+
+function getLicenseSigningKey(): crypto.KeyObject | null {
+  const raw = config.licenseSigningKey;
+  if (!raw) return null;
+  if (cachedSigningKey.raw === raw) return cachedSigningKey.key;
+  let key: crypto.KeyObject | null = null;
+  try {
+    const normalized = raw.replace(/\\n/g, '\n').trim();
+    if (normalized.includes('BEGIN PRIVATE KEY')) {
+      key = crypto.createPrivateKey({ key: normalized, format: 'pem', type: 'pkcs8' });
+    } else if (/^[0-9a-f]{64}$/i.test(normalized)) {
+      const der = Buffer.concat([Buffer.from('302e020100300506032b657004220420', 'hex'), Buffer.from(normalized, 'hex')]);
+      key = crypto.createPrivateKey({ key: der, format: 'der', type: 'pkcs8' });
+    } else {
+      const buf = Buffer.from(normalized.replace(/-/g, '+').replace(/_/g, '/'), 'base64');
+      if (buf.length === 32) {
+        const der = Buffer.concat([Buffer.from('302e020100300506032b657004220420', 'hex'), buf]);
+        key = crypto.createPrivateKey({ key: der, format: 'der', type: 'pkcs8' });
+      } else if (buf.length > 32) {
+        key = crypto.createPrivateKey({ key: buf, format: 'der', type: 'pkcs8' });
+      }
+    }
+    if (key && key.asymmetricKeyType !== 'ed25519') key = null;
+  } catch (e) {
+    console.error('[license] invalid LICENSE_SIGNING_KEY:', (e as any)?.message || e);
+    key = null;
+  }
+  cachedSigningKey = { raw, key };
+  return key;
+}
+
+function extractReleaseVersion(tag?: string | null): string {
+  const m = String(tag || '').trim().match(/(\d+(?:\.\d+){1,3})/);
+  return m ? m[1] : '';
+}
+
 /** Вызывается самой программой: активна ли подписка у владельца ключа.
- *  Тело: {key, version?}. Если version < appMinVersion (env APP_MIN_VERSION) → 426 update_required
- *  (двойная защита: desktop license.py:_ver_lt тоже проверяет minVersion из ответа, но серверная
- *  проверка надёжнее — программа не может обойти блокировку, просто не послав version). */
+ *  Тело: {key, version, nonce?}. version обязателен (без него или < minVersion → 426 update_required).
+ *  Если APP_MIN_VERSION не задан, берём версию последнего GitHub Release (при новом релизе 1.1.8 → 1.1.9
+ *  предыдущие версии автоматически получают обязательное обновление).
+ *  Ответ подписывается Ed25519 (LICENSE_SIGNING_KEY), включая nonce и sha256(key), чтобы исключить
+ *  подмену/повтор и офлайн-подделку fracs_license.json. */
 appRouter.post('/verify', h(async (req, res) => {
   // failClosed=true: при сбое Supabase не пропускаем перебор ключей лицензии.
   if (!(await rateLimit(`app-verify:${req.ip}`, 60, 10 * 60_000, true))) return void res.status(429).json({ ok: false, reason: 'rate_limited' });
-  const uid = parseKey(req.body?.key);
+  const rawKey = typeof req.body?.key === 'string' ? req.body.key.trim() : '';
+  const uid = parseKey(rawKey);
   if (!uid) return void res.json({ ok: false, reason: 'invalid' });
   const user = await getUser(uid);
   if (!user) return void res.json({ ok: false, reason: 'invalid' });
   if (!isSubscribed(user)) return void res.json({ ok: false, reason: 'expired' });
   if (!(await checkChannelSubs(user.tgId))) return void res.json({ ok: false, reason: 'channels_required' });
-  // Серверная блокировка устаревшей программы: env APP_MIN_VERSION задаёт минимальную версию.
-  // Программа шлёт {version: APP_VERSION}; если устарела → 426 + download_url → showUpdateDialog.
-  const cliVer = String(req.body?.version || '').trim();
-  if (config.appMinVersion && cliVer && semverLt(cliVer, config.appMinVersion)) {
+  const rel = config.appMinVersion && config.appLatestVersion ? null : await release().catch(() => null);
+  const relVer = extractReleaseVersion(rel?.tag);
+  const minVersion = config.appMinVersion || relVer || '';
+  const latestVersion = config.appLatestVersion || relVer || minVersion || '';
+  const downloadUrl = `${publicUrl()}/app`;
+  // Обязательная проверка версии: отсутствие или устаревшая версия → 426 update_required.
+  const cliVer = typeof req.body?.version === 'string' ? req.body.version.trim() : '';
+  const validVer = /^\d+(?:\.\d+){1,3}$/.test(cliVer);
+  if (!validVer || (minVersion && semverLt(cliVer, minVersion))) {
     return void res.status(426).json({
       ok: false, reason: 'update_required',
-      min_version: config.appMinVersion,
-      latest_version: config.appLatestVersion || config.appMinVersion,
-      download_url: '/app',
+      min_version: minVersion || null,
+      latest_version: latestVersion || null,
+      download_url: downloadUrl,
       message: 'Вышло обновление программы. Скачайте новую версию — все данные сохранятся.',
     });
   }
+  const rawNonce = typeof req.body?.nonce === 'string' ? req.body.nonce.trim() : '';
+  if (rawNonce && !/^[A-Za-z0-9_-]{1,128}$/.test(rawNonce)) {
+    return void res.status(400).json({ ok: false, reason: 'bad_nonce' });
+  }
+  const features = await getActiveFeatures(user);
+  const plan = user.planId || 'start';
+  const keyHash = crypto.createHash('sha256').update(rawKey, 'utf8').digest('hex');
+  const signedObj = {
+    ok: true,
+    until: user.subscriptionUntil,
+    name: user.firstName,
+    plan,
+    features,
+    minVersion: minVersion || null,
+    latestVersion: latestVersion || null,
+    keyHash,
+    nonce: rawNonce || null,
+    issuedAt: Math.floor(Date.now() / 1000),
+  };
+  const signingKey = getLicenseSigningKey();
+  let envelope: { payload?: string; sig?: string } = {};
+  if (signingKey) {
+    const payload = Buffer.from(JSON.stringify(signedObj), 'utf8').toString('base64url');
+    const sig = crypto.sign(null, Buffer.from(payload, 'ascii'), signingKey).toString('base64url');
+    envelope = { payload, sig };
+  }
   res.json({
-    ok: true, until: user.subscriptionUntil, name: user.firstName,
-    features: await getActiveFeatures(user),
-    minVersion: config.appMinVersion || null,
-    latestVersion: config.appLatestVersion || null,
+    ok: true,
+    until: signedObj.until,
+    name: signedObj.name,
+    plan: signedObj.plan,
+    features: signedObj.features,
+    minVersion: signedObj.minVersion,
+    latestVersion: signedObj.latestVersion,
+    download_url: downloadUrl,
+    nonce: signedObj.nonce,
+    issuedAt: signedObj.issuedAt,
+    ...envelope,
   });
 }));
 
@@ -163,7 +241,7 @@ appRouter.post('/training', h(async (req, res) => {
   if (!(await checkChannelSubs(user.tgId))) return void res.status(403).json({ ok: false, error: 'channels_required', message: 'Подпишитесь на обязательные каналы в боте Fracs.' });
   const features = await getActiveFeatures(user);
   if (!features.includes('training')) {
-    return void res.status(402).json({ ok: false, error: 'training_required', message: 'Раздел «Обучение» доступен на тарифе PRO.' });
+    return void res.status(402).json({ ok: false, error: 'training_required', message: 'Раздел «Обучение» доступен на тарифах PRO и Ultra.' });
   }
   res.json({ ok: true, lessons: await getTraining() });
 }));
@@ -234,7 +312,7 @@ function orAuthKey(req: any): string {
   return typeof k === 'string' ? k.trim() : '';
 }
 
-async function fracsAiGate(req: any): Promise<{ user: any } | { error: [number, any] }> {
+async function fracsAiGate(req: any, allowPhrases = false): Promise<{ user: any; features: string[] } | { error: [number, any] }> {
   // Программа шлёт ключ лицензии «fracs.<id>.<подпись>», а не голый UUID: проверяем подпись.
   const raw = orAuthKey(req);
   const uid = raw.length <= 256 ? parseKey(raw) : null;
@@ -244,10 +322,11 @@ async function fracsAiGate(req: any): Promise<{ user: any } | { error: [number, 
   if (!isSubscribed(user)) return { error: [402, { ok: false, reason: 'expired' }] };
   if (!(await checkChannelSubs(user.tgId))) return { error: [403, { ok: false, reason: 'channels_required' }] };
   const features = await getActiveFeatures(user);
-  if (!features.includes('fracs_ai') && !features.includes('ai')) {
+  const full = features.includes('fracs_ai') || features.includes('ai');
+  if (!full && !(allowPhrases && features.includes('ai_phrases'))) {
     return { error: [402, { ok: false, error: 'fracs_ai_required', message: 'Fracs AI доступен на тарифе Ultra. Оформите Ultra в кабинете.' }] };
   }
-  return { user };
+  return { user, features };
 }
 
 // ── Лимиты Fracs AI (ключ OpenRouter — ваш, поэтому всё считаем на сервере) ──────────────
@@ -796,6 +875,26 @@ function sanitizeAiBody(raw: any): { body: any; inChars: number; imageCount: num
   };
 }
 
+const SERVER_PHRASE_SYSTEM_PROMPT =
+  'Ты — специалист по контекстной рекламе и парсингу заявок в Telegram. ' +
+  'Пользователь даёт одну поисковую фразу людей, ищущих услугу или товар. ' +
+  'Сгенерируй до 20 РЕАЛЬНЫХ, живых формулировок, которые пишут люди в чатах, ' +
+  'когда ищут то же самое: с опечатками, разговорные, короткие и длинные, ' +
+  '«посоветуйте», «где заказать», «сколько стоит», с городом и без. ' +
+  'Не повторяй одну и ту же фразу с разными словами — разнообразь структуру. ' +
+  'ВАЖНО: верни только сами фразы — по одной на строку, без нумерации, ' +
+  'без кавычек и без каких-либо пояснений.';
+
+function extractSourcePhrase(messages: any[]): string {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (m?.role !== 'user' || typeof m.content !== 'string') continue;
+    const match = m.content.match(/Исходная фраза:\s*([^\r\n]+)/i);
+    if (match && match[1]) return cleanText(match[1], 120);
+  }
+  return '';
+}
+
 appRouter.post('/ai', h(async (req, res) => {
   const reqStartedAt = Date.now();   // дедлайн считаем от начала запроса: Vercel убивает функцию через maxDuration (60 с)
   const rawKey = orAuthKey(req);
@@ -803,7 +902,7 @@ appRouter.post('/ai', h(async (req, res) => {
   if (!preUid && !(await rateLimit(`app-ai-bad:${req.ip}`, 60, 10 * 60_000, true))) {
     return void res.status(429).json({ ok: false, reason: 'rate_limited' });
   }
-  const gate = await fracsAiGate(req);
+  const gate = await fracsAiGate(req, true);
   if ('error' in gate) return void res.status(gate.error[0]).json(gate.error[1]);
   const isAdmin = isAdminTg(gate.user.tgId);
   if (!isAdmin && !(await rateLimit(`app-ai:${req.ip}`, 360, 10 * 60_000, true))) {
@@ -815,39 +914,78 @@ appRouter.post('/ai', h(async (req, res) => {
   const uid = String(gate.user.id);
   const clean = sanitizeAiBody(req.body?.body ?? req.body);
   if ('err' in clean) return void res.status(clean.err[0]).json(clean.err[1]);
-  const { body, inChars, imageCount } = clean;
-  if (!resolveUpstream(body) && !config.rusapixApiKey) {
-    return void res.status(503).json({ ok: false, error: 'not_configured', message: 'Fracs AI временно недоступен. Попробуйте позже.' });
-  }
-  // === URL карточки 2ГИС / Яндекс Карт → парсим данные → подмешиваем в промт как факты для сайта ===
-  const card = parseCardUrl(body.messages);
-  let cardChars = 0;
-  if (card) {
-    const cardData = card.kind === '2gis' && card.id ? await fetch2gisCard(card.id) : await fetchYandexCard(card.url);
-    if (cardData) {
-      body.messages.unshift({ role: 'system', content: cardData + '\n\nИспользуй эти данные как единственный источник фактов для сайта. Не выдумывай название/адрес/телефон/услуги — бери из карточки.' });
-      cardChars = cardData.length + 120;
-    }
-  }
-  // copy/critique — лёгкие текстовые задачи (тексты и вычитка) с потолком 8000 токенов и без картинок.
-  const cheapTask = (clean.task === 'copy' || clean.task === 'critique')
-    && imageCount === 0
-    && body.max_tokens <= COHERE_MAX_OUT
-    && (body.model === COHERE_MODEL || clean.rawModel === 'fracs-ai-edit' || clean.rawModel === 'fracs-ai-copy');
-  const isSiteBuild = cheapTask ? false : (detectSiteBuild(body.messages, body.max_tokens, imageCount) || !!card);
-  const isPhraseGen = detectPhraseGen(body.messages, body.max_tokens, inChars, isSiteBuild);
-  const complexity: AiComplexity = cheapTask
-    ? { points: 1, tier: 'light', label: clean.task === 'copy' ? 'Тексты и концепция' : 'Вычитка', reserveOutputTokens: Math.min(body.max_tokens, 4500) }
-    : assessAiComplexity(body.max_tokens, inChars, imageCount, isSiteBuild, isPhraseGen);
+  let { body, inChars, imageCount } = clean;
+  const hasFullFracsAi = gate.features.includes('fracs_ai') || gate.features.includes('ai');
 
-  // 0) Дизайн-система против «нейрослопа»: подмешиваем только при генерации/правке сайта,
-  //    чтобы обычный диалог в чате, тест связи и генератор фраз не тратили лишние токены.
+  let isSiteBuild = false;
+  let isPhraseGen = false;
+  let complexity: AiComplexity;
   let designChars = 0;
-  const hasDesign = body.messages.some((m: any) => m.role === 'system' && typeof m.content === 'string' && m.content.includes(DESIGN_MARKER));
-  if (isSiteBuild && !hasDesign) {
-    const sys = `DESIGN_SYSTEM_VERSION: ${DESIGN_VERSION}\n` + FRACS_DESIGN_SYSTEM;
-    body.messages.unshift({ role: 'system', content: sys });
-    designChars = sys.length;
+  let cardChars = 0;
+
+  if (!hasFullFracsAi) {
+    // Тариф PRO (только ai_phrases): допускается ТОЛЬКО генерация поисковых фраз,
+    // запрос строго пересобирается на сервере (свой system-промт, быстрая модель, <= 1200 токенов).
+    const prelimSiteBuild = detectSiteBuild(body.messages, body.max_tokens, imageCount);
+    const prelimPhrase = detectPhraseGen(body.messages, body.max_tokens, inChars, prelimSiteBuild);
+    const sourcePhrase = extractSourcePhrase(body.messages);
+    if (!prelimPhrase || imageCount > 0 || sourcePhrase.length < 3) {
+      return void res.status(402).json({
+        ok: false,
+        error: 'fracs_ai_required',
+        message: 'Встроенный Fracs AI для чата и сайтов доступен на тарифе Ultra. На PRO доступна только генерация поисковых фраз.',
+      });
+    }
+    const userMsg = `Исходная фраза: ${sourcePhrase}`;
+    const safeTemp = Number.isFinite(Number(body.temperature)) ? Math.min(1.2, Math.max(0.2, Number(body.temperature))) : 0.9;
+    body = {
+      model: FRACS_FAST_MODEL,
+      messages: [
+        { role: 'system', content: SERVER_PHRASE_SYSTEM_PROMPT },
+        { role: 'user', content: userMsg },
+      ],
+      max_tokens: 1200,
+      stream: false,
+      usage: { include: true },
+      ...(!MODELS_NO_TEMP.has(FRACS_FAST_MODEL) ? { temperature: safeTemp } : {}),
+    };
+    inChars = SERVER_PHRASE_SYSTEM_PROMPT.length + userMsg.length;
+    imageCount = 0;
+    isSiteBuild = false;
+    isPhraseGen = true;
+    complexity = { points: 0, tier: 'phrase', label: 'Генерация фраз', reserveOutputTokens: 1200 };
+  } else {
+    if (!resolveUpstream(body) && !config.rusapixApiKey) {
+      return void res.status(503).json({ ok: false, error: 'not_configured', message: 'Fracs AI временно недоступен. Попробуйте позже.' });
+    }
+    // === URL карточки 2ГИС / Яндекс Карт → парсим данные → подмешиваем в промт как факты для сайта ===
+    const card = parseCardUrl(body.messages);
+    if (card) {
+      const cardData = card.kind === '2gis' && card.id ? await fetch2gisCard(card.id) : await fetchYandexCard(card.url);
+      if (cardData) {
+        body.messages.unshift({ role: 'system', content: cardData + '\n\nИспользуй эти данные как единственный источник фактов для сайта. Не выдумывай название/адрес/телефон/услуги — бери из карточки.' });
+        cardChars = cardData.length + 120;
+      }
+    }
+    // copy/critique — лёгкие текстовые задачи (тексты и вычитка) с потолком 8000 токенов и без картинок.
+    const cheapTask = (clean.task === 'copy' || clean.task === 'critique')
+      && imageCount === 0
+      && body.max_tokens <= COHERE_MAX_OUT
+      && (body.model === COHERE_MODEL || clean.rawModel === 'fracs-ai-edit' || clean.rawModel === 'fracs-ai-copy');
+    isSiteBuild = cheapTask ? false : (detectSiteBuild(body.messages, body.max_tokens, imageCount) || !!card);
+    isPhraseGen = detectPhraseGen(body.messages, body.max_tokens, inChars, isSiteBuild);
+    complexity = cheapTask
+      ? { points: 1, tier: 'light', label: clean.task === 'copy' ? 'Тексты и концепция' : 'Вычитка', reserveOutputTokens: Math.min(body.max_tokens, 4500) }
+      : assessAiComplexity(body.max_tokens, inChars, imageCount, isSiteBuild, isPhraseGen);
+
+    // 0) Дизайн-система против «нейрослопа»: подмешиваем только при генерации/правке сайта,
+    //    чтобы обычный диалог в чате, тест связи и генератор фраз не тратили лишние токены.
+    const hasDesign = body.messages.some((m: any) => m.role === 'system' && typeof m.content === 'string' && m.content.includes(DESIGN_MARKER));
+    if (isSiteBuild && !hasDesign) {
+      const sys = `DESIGN_SYSTEM_VERSION: ${DESIGN_VERSION}\n` + FRACS_DESIGN_SYSTEM;
+      body.messages.unshift({ role: 'system', content: sys });
+      designChars = sys.length;
+    }
   }
   const totalInChars = inChars + designChars + cardChars;
 
@@ -933,10 +1071,12 @@ appRouter.post('/ai', h(async (req, res) => {
   const worstUsd = (totalInChars / 3.5) * pin / 1e6 + complexity.reserveOutputTokens * pout / 1e6;
   if (!isAdmin && usage.totalCostUsd + worstUsd > AI_LIMITS.globalDailyUsd) {
     if (cxConsumed) await refundBudgetWindow(cxKey, cxCost);
+    if (tokReserved > 0) await refundBudgetWindow(`ai-tok-6h:${uid}`, tokReserved).catch(() => {});
     return void res.status(503).json({ ok: false, error: 'daily_budget', message: 'Общий лимит Fracs AI на сегодня исчерпан — он обновится завтра. Со своим API-ключом можно работать без ограничений.' });
   }
   if (!isAdmin && balance <= 0 && usage.userCostUsd + worstUsd > AI_LIMITS.userDailyUsd) {
     if (cxConsumed) await refundBudgetWindow(cxKey, cxCost);
+    if (tokReserved > 0) await refundBudgetWindow(`ai-tok-6h:${uid}`, tokReserved).catch(() => {});
     const nextUtcMidnight = new Date();
     nextUtcMidnight.setUTCHours(24, 0, 0, 0);
     return void res.status(429).json({ ok: false, error: 'quota_budget', resetAt: nextUtcMidnight.getTime(), message: 'Дневной лимит Fracs AI по объёму генерации исчерпан. Он обновится завтра или после покупки пакета токенов.' });
@@ -1220,6 +1360,9 @@ appRouter.post('/ai', h(async (req, res) => {
       if (cxConsumed) {
         await refundBudgetWindow(cxKey, cxCost);
       }
+      if (!isAdmin && tokReserved > 0) {
+        await refundBudgetWindow(`ai-tok-6h:${uid}`, tokReserved).catch(() => {});
+      }
       outStatus = lastStatus >= 500 ? lastStatus : 502;
       const dbg = isAdmin && trace.length ? ` [диагностика админа: ${trace.join(' | ')}]` : '';
       safeBody = JSON.stringify({ ok: false, error: 'upstream', reasons: [...reasons], message: 'Fracs AI временно недоступен. Попробуйте позже.' + dbg });
@@ -1235,6 +1378,7 @@ appRouter.post('/ai', h(async (req, res) => {
     res.status(outStatus).type('application/json').send(safeBody);
   } catch (e: any) {
     if (cxConsumed) await refundBudgetWindow(cxKey, cxCost);
+    if (!isAdmin && tokReserved > 0) await refundBudgetWindow(`ai-tok-6h:${uid}`, tokReserved).catch(() => {});
     console.error('[ai] unexpected route error:', e);
     res.status(502).json({ ok: false, error: 'upstream', message: 'Fracs AI временно недоступен. Попробуйте позже.' });
   }
@@ -1474,8 +1618,12 @@ async function appAuth(req: any): Promise<{ user: any; features: string[] } | { 
   return { user, features: await getActiveFeatures(user) };
 }
 
-const ULTRA_FEATURES = ['business', 'fracs_ai', 'ai'];
-const hasUltra = (feats: string[]) => feats.some((f) => ULTRA_FEATURES.includes(f));
+const LAYOUT_FEATURES = ['ai_provider', 'fracs_ai', 'ai'];
+const hasLayout = (feats: string[]) => feats.some((f) => LAYOUT_FEATURES.includes(f));
+const BROADCAST_FEATURES = ['tg_broadcast', 'business'];
+const hasBroadcast = (feats: string[]) => feats.some((f) => BROADCAST_FEATURES.includes(f));
+const CARD_MAX_BYTES = 32_768;
+const CARD_MAX_PER_USER = 500;
 
 /** На тарифе Старт (без 'owners') — скрываем владельцев из data карточки в Базе:
  *  только Pro/Ultra видят owner info после парсинга. */
@@ -1491,15 +1639,30 @@ appRouter.post('/cards', h(async (req, res) => {
   const a = await appAuth(req);
   if ('error' in a) return void res.status(a.error[0]).json(a.error[1]);
   if (!a.features.includes('cards')) return void res.status(402).json({ ok: false, error: 'feature_required', message: 'Сохранение карточек — на любом тарифе с картами.' });
-  const data = req.body?.data;
-  if (!data || typeof data !== 'object') return void res.status(400).json({ ok: false, error: 'bad_data' });
+  const rawData = req.body?.data;
+  if (!rawData || typeof rawData !== 'object' || Array.isArray(rawData)) return void res.status(400).json({ ok: false, error: 'bad_data' });
+  for (const field of ['url', 'ymaps'] as const) {
+    const val = (rawData as any)[field];
+    if (val != null && val !== '' && (typeof val !== 'string' || !/^https?:\/\//i.test(val.trim()))) {
+      return void res.status(400).json({ ok: false, error: 'bad_url', message: 'Некорректная ссылка карточки.' });
+    }
+  }
+  const data = a.features.includes('owners') ? rawData : stripOwners(rawData);
+  const serialized = JSON.stringify(data);
+  if (Buffer.byteLength(serialized, 'utf8') > CARD_MAX_BYTES) {
+    return void res.status(413).json({ ok: false, error: 'card_too_big', message: 'Данные карточки слишком большие.' });
+  }
   try {
+    if (!isAdminTg(a.user.tgId) && (await cardCount(a.user.id)) >= CARD_MAX_PER_USER) {
+      return void res.status(429).json({ ok: false, error: 'cards_limit', message: `Лимит карточек в Базе (${CARD_MAX_PER_USER}) исчерпан.` });
+    }
     const id = await cardSave(a.user.id, data);
     // Уведомление в бота для пользователей, зарегистрированных через Telegram:
     // «новая карточка в базе» с инлайн-кнопкой «Открыть базу» (миниапп, та же База).
     if (a.user.tgId != null) {
       const name = String(data.name || '').trim();
-      notifyWithBanner(a.user.tgId, `🗂 Новая карточка в Базе${name ? `: «${name}»` : ''}.\nВсего карточек в Базе: ${((await cardList(a.user.id).catch(() => [] as any[])) as any[]).length}`,
+      const total = await cardCount(a.user.id).catch(() => 0);
+      notifyWithBanner(a.user.tgId, `🗂 Новая карточка в Базе${name ? `: «${name}»` : ''}.\nВсего карточек в Базе: ${total}`,
         { reply_markup: { inline_keyboard: [[{ text: '🗂 Открыть базу', web_app: { url: `${publicUrl()}/app?tab=base` } }]] } }, 'base').catch(() => { /* не мешаем сохранению */ });
     }
     res.json({ ok: true, id });
@@ -1533,16 +1696,19 @@ appRouter.delete('/cards/:id', h(async (req, res) => {
 }));
 
 /** Загрузить открытку (base64 PNG) к карточке — после сборки макета AI-агентом.
- *  Гейт Ultra. Тело: {png: base64, demoSlug?: string}. */
+ *  Доступно PRO и Ultra. Тело: {png: base64, demoSlug?: string}. */
 appRouter.post('/cards/:id/postcard', h(async (req, res) => {
   const a = await appAuth(req);
   if ('error' in a) return void res.status(a.error[0]).json(a.error[1]);
-  if (!hasUltra(a.features)) return void res.status(402).json({ ok: false, error: 'feature_required', message: 'Сборка макета и отправка открыток — на тарифе Ultra.' });
+  if (!hasLayout(a.features)) return void res.status(402).json({ ok: false, error: 'feature_required', message: 'Сборка макета и открытки доступны на тарифах PRO и Ultra.' });
   const png = String(req.body?.png || '');
   if (!png || png.length > 2_000_000 || !/^[A-Za-z0-9+/=]+$/.test(png)) return void res.status(400).json({ ok: false, error: 'bad_png' });
-  const demoSlug = req.body?.demoSlug ? String(req.body.demoSlug) : null;
+  const rawSlug = typeof req.body?.demoSlug === 'string' ? req.body.demoSlug.trim() : '';
+  const demoSlug = rawSlug && /^[A-Za-z0-9_-]{3,48}$/.test(rawSlug) ? rawSlug : null;
   try {
-    await cardSetPostcard(String(req.params.id), a.user.id, png, demoSlug);
+    const card = await cardGet(String(req.params.id), a.user.id);
+    if (!card) return void res.status(404).json({ ok: false, error: 'not_found' });
+    await cardSetPostcard(card.id, a.user.id, png, demoSlug);
     res.json({ ok: true });
   } catch (e: any) {
     res.status(500).json({ ok: false, error: 'db', message: String(e?.message || e) });
@@ -1587,7 +1753,10 @@ function friendlySendError(res: { ok?: boolean; error?: string; error_code?: num
 appRouter.post('/cards/:id/send', h(async (req, res) => {
   const a = await appAuth(req);
   if ('error' in a) return void res.status(a.error[0]).json(a.error[1]);
-  if (!hasUltra(a.features)) return void res.status(402).json({ ok: false, error: 'feature_required', message: 'Отправка открыток — на тарифе Ultra.' });
+  if (!hasBroadcast(a.features)) return void res.status(402).json({ ok: false, error: 'feature_required', message: 'Отправка открыток — на тарифе Ultra.' });
+  if (!isAdminTg(a.user.tgId) && !(await rateLimit(`card-send:${a.user.id}`, 30, 10 * 60_000, true))) {
+    return void res.status(429).json({ ok: false, error: 'rate_limited', message: 'Слишком частая отправка открыток. Подождите пару минут.' });
+  }
   const bc = await getBusinessConnection(a.user.id);
   if (!bc.connectionId) return void res.status(403).json({ ok: false, error: 'no_business', message: 'Подключите бота в Telegram → Business (нужен Telegram Premium).' });
   if (!bc.isPremium) return void res.status(403).json({ ok: false, error: 'no_premium', message: 'Telegram Business доступен только с Telegram Premium.' });
@@ -1595,6 +1764,7 @@ appRouter.post('/cards/:id/send', h(async (req, res) => {
   if (!recipient) return void res.status(400).json({ ok: false, error: 'bad_recipient', message: 'Укажите получателя: @username или номер телефона.' });
   const message = String(req.body?.message || '').trim();
   if (!message) return void res.status(400).json({ ok: false, error: 'bad_message', message: 'Выберите или напишите шаблон сообщения.' });
+  if (message.length > 2000) return void res.status(400).json({ ok: false, error: 'message_too_long', message: 'Сообщение слишком длинное (максимум 2000 символов).' });
   const card = await cardGet(String(req.params.id), a.user.id);
   if (!card) return void res.status(404).json({ ok: false, error: 'not_found' });
   // Получатель: @username/числовой id — как есть; телефон — Telegram Bot API номера не
@@ -1619,7 +1789,7 @@ appRouter.post('/cards/:id/send', h(async (req, res) => {
       const png = Buffer.from(card.postcardData, 'base64');
       result = await businessSendPhoto(bc.connectionId, chatId, png, message.slice(0, 1024));
     } else {
-      const link = card.demoSlug ? `https://fracs.pro/v/${card.demoSlug}` : '';
+      const link = card.demoSlug ? `${config.appUrl}/v/${card.demoSlug}` : '';
       result = await businessSendMessage(bc.connectionId, chatId, link ? `${message}\n\n${link}` : message);
     }
     const friendly = friendlySendError(result);
@@ -1636,7 +1806,7 @@ appRouter.post('/cards/:id/send', h(async (req, res) => {
 appRouter.post('/cards/send-report', h(async (req, res) => {
   const a = await appAuth(req);
   if ('error' in a) return void res.status(a.error[0]).json(a.error[1]);
-  if (!hasUltra(a.features)) return void res.status(402).json({ ok: false, error: 'feature_required', message: 'Рассылка открыток — на тарифе Ultra.' });
+  if (!hasBroadcast(a.features)) return void res.status(402).json({ ok: false, error: 'feature_required', message: 'Рассылка открыток — на тарифе Ultra.' });
   if (a.user.tgId == null) return void res.json({ ok: true, skipped: 'no_telegram' });
   const total = Math.max(0, Math.min(10000, Number(req.body?.total) || 0));
   const sent = Math.max(0, Math.min(10000, Number(req.body?.sent) || 0));
@@ -1660,7 +1830,7 @@ appRouter.get('/business/state', h(async (req, res) => {
   const a = await appAuth(req);
   if ('error' in a) return void res.status(a.error[0]).json(a.error[1]);
   const bc = await getBusinessConnection(a.user.id);
-  res.json({ ok: true, connected: !!bc.connectionId, isPremium: bc.isPremium, botUsername: config.botUsername || '', hasUltra: hasUltra(a.features) });
+  res.json({ ok: true, connected: !!bc.connectionId, isPremium: bc.isPremium, botUsername: config.botUsername || '', hasUltra: hasBroadcast(a.features) });
 }));
 
 /** GET /v/:id — публичная страница видеообзора (открывается по QR с телефона заказчика). */
@@ -1678,10 +1848,9 @@ export const demoPage: RequestHandler = async (req, res) => {
     );
     res.set({
       'Content-Type': 'text/html; charset=utf-8',
-      // sandbox: страница живёт в «чужом» origin. allow-same-origin нужен самому review.html
-      // (его JS читает <script type="application/json"> и грузит srcdoc iframe); сгенерированный
-      // сайт при этом остаётся изолированным — у внутреннего iframe выставлен свой sandbox без allow-same-origin.
-      'Content-Security-Policy': 'sandbox allow-scripts allow-forms allow-popups allow-same-origin',
+      // sandbox без allow-same-origin: страница видеообзора и её скрипты выполняются
+      // в изолированном opaque origin и не имеют доступа к origin/API/cookie основного сайта.
+      'Content-Security-Policy': 'sandbox allow-scripts allow-forms allow-popups',
       'X-Robots-Tag': 'noindex, nofollow',
       'Referrer-Policy': 'no-referrer',
       'Cache-Control': 'public, max-age=300',

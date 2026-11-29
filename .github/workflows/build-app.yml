@@ -40,16 +40,29 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt pyinstaller
 
-      - name: Адрес сайта для проверки лицензии
+      - name: Версия, конфигурация и публичный ключ лицензии
         shell: bash
         env:
           FRACS_SITE_URL: ${{ vars.FRACS_SITE_URL }}
+          FRACS_LICENSE_PUBKEY: ${{ vars.FRACS_LICENSE_PUBKEY }}
+          REL_INPUT_VER: ${{ github.event.inputs.version }}
+          REL_REF_NAME: ${{ github.ref_name }}
         run: |
           if [ -z "$FRACS_SITE_URL" ]; then echo "Задайте переменную репозитория FRACS_SITE_URL (Settings → Variables → Actions)"; exit 1; fi
+          if [ -z "$FRACS_LICENSE_PUBKEY" ]; then echo "Задайте переменную репозитория FRACS_LICENSE_PUBKEY (Settings → Variables → Actions)"; exit 1; fi
           python - <<'PY'
-          import os, pathlib
+          import os, pathlib, re
+          raw_ver = (os.environ.get('REL_INPUT_VER') or os.environ.get('REL_REF_NAME') or '').strip()
+          m = re.search(r'(\d+\.\d+\.\d+(?:\.\d+)?)', raw_ver)
+          if m:
+              vp = pathlib.Path('parser_2gis/version.py')
+              vp.write_text(f'"""Version info."""\n\nversion = {m.group(1)!r}\nconfig_version = \'0.1\'\n', encoding='utf-8')
           p = pathlib.Path('parser_2gis/license.py')
-          p.write_text(p.read_text(encoding='utf-8').replace('__FRACS_SITE_URL__', os.environ['FRACS_SITE_URL'].rstrip('/')), encoding='utf-8')
+          src = p.read_text(encoding='utf-8')
+          assert '__FRACS_SITE_URL__' in src and '__FRACS_LICENSE_PUBKEY__' in src, 'Placeholders missing in license.py'
+          src = src.replace('__FRACS_SITE_URL__', os.environ['FRACS_SITE_URL'].strip().rstrip('/'))
+          src = src.replace('__FRACS_LICENSE_PUBKEY__', os.environ['FRACS_LICENSE_PUBKEY'].strip())
+          p.write_text(src, encoding='utf-8')
           PY
 
       - name: Сборка

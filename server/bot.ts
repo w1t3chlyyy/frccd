@@ -741,7 +741,7 @@ async function handleAdmin(chatId: number, text: string): Promise<boolean> {
     }
     const u = await extendSubscription(user.id, days, planId);
     await notify(chatId, `✅ ${who(u)}: подписка до ${fmt(u.subscriptionUntil)}` + (u.planId ? ` (тариф ${u.planId})` : ''));
-    await notify(u.tgId, `✅ Подписка Fracs активна до ${fmt(u.subscriptionUntil)}. Кабинет: ${config.appUrl}/app`);
+    await notify(u.tgId, `✅ Подписка Fracs активна до ${fmt(u.subscriptionUntil)}. Кабинет: ${publicUrl()}/app`);
   } else if (cmd === '/granttokens') {
     const arg = (args[1] || '').trim().toLowerCase();
     const pack = loadTokenPacks().find((p) => p.id.toLowerCase() === arg);
@@ -767,7 +767,7 @@ async function handleAdmin(chatId: number, text: string): Promise<boolean> {
     ]).catch(() => {});
     const bal = await aiTokensGet(user.id).catch(() => tokens);
     await notify(chatId, `⚡️ ${who(user)}: +${tokens.toLocaleString('ru-RU')} токенов Fracs AI (баланс: ${bal.toLocaleString('ru-RU')})`);
-    await notify(user.tgId, `⚡️ Лимиты Fracs AI пополнены: +${tokens.toLocaleString('ru-RU')} токенов (баланс: ${bal.toLocaleString('ru-RU')}). Кабинет: ${config.appUrl}/app`);
+    await notify(user.tgId, `⚡️ Лимиты Fracs AI пополнены: +${tokens.toLocaleString('ru-RU')} токенов (баланс: ${bal.toLocaleString('ru-RU')}). Кабинет: ${publicUrl()}/app`);
   } else if (cmd === '/revoke') {
     const u = await setSubscription(user.id, null);
     await notify(chatId, `🚫 ${who(u)}: подписка снята`);
@@ -998,7 +998,7 @@ async function poll() {
   let offset = 0;
   for (;;) {
     try {
-      const r = await tg('getUpdates', { offset, timeout: 30, allowed_updates: ['message', 'callback_query'] }, 40_000);
+      const r = await tg('getUpdates', { offset, timeout: 30, allowed_updates: ['message', 'callback_query', 'business_connection'] }, 40_000);
       if (!r.ok) {
         await sleep(5000);
         continue;
@@ -1088,7 +1088,7 @@ export async function startBot() {
 
   if (config.botMode === 'webhook') {
     if (!config.webhookSecret) throw new Error('Для webhook-режима задайте TELEGRAM_WEBHOOK_SECRET');
-    const r = await tg('setWebhook', { url: `${config.appUrl}/api/bot/webhook`, secret_token: config.webhookSecret, allowed_updates: ['message', 'callback_query'] });
+    const r = await tg('setWebhook', { url: `${config.appUrl}/api/bot/webhook`, secret_token: config.webhookSecret, allowed_updates: ['message', 'callback_query', 'business_connection'] });
     if (!r.ok) throw new Error(`setWebhook: ${r.description}`);
     webhookEnsured = true;
   } else {

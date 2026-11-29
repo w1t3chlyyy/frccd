@@ -35,11 +35,11 @@ def register(app) -> None:
         from flask import send_file
 
         from .. import license as fracs_license
-        try:
-            feats = [str(f).lower() for f in (fracs_license.check().get('features') or [])]
-        except Exception:
-            feats = []
-        if not ('owners' in feats or 'ai_provider' in feats or 'fracs_ai' in feats or 'ai' in feats):
+        st = fracs_license.check()
+        if not st.get('ok'):
+            return jsonify({'ok': False, 'error': 'license'}), 402
+        feats = [str(f).lower() for f in (st.get('features') or [])]
+        if 'export_pro' not in feats:
             return jsonify({'ok': False, 'error': 'pro_required',
                             'message': 'XLSX-выгрузка доступна на тарифах PRO и Ultra.'}), 403
         data = request.get_json(force=True, silent=True) or {}

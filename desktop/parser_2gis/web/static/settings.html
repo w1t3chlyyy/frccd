@@ -408,7 +408,7 @@
       var features=(st&&st.features)||[];
       var has=function(c){return features.indexOf(c)>=0;};
       var fb=$('aiFracsBtn');
-      if(fb&&st.ok&&(has('fracs_ai')||has('ai')||has('business'))){
+      if(fb&&st.ok&&(has('fracs_ai')||has('ai'))){
         fb.style.display='';
         fb.onclick=function(){
           var sel=$('aiProvider');

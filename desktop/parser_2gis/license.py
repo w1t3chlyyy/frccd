@@ -1,37 +1,50 @@
 """Проверка лицензии Fracs Parser: программа работает, пока в кабинете Fracs активна подписка.
 
 Ключ лицензии пользователь копирует в кабинете (раздел «Карты 2ГИС» → «Программа») и вводит один раз.
-При запуске и каждые 60 секунд программа проверяет подписку на сайте. После окончания срока подписки
-или её отзыва работа программы немедленно блокируется (в том числе при отсутствии интернета).
+При запуске и каждые 60 секунд программа проверяет подписку на сайте. Все положительные ответы
+подписываются Ed25519 с одноразовым nonce и хэшем ключа, а офлайн-кэш допускает работу не дольше
+OFFLINE_GRACE_S только по валидной подписи сервера.
 """
 from __future__ import annotations
 
+import base64
 from datetime import datetime, timezone
+import hashlib
 import json
 import os
+import secrets
+import sys
 import threading
 import time
 from typing import Any
 
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 import requests
 
 from .paths import user_path
 from .version import version as APP_VERSION
 
-# Подставляется при сборке (см. .github/workflows/build-app.yml); для разработки — переменная окружения.
-SITE_URL = os.environ.get('FRACS_SITE_URL') or '__FRACS_SITE_URL__'
+# Подставляется при сборке (см. .github/workflows/build-app.yml); в frozen-сборках env отключён.
+_BAKED_SITE_URL = '__FRACS_SITE_URL__'
+_BAKED_LICENSE_PUBKEY = '__FRACS_LICENSE_PUBKEY__'
+
+_IS_FROZEN = bool(getattr(sys, 'frozen', False))
+SITE_URL = (
+    _BAKED_SITE_URL
+    if (not _BAKED_SITE_URL.startswith('_' * 2) or _IS_FROZEN)
+    else (os.environ.get('FRACS_SITE_URL') or _BAKED_SITE_URL)
+)
+LICENSE_PUBKEY = (
+    _BAKED_LICENSE_PUBKEY
+    if (not _BAKED_LICENSE_PUBKEY.startswith('_' * 2) or _IS_FROZEN)
+    else (os.environ.get('FRACS_LICENSE_PUBKEY') or _BAKED_LICENSE_PUBKEY)
+)
+
 OFFLINE_GRACE_S = 3600
 RECHECK_S = 60
 PARSE_COOLDOWN_S = 6 * 60 * 60
-
-# Режим владельца (создателя программы): полный доступ ко всем тарифам без
-# проверки подписки. Включается переменной окружения FRACS_OWNER_MODE=1.
-OWNER_ENV = 'FRACS_OWNER_MODE'
-# Ultra до 2099: все коды возможностей тарифов Start/PRO/Ultra.
-# (tg_broadcast убран: рассылка открыток исключена из продукта.)
-_ALL_FEATURES = ['base', 'telegram', 'cards', 'owners', 'training', 'ai_provider',
-                 'fracs_ai', 'ai', 'business', 'pro', 'ai_phrases']
-_OWNER_UNTIL = '2099-12-31T00:00:00.000Z'
 
 
 def _ver_lt(a: str, b: str) -> bool:
@@ -51,15 +64,81 @@ def _ver_lt(a: str, b: str) -> bool:
     return pa < pb
 
 
-def _owner_mode() -> bool:
-    return (os.environ.get(OWNER_ENV) or '').strip().lower() in ('1', 'true', 'yes', 'on')
-
 _lock = threading.Lock()
 _cache: dict[str, Any] = {'at': 0.0, 'state': None}
 
 
 def _site() -> str:
-    return SITE_URL.rstrip('/') if SITE_URL and not SITE_URL.startswith('__') else ''
+    return SITE_URL.rstrip('/') if SITE_URL and not SITE_URL.startswith('_' * 2) else ''
+
+
+def _pubkey_raw() -> str:
+    raw = (LICENSE_PUBKEY or '').strip()
+    return '' if (not raw or raw.startswith('_' * 2)) else raw
+
+
+def _b64url_decode(val: str) -> bytes:
+    s = val.strip()
+    pad = (-len(s)) % 4
+    if pad:
+        s += '=' * pad
+    return base64.urlsafe_b64decode(s.encode('ascii'))
+
+
+def _load_pubkey() -> Ed25519PublicKey | None:
+    raw = _pubkey_raw()
+    if not raw:
+        return None
+    norm = raw.replace('\\n', '\n').strip()
+    try:
+        if 'BEGIN PUBLIC KEY' in norm:
+            key = serialization.load_pem_public_key(norm.encode('utf-8'))
+            return key if isinstance(key, Ed25519PublicKey) else None
+        if len(norm) == 64 and all(c in '0123456789abcdefABCDEF' for c in norm):
+            return Ed25519PublicKey.from_public_bytes(bytes.fromhex(norm))
+        decoded = _b64url_decode(norm.replace('+', '-').replace('/', '_'))
+        if len(decoded) == 32:
+            return Ed25519PublicKey.from_public_bytes(decoded)
+        key = serialization.load_der_public_key(decoded)
+        return key if isinstance(key, Ed25519PublicKey) else None
+    except Exception:
+        return None
+
+
+def _key_hash(key: str) -> str:
+    return hashlib.sha256(key.encode('utf-8')).hexdigest()
+
+
+def _verify_signed_envelope(
+    payload_b64: Any,
+    sig_b64: Any,
+    key: str,
+    expected_nonce: str | None = None,
+) -> dict[str, Any] | None:
+    pub = _load_pubkey()
+    if pub is None:
+        return None
+    if not isinstance(payload_b64, str) or not isinstance(sig_b64, str):
+        return None
+    if not payload_b64 or not sig_b64:
+        return None
+    try:
+        payload_ascii = payload_b64.encode('ascii')
+        sig_bytes = _b64url_decode(sig_b64)
+        pub.verify(sig_bytes, payload_ascii)
+        obj = json.loads(_b64url_decode(payload_b64).decode('utf-8'))
+    except (InvalidSignature, ValueError, TypeError, UnicodeDecodeError, UnicodeEncodeError):
+        return None
+    if not isinstance(obj, dict) or obj.get('ok') is not True:
+        return None
+    if obj.get('keyHash') != _key_hash(key):
+        return None
+    if expected_nonce is not None and obj.get('nonce') != expected_nonce:
+        return None
+    issued_at = obj.get('issuedAt')
+    if isinstance(issued_at, bool) or not isinstance(issued_at, (int, float)):
+        return None
+    return obj
 
 
 def _file():
@@ -103,33 +182,53 @@ def _is_until_active(until: Any, now: float) -> bool:
 
 
 def _verify_online(key: str) -> dict:
-    """Возвращает {'ok', 'until', 'name', 'features'} или бросает requests.RequestException.
+    """Проверяет лицензию на сайте и валидирует Ed25519-подпись ответа.
 
-    `features` — список кодов возможностей тарифа пользователя (['base'],
-    ['base','owners','training'], …); сайт отдаёт их в /api/app/verify.
+    При сетевой ошибке бросает requests.RequestException.
     """
-    r = requests.post(_site() + '/api/app/verify', json={'key': key, 'version': APP_VERSION}, timeout=10)
+    nonce = secrets.token_urlsafe(16)
+    r = requests.post(
+        _site() + '/api/app/verify',
+        json={'key': key, 'version': APP_VERSION, 'nonce': nonce},
+        timeout=10,
+    )
     if r.status_code >= 500:
         raise requests.RequestException(f'HTTP {r.status_code}')
     try:
-        return r.json()
+        res = r.json()
     except ValueError:
         raise requests.RequestException('bad response')
+    if not isinstance(res, dict):
+        raise requests.RequestException('bad response')
+    if not res.get('ok'):
+        return res
+    payload_b64 = res.get('payload')
+    sig_b64 = res.get('sig')
+    signed = _verify_signed_envelope(payload_b64, sig_b64, key, expected_nonce=nonce)
+    if signed is None:
+        return {'ok': False, 'reason': 'bad_signature'}
+    return {
+        **signed,
+        'ok': True,
+        '_signed_payload': payload_b64,
+        '_sig': sig_b64,
+    }
+
+
+def _abs_download_url(raw: Any) -> str:
+    dl = str(raw or '').strip()
+    site = _site()
+    if dl.startswith(('http://', 'https://')):
+        return dl
+    if dl.startswith('/') and site:
+        return site + dl
+    return (site + '/app') if site else ''
 
 
 def check(force: bool = False) -> dict:
-    """Текущее состояние лицензии: {'ok', 'reason', 'until', 'name', 'offline', 'site'}."""
+    """Текущее состояние лицензии: {'ok', 'reason', 'until', 'name', 'plan', 'offline', 'site'}."""
     with _lock:
         now = time.time()
-        # Режим владельца проверяется ПЕРВЫМ, до чтения кэша: закэшированное
-        # «нет лицензии» не должно перебивать FRACS_OWNER_MODE.
-        if _owner_mode():
-            state = {'ok': True, 'reason': '', 'until': _OWNER_UNTIL,
-                     'name': 'Ultra (владелец)',
-                     'offline': False, 'site': _site(),
-                     'features': list(_ALL_FEATURES)}
-            _cache.update(at=now, state=state)
-            return state
         cached = _cache['state']
         if not force and cached and now - _cache['at'] < RECHECK_S:
             # Даже в пределах кэша сразу блокируем, если срок подписки истёк.
@@ -138,56 +237,98 @@ def check(force: bool = False) -> dict:
 
         data = _load()
         key = data.get('key')
-        state: dict[str, Any] = {'ok': False, 'reason': 'no_key', 'until': None, 'name': None,
-                                 'offline': False, 'site': _site(), 'features': []}
-        if not _site():
+        state: dict[str, Any] = {
+            'ok': False,
+            'reason': 'no_key',
+            'until': None,
+            'name': None,
+            'plan': None,
+            'offline': False,
+            'site': _site(),
+            'current_version': APP_VERSION,
+            'features': [],
+        }
+        if not _site() or _load_pubkey() is None:
             state['reason'] = 'not_configured'
         elif key:
             try:
                 res = _verify_online(key)
                 if res.get('ok') and _is_until_active(res.get('until'), now):
                     features = list(res.get('features') or [])
-                    data.update(checked_at=now, until=res.get('until'), name=res.get('name'), features=features)
-                    _save(data)
-                    state.update(ok=True, reason='', until=res.get('until'), name=res.get('name'), features=features)
+                    saved: dict[str, Any] = {
+                        'key': key,
+                        'checked_at': now,
+                        'signed_payload': res.get('_signed_payload'),
+                        'sig': res.get('_sig'),
+                    }
+                    if 'last_parse_at' in data:
+                        saved['last_parse_at'] = data['last_parse_at']
+                    _save(saved)
+                    state.update(
+                        ok=True,
+                        reason='',
+                        until=res.get('until'),
+                        name=res.get('name'),
+                        plan=res.get('plan'),
+                        features=features,
+                    )
                     # Проверка минимальной версии: если version.py < minVersion — блокировка до обновления.
                     min_ver = res.get('minVersion') or res.get('min_version')
                     if min_ver and _ver_lt(APP_VERSION, min_ver):
                         state['update_required'] = True
                         state['latest_version'] = res.get('latestVersion') or res.get('latest_version') or min_ver
-                        state['download_url'] = _site() + '/app'
+                        state['download_url'] = _abs_download_url(res.get('download_url'))
                 else:
                     reason = res.get('reason') or 'expired'
-                    # Сбрасываем кэшированное подтверждение, чтобы оффлайн-режим не обходил блокировку.
-                    _save({'key': key} if reason == 'expired' else {})
+                    # Сбрасываем подписанный кэш, но сохраняем сам ключ для expired/update_required/channels_required,
+                    # чтобы после продления, подписки на каналы или переустановки новой версии ключ подхватился сам.
+                    _save({'key': key} if reason in ('expired', 'update_required', 'channels_required') else {})
                     state.update(reason=reason)
-                    # Серверная блокировка устаревшей версии (HTTP 426): сервер сам сравнил
-                    # APP_VERSION с minVersion и вернул update_required — поднимаем флаг для
-                    # web/server.py, чтобы все запросы → 426 → showUpdateDialog в UI.
+                    # Серверная блокировка устаревшей версии (HTTP 426).
                     if reason == 'update_required':
                         state['update_required'] = True
                         state['latest_version'] = res.get('latest_version') or res.get('latestVersion') or ''
-                        state['download_url'] = res.get('download_url') or (_site() + '/app')
+                        state['download_url'] = _abs_download_url(res.get('download_url'))
             except requests.RequestException:
                 checked_at = data.get('checked_at')
                 try:
                     checked_ts = float(checked_at) if checked_at is not None else None
                 except (TypeError, ValueError):
                     checked_ts = None
-                until = data.get('until')
-                if not _is_until_active(until, now):
-                    state.update(reason='expired' if until else 'offline')
-                elif checked_ts is not None and 0 <= now - checked_ts < OFFLINE_GRACE_S:
-                    state.update(ok=True, reason='', until=until, name=data.get('name'), offline=True,
-                                 features=list(data.get('features') or []))
-                    # Блокировка обновления сохраняется даже в offline grace (из последнего онлайн-ответа сервера).
-                    cs = _cache.get('state')
-                    if isinstance(cs, dict) and cs.get('update_required'):
-                        state['update_required'] = True
-                        state['latest_version'] = cs.get('latest_version', '')
-                        state['download_url'] = cs.get('download_url', _site() + '/app')
-                else:
+                signed = _verify_signed_envelope(data.get('signed_payload'), data.get('sig'), key)
+                if signed is None:
                     state.update(reason='offline')
+                else:
+                    until = signed.get('until')
+                    issued_at = float(signed['issuedAt'])
+                    if not _is_until_active(until, now):
+                        state.update(reason='expired')
+                    elif (
+                        checked_ts is not None
+                        and 0 <= now - checked_ts < OFFLINE_GRACE_S
+                        and 0 <= now - issued_at < OFFLINE_GRACE_S
+                    ):
+                        state.update(
+                            ok=True,
+                            reason='',
+                            until=until,
+                            name=signed.get('name'),
+                            plan=signed.get('plan'),
+                            offline=True,
+                            features=list(signed.get('features') or []),
+                        )
+                        min_ver = signed.get('minVersion') or signed.get('min_version')
+                        cs = _cache.get('state')
+                        if min_ver and _ver_lt(APP_VERSION, min_ver):
+                            state['update_required'] = True
+                            state['latest_version'] = signed.get('latestVersion') or min_ver
+                            state['download_url'] = _abs_download_url('')
+                        elif isinstance(cs, dict) and cs.get('update_required'):
+                            state['update_required'] = True
+                            state['latest_version'] = cs.get('latest_version', '')
+                            state['download_url'] = _abs_download_url(cs.get('download_url'))
+                    else:
+                        state.update(reason='offline')
         _cache.update(at=now, state=state)
         return state
 
@@ -196,9 +337,7 @@ def activate(key: str) -> dict:
     key = (key or '').strip()
     if not key:
         return {'ok': False, 'reason': 'no_key'}
-    if _owner_mode():
-        return check(force=True)
-    if not _site():
+    if not _site() or _load_pubkey() is None:
         return {'ok': False, 'reason': 'not_configured'}
     try:
         res = _verify_online(key)
@@ -211,15 +350,19 @@ def activate(key: str) -> dict:
         with _lock:
             _cache.update(at=0.0, state=None)
         return {'ok': False, 'reason': reason}
-    _save({'key': key, 'checked_at': now, 'until': res.get('until'), 'name': res.get('name'),
-           'features': list(res.get('features') or [])})
+    _save({
+        'key': key,
+        'checked_at': now,
+        'signed_payload': res.get('_signed_payload'),
+        'sig': res.get('_sig'),
+    })
+    with _lock:
+        _cache.update(at=0.0, state=None)
     return check(force=True)
 
 
 def claim_parse_slot() -> dict:
     """Reserve a subscribed Maps parse slot across the website and desktop app."""
-    if _owner_mode():
-        return {'ok': True, 'owner': True}
     site = _site()
     key = _load().get('key')
     if not site or not key:
@@ -279,8 +422,6 @@ def app_fetch(path: str, payload: dict[str, Any] | None = None, method: str = 'P
     Ключ шлём и в Authorization: Bearer, и в body.key/params.key (orAuthKey на сервере
     принимает оба). Возвращает JSON ответа; при сбое сети — {'ok': False, 'error': 'offline'}.
     Не кэшируется: запросы тарифицируются на стороне сайта."""
-    if _owner_mode():
-        return {'ok': True, 'owner': True}
     site = _site()
     key = _load().get('key')
     if not site or not key:

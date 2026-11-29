@@ -4,12 +4,19 @@ import { api } from './api';
 import type { AppConfig } from './types';
 
 const FEATURE_LABELS: Record<string, string> = {
+  export_pro: 'Выгрузка в XLSX и JSON (2ГИС и Telegram)',
   owners: 'Поиск владельцев (руководитель / ИП, ИНН, контакты)',
   training: 'Раздел «Обучение»',
+  ai_provider: 'AI-агент и кнопка «Собрать макет» (через ваш API-ключ)',
+  ai_phrases: 'Генератор поисковых фраз FracsAI (на PRO — без своего API)',
+  fracs_ai: 'Встроенный Fracs AI (без своего API-ключа)',
+  tg_broadcast: 'Открытки и рассылка владельцам через Telegram Business',
 };
 
-export default function PlansModal({ config, onClose, onActivated }: { config: AppConfig; onClose: () => void; onActivated: () => void }) {
-  const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
+export default function PlansModal({ config, initialPlanId = null, onClose, onActivated }: { config: AppConfig; initialPlanId?: string | null; onClose: () => void; onActivated: () => void }) {
+  const [selectedPlanId, setSelectedPlanId] = useState<string | null>(() =>
+    initialPlanId && config.plans.some((p) => p.id === initialPlanId) ? initialPlanId : null,
+  );
   const [busy, setBusy] = useState('');
   const [invoiceUrl, setInvoiceUrl] = useState('');
   const [invoiceProvider, setInvoiceProvider] = useState('');
@@ -103,7 +110,7 @@ export default function PlansModal({ config, onClose, onActivated }: { config: A
             <ul className="mt-4 grid gap-2 text-[14px] text-[#cccccc] sm:grid-cols-3 sm:gap-x-6">
               {[
                 'Программа Fracs Parser для Windows, macOS и Linux: реальный парсинг 2ГИС на вашем ПК',
-                'Фильтры, шаблоны Telegram, выгрузка HTML / CSV / XLSX / JSON, Яндекс Карты',
+                'Фильтры, шаблоны Telegram, выгрузка CSV / HTML (XLSX и JSON с PRO), Яндекс Карты',
                 'Контакты и выгрузки по Telegram-поискам в кабинете',
               ].map((t) => (
                 <li key={t} className="flex items-start gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />{t}</li>

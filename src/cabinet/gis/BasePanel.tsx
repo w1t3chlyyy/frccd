@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Building2, ExternalLink, Loader2, MapPin, Phone, Trash2, User, X } from 'lucide-react';
-import { btnOrange } from './ui';
+import { safeHref } from './lib';
 
 interface OwnerInfo {
   name?: string;
@@ -68,8 +68,10 @@ function OwnerModal({ card, onClose }: { card: CardRecord; onClose: () => void }
             rows.map(([k, v]) => (
               <div key={k} className="flex gap-3 border-b border-dashed border-[rgba(255,255,255,0.1)] py-2.5 text-[13.5px] last:border-none">
                 <span className="w-24 shrink-0 text-[12px] text-[#888888]">{k}</span>
-                {v.includes('@') && v.includes('.') && k !== 'ИНН' && k !== 'Имя' && k !== 'Должность' ? (
-                  <a href={k === 'Телефон' ? `tel:${v.replace(/[^+\d]/g, '')}` : `mailto:${v}`} className="break-all text-[#F26522]">{v}</a>
+                {k === 'Телефон' ? (
+                  <a href={`tel:${v.replace(/[^+\d]/g, '')}`} className="break-all text-[#F26522]">{v}</a>
+                ) : k === 'E-mail' && v.includes('@') && v.includes('.') ? (
+                  <a href={`mailto:${v}`} className="break-all text-[#F26522]">{v}</a>
                 ) : (
                   <span className="break-all text-[#dddddd]">{v}</span>
                 )}
@@ -166,13 +168,13 @@ export default function BasePanel() {
                       </button>
                     )}
                     <div className="mt-1 flex flex-wrap gap-2 border-t border-dashed border-[rgba(255,255,255,0.1)] pt-3">
-                      {d.url && (
-                        <a href={d.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-[rgba(242,101,34,0.4)] bg-[rgba(242,101,34,0.1)] px-2.5 py-1.5 text-[12px] font-semibold text-[#F26522] no-underline transition-colors hover:bg-[rgba(242,101,34,0.2)]">
+                      {safeHref(d.url) && (
+                        <a href={safeHref(d.url)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-[rgba(242,101,34,0.4)] bg-[rgba(242,101,34,0.1)] px-2.5 py-1.5 text-[12px] font-semibold text-[#F26522] no-underline transition-colors hover:bg-[rgba(242,101,34,0.2)]">
                           <Building2 className="h-3.5 w-3.5" /> 2ГИС
                         </a>
                       )}
-                      {d.ymaps && (
-                        <a href={d.ymaps} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-[rgba(255,92,92,0.3)] bg-[rgba(255,92,92,0.08)] px-2.5 py-1.5 text-[12px] font-semibold text-[#ff5c5c] no-underline transition-colors hover:bg-[rgba(255,92,92,0.16)]">
+                      {safeHref(d.ymaps) && (
+                        <a href={safeHref(d.ymaps)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-[rgba(255,92,92,0.3)] bg-[rgba(255,92,92,0.08)] px-2.5 py-1.5 text-[12px] font-semibold text-[#ff5c5c] no-underline transition-colors hover:bg-[rgba(255,92,92,0.16)]">
                           <ExternalLink className="h-3.5 w-3.5" /> Яндекс
                         </a>
                       )}

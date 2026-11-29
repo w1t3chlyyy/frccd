@@ -62,7 +62,6 @@ api.get('/config', h(async (_req, res) => {
     supportUsername: config.supportUsername,
     plans: await getPlans(),
     tokenPacks: loadTokenPacks(),
-    demo: { maps: false, tg: false },
     adminUsername: config.adminUsername || undefined,
   });
 }));
@@ -248,6 +247,10 @@ api.post('/search/maps', requireAuth, h(async (req, res) => {
 
   const subscribed = isSubscribed(req.user!);
   if (!subscribed && await hasUsedTrial(req.user!.id, 'maps')) return void trialUsed(res);
+  if (subscribed) {
+    const feats = await getActiveFeatures(req.user!);
+    if (!feats.includes('cards')) return void res.status(403).json({ error: 'plan', message: 'Парсинг карт недоступен на вашем тарифе.' });
+  }
   if (subscribed && !(await rateLimit(`maps-cooldown:${req.user!.id}`, 1, parseCooldownMs))) {
     return void res.status(429).json({ error: 'cooldown', message: 'Следующий парсинг будет доступен через 6 часов после предыдущего запуска.' });
   }
@@ -419,6 +422,10 @@ api.post('/search/tg', requireAuth, h(async (req, res) => {
 
   const subscribed = isSubscribed(req.user!);
   if (!subscribed && await hasUsedTrial(req.user!.id, 'tg')) return void trialUsed(res);
+  if (subscribed) {
+    const feats = await getActiveFeatures(req.user!);
+    if (!feats.includes('telegram')) return void res.status(403).json({ error: 'plan', message: 'Telegram-поиск недоступен на вашем тарифе.' });
+  }
   try {
     const result = await searchTg(phrase, days, true);
     const stats = { ...result.stats };
@@ -506,6 +513,12 @@ api.post('/payments/request', requireAuth, h(async (req, res) => {
   const plan = pack ? undefined : plans.find((p) => p.id === String(req.body?.planId || ''));
   if (!pack && !plan) return void res.status(400).json({ error: 'bad_plan', message: 'Неизвестный тариф' });
   const u = req.user!;
+  if (pack) {
+    const feats = await getActiveFeatures(u);
+    if (!feats.includes('fracs_ai') && !feats.includes('ai')) {
+      return void res.status(402).json({ error: 'ultra_required', message: 'Пакеты токенов Fracs AI доступны только на тарифе Ultra.' });
+    }
+  }
   const whoLabel = u.tgId != null
     ? `${u.username ? '@' + u.username : u.firstName} (id ${u.tgId})`
     : `${u.email || u.firstName} (почта)`;

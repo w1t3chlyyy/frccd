@@ -733,7 +733,7 @@
       <span id="count" data-tabs="parse tg"></span>
       <input id="search" type="search" data-i18n-ph="search_ph" placeholder="Поиск в результатах…" autocomplete="off" data-tabs="parse">
       <select id="sort" class="sortsel" data-i18n-title="sort_title" title="Сортировка" data-tabs="parse">
-        <option value="default" data-i18n="sort_default">Сортировкасыз</option>
+        <option value="default" data-i18n="sort_default">Без сортировки</option>
         <option value="name_asc" data-i18n="sort_name_asc">Название А–Я</option>
         <option value="name_desc" data-i18n="sort_name_desc">Название Я–А</option>
         <option value="rating_desc" data-i18n="sort_rating_desc">Рейтинг ↓</option>
@@ -908,7 +908,7 @@
 <div id="lic"><div class="box">
   <div class="lic-logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 6v6c0 5 3.5 8 8 10 4.5-2 8-5 8-10V6z"/></svg></div>
   <h2>Подписка Fracs</h2>
-  <p id="lic-text">Выберите тариф: Start (Telegram + карты), PRO (владельцы, обучение, AI со своим провайдером) или Ultra (всё + Fracs AI).</p>
+  <p id="lic-text">Выберите тариф: Start (Telegram + карты), PRO (владельцы, обучение, фразы FracsAI, «Собрать макет» со своим API) или Ultra (всё + встроенный Fracs AI и рассылка открыток в Telegram).</p>
   <div id="lic-status" style="display:none;font-size:13px;color:#34d399;font-weight:600;margin-bottom:10px"></div>
   <div id="lic-plans" class="plans-grid"></div>
   <div id="lic-key-block" style="margin-top:14px;border-top:1px solid rgba(255,255,255,.1);padding-top:14px;display:none">
@@ -973,7 +973,7 @@
       st_coffee:'Coffee shop website', st_auto:'Auto service landing', st_med:'Dental clinic site',
       ai_desc:'Set up your AI agent in a couple of minutes. The neural network builds websites from business cards or a prompt and produces a postcard with a QR code. One shared Fracs prompt protects from “neuroslop”, your ExtraPrompt is added on top.',
       files_title:'File transfer', files_agent:'Agent files', files_my:'My files (in chat)',
-      owners_btn:'Business owners', owners_title:'Third pass: look up company owners (director / sole trader) in open registries (PRO и Ultra)', auto_owners:'Look up business owners after parsing',
+      owners_btn:'Business owners', owners_title:'Third pass: look up company owners (director / sole trader) in open registries (PRO and Ultra)', auto_owners:'Look up business owners after parsing',
       tg_ai_hint:'Enter a phrase — FracsAI will generate 20 similar ones and search by them after your approval. On PRO — no own API needed (built-in Fracs AI), on Ultra — your provider from the AI Agent.', tg_d1:'1 day', tg_d2:'2 days', tg_d3:'3 days', tg_days:'Period', tg_gen_btn:'Generate similar', tg_phrase_hint:'One phrase per line. Multiple phrases allowed.', tg_phrase_label:'Phrases'
     },
     ru:{
@@ -1127,16 +1127,18 @@
     var id=bizId(r), fav=!!FAVS[id];
     var favbtn='<button class="favbtn'+(fav?' on':'')+'" data-id="'+esc(id)+'" title="'+(fav?'Убрать из избранного':'В избранное')+'"><svg viewBox="0 0 24 24"><path d="M12 2l3 7h7l-5.5 4 2 7L12 16l-6.5 4 2-7L2 9h7z"/></svg></button>';
     var _feats=window.FRACS_FEATURES||[];
+    var _hasOwn=_feats.indexOf('owners')>=0;
     var _mkOk=_feats.indexOf('ai_provider')>=0||_feats.indexOf('fracs_ai')>=0||_feats.indexOf('ai')>=0;
     var _mkbtn=_mkOk?'<button class="mkbtn" data-id="'+esc(id)+'" title="AI соберёт макет сайта по этой карточке">Собрать макет</button>':'';
-    // «в Базу» — сохранение карточки на сервер (страница «База»). Только после ПОЛНОГО
-    // парсинга: 2ГИС + Яндекс Карты + владельцы. rec кэшируется в window.__recsById
-    // для обработчика клика в base.js; сервер тоже проверяет полноту карточки.
+    // «в Базу» — сохранение карточки на сервер (страница «База»). Start — после 2ГИС + Яндекс Карт;
+    // PRO/Ultra — также требуется поиск владельцев. Сервер дополнительно проверяет и отфильтровывает owner на Start.
     (window.__recsById=window.__recsById||{})[id]=r;
-    var _fullParsed=Boolean(r.ymaps&&r.owner&&(r.owner.name||r.owner.phone||r.owner.email||r.owner.inn));
+    var _hasOwnerData=Boolean(r.owner&&(r.owner.name||r.owner.phone||r.owner.email||r.owner.inn));
+    var _fullParsed=Boolean(r.ymaps&&(!_hasOwn||_hasOwnerData));
+    var _saveTitle=_hasOwn?'Доступно после полного парсинга: 2ГИС + Яндекс Карты + владельцы':'Доступно после парсинга: 2ГИС + Яндекс Карты';
     var _savebtn=_fullParsed
       ?'<button class="savebtn" data-id="'+esc(id)+'" title="Сохранить карточку в Базу">в Базу</button>'
-      :'<button class="savebtn" disabled title="Доступно после полного парсинга: 2ГИС + Яндекс Карты + владельцы">в Базу</button>';
+      :'<button class="savebtn" disabled title="'+_saveTitle+'">в Базу</button>';
     var foot='<div class="cardfoot">'+_savebtn+_mkbtn+'</div>';
     return '<article class="card" data-s="'+esc(blob)+'">'+
       '<div class="card-head"><h2>'+esc(r.name)+'</h2>'+rating+favbtn+'</div>'+rub+
@@ -1240,10 +1242,11 @@
     /* XLSX и JSON — только на тарифах PRO/Ultra (Start — CSV/HTML), поэтому
        при разблокировке их пропускаем: гейт применён в applyFracsFeatures. */
     var FE=window.FRACS_FEATURES||[];
-    var proUp=FE.indexOf('owners')>=0||FE.indexOf('ai_provider')>=0||FE.indexOf('fracs_ai')>=0||FE.indexOf('ai')>=0;
+    var proUp=FE.indexOf('export_pro')>=0;
     [].forEach.call(document.querySelectorAll('.dl-fmt'),function(b){
       var f=b.getAttribute('data-fmt');
-      if(!proUp&&(f==='xlsx'||f==='json'))return;   // остаётся disabled
+      if(!proUp&&(f==='xlsx'||f==='json')){b.disabled=true;b.title='Доступно на тарифах PRO и Ultra';return;}
+      if(f==='xlsx'||f==='json')b.title='';
       b.disabled=!on;
     });
     $('clear').disabled=!on;
@@ -1298,11 +1301,14 @@
     try{u=decodeURIComponent(u);}catch(_){}
     return u+(urls.length>1?(' +'+(urls.length-1)+' '+t('more')):'');
   }
+  var lastHistoryItems=[];
   function renderHistory(items){
+    lastHistoryItems=items||[];
     var el=$('histList');
-    if(!items.length){el.innerHTML='<div class="hint">'+t('hist_empty')+'</div>';return;}
-    var bar=items.length>1?'<div class="histbar"><button id="histMerge">'+t('hist_merge')+'</button></div>':'';
-    el.innerHTML=bar+items.map(function(it){
+    if(!lastHistoryItems.length){el.innerHTML='<div class="hint">'+t('hist_empty')+'</div>';return;}
+    var proUp=(window.FRACS_FEATURES||[]).indexOf('export_pro')>=0;
+    var bar=lastHistoryItems.length>1?'<div class="histbar"><button id="histMerge">'+t('hist_merge')+'</button></div>':'';
+    el.innerHTML=bar+lastHistoryItems.map(function(it){
       return '<div class="histItem">'+
         '<div class="hh"><label class="hsel"><input type="checkbox" class="hcheck" data-id="'+esc(it.id)+'"> '+
           esc(fmtDate(it.created_at))+' · '+it.count+' '+t('recs_short')+'</label>'+
@@ -1310,10 +1316,12 @@
         '<div class="hu">'+esc(urlsSummary(it.urls))+'</div>'+
         '<div class="hb"><button class="hbtn open" data-open="'+esc(it.id)+'">'+t('hist_open')+'</button>'+
         '<button class="hbtn" data-dl="'+esc(it.id)+'" data-fmt="html">HTML</button>'+
-        '<button class="hbtn" data-dl="'+esc(it.id)+'" data-fmt="xlsx">XLSX</button>'+
+        (proUp?'<button class="hbtn" data-dl="'+esc(it.id)+'" data-fmt="xlsx">XLSX</button>':'')+
         '<button class="hbtn" data-dl="'+esc(it.id)+'" data-fmt="csv">CSV</button></div></div>';
     }).join('');
   }
+  window.refreshHistoryView=function(){renderHistory(lastHistoryItems);};
+  window.refreshResultsView=function(){renderGrid();dlEnabled(records.length>0);};
   function loadHistory(){
     fetch('/api/history').then(function(r){return r.json()})
       .then(function(d){renderHistory(d.items||[]);}).catch(function(){});
@@ -1615,8 +1623,8 @@
       tab('tg',has('telegram'));
       /* Генерация фраз FracsAI — на PRO и Ultra, на Start скрыта. */
       var tgGen=$('tgGen');if(tgGen)tgGen.style.display=has('ai_phrases')?'':'none';
-      /* Экспорт в XLSX/JSON — на PRO и Ultra; Start — только CSV/HTML. */
-      var proUp=has('owners')||has('ai_provider')||has('fracs_ai')||has('ai');
+      /* Экспорт в XLSX/JSON — на PRO и Ultra (фича export_pro); Start — только CSV/HTML. */
+      var proUp=has('export_pro');
       [].forEach.call(document.querySelectorAll('.dl-fmt[data-fmt="xlsx"],.dl-fmt[data-fmt="json"]'),function(b){
         if(!proUp){b.disabled=true;b.title='Доступно на тарифах PRO и Ultra';}
       });
@@ -1624,13 +1632,16 @@
       var ow=$('owners');if(ow)ow.style.display=has('owners')?'':'none';
       var aow=$('auto_owners_wrap');if(aow)aow.style.display=has('owners')?'':'none';
       var fb=$('aiFracsBtn');
-      if(fb){fb.style.display=(has('fracs_ai')||has('ai')||has('business'))?'':'none';
+      if(fb){fb.style.display=(has('fracs_ai')||has('ai'))?'':'none';
         fb.onclick=function(){var sel=$('aiProvider');
           if(sel&&[].some.call(sel.options,function(o){return o.value==='Fracs AI';})){
             sel.value='Fracs AI';if(typeof window.onFracsProviderChange==='function')window.onFracsProviderChange();
             var p=$('aiFracsBtn').closest('.side-panel');
             if(p)p.scrollTop=0;}
         };}
+      if(typeof window.refreshResultsView==='function')window.refreshResultsView();
+      if(typeof window.refreshHistoryView==='function')window.refreshHistoryView();
+      if(typeof window.tgRender==='function')window.tgRender();
     }catch(e){}
   };
   fetch('/api/license').then(function(r){return r.json()}).then(function(st){
@@ -1664,7 +1675,9 @@
     fetch('/api/license').then(function(r){return r.json()}).then(function(st){
       if(st.ok){
         var until=st.until?new Date(st.until).toLocaleDateString('ru-RU'):'—';
-        alert('Лицензия активна'+(st.name?' ('+st.name+', Ultra)':', Ultra')+'. Действует до: '+until+'.');
+        var _f=st.features||[];
+        var _tier=(_f.indexOf('fracs_ai')>=0||_f.indexOf('ai')>=0)?'Ultra':(_f.indexOf('owners')>=0?'PRO':'Start');
+        alert('Лицензия активна ('+(st.name?(st.name+', '+_tier):_tier)+'). Действует до: '+until+'.');
       }else{ document.getElementById('lic').style.display='flex'; }
     }).catch(function(){ document.getElementById('lic').style.display='flex'; });
   });
@@ -2493,7 +2506,7 @@
             fetch('/api/ai/download/'+currentJob+'?type=png').then(function(r){return r.blob()}).then(function(b){
               var fr=new FileReader(); fr.onload=function(){
                 var b64=String(fr.result||'').split(',')[1];
-                if(b64) fetch('/api/cards/'+_cid+'/postcard',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({png:b64})}).catch(function(){});
+                if(b64) fetch('/api/cards/'+encodeURIComponent(_cid)+'/postcard',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({png:b64})}).catch(function(){});
               }; fr.readAsDataURL(b);
             }).catch(function(){});
           }
@@ -2569,7 +2582,9 @@
         .then(function(r){return r.json()}).then(function(d){
           if(ep0!==chatEpoch)return;
           if(!d.ok){
-            failActiveBotTurn((d.error==='pro_required'?'Fracs AI доступен только на тарифе Ultra.':(d.error||'Не удалось запустить агент.')),d.error!=='pro_required');
+            var errMsg=d.message||d.error||'Не удалось запустить агент.';
+            if(d.error==='pro_required')errMsg=d.message||'Функция недоступна на вашем тарифе.';
+            failActiveBotTurn(errMsg,!d.pro_required);
             handleAiQuotaError(d.error||'',d.reset_at||0,d.error_code||'');
             if(d.pro_required){loadProviders();}
             return;}
@@ -2601,6 +2616,13 @@
         return;
       }
       var key=activeKey();
+      var needKey=!info.pro_only&&info.needs_key!==false;
+      if(needKey&&!key){
+        var _fs=window.FRACS_FEATURES||[];
+        var _proOnly=!(_fs.indexOf('fracs_ai')>=0||_fs.indexOf('ai')>=0);
+        failActiveBotTurn((_proOnly?'На тарифе PRO сборка макета работает только через ваш собственный API-ключ. ':'')+'Откройте «Настроить →», выберите провайдера, вставьте API-ключ и сохраните.',false);
+        return;
+      }
       if(info.pro_only&&info.configured===false){failActiveBotTurn('Fracs AI временно недоступен. Попробуйте позже.',true);return;}
       var model=currentModel();
       var isEditingNow=Boolean(editMode&&currentJob&&!forceNew);
@@ -2635,7 +2657,12 @@
             }
             return;
           }
-          if(d&&d.error==='no_api_key'){failActiveBotTurn('API-ключ не задан — откройте «Настроить →», вставьте ключ и сохраните.',false);return;}
+          if(d&&(d.pro_required||d.error==='pro_required')){
+            failActiveBotTurn(d.message||'Функция недоступна на вашем тарифе.',false);
+            loadProviders();
+            return;
+          }
+          if(d&&d.error==='no_api_key'){failActiveBotTurn(d.message||'API-ключ не задан — откройте «Настроить →», вставьте ключ и сохраните.',false);return;}
           /* если модель отклонила запрос из-за квоты — честно показываем ошибку и включаем таймер/докупку */
           if(d&&(d.reset_at||/лимит|токен|сложност|quota|бюджет/i.test(d.error||''))){
             failActiveBotTurn(d.error||'Лимит исчерпан.',false);
@@ -2643,8 +2670,9 @@
             return;
           }
           /* модель недоступна → фолбэк: по ключевым словам решаем, строить или ответить */
+          var blockedByAuth=(needKey&&!key)||(info.pro_only&&!info.allowed);
           var looksLikePureQ=/^\s*(?:почему|где|зачем|что\s+(?:за|такое|это)|как\s+так)\b/i.test(v)&&!/\b(?:сделай|создай|сгенерируй|собери|измени|поменяй|переделай|почини|добавь|убери|удали)\b/i.test(v);
-          if(!looksLikePureQ&&/сделай|создай|сгенерируй|собери|измени|правк|сайт|лендинг|макет|карточк/i.test(v)){
+          if(!blockedByAuth&&!looksLikePureQ&&/сделай|создай|сгенерируй|собери|измени|правк|сайт|лендинг|макет|карточк/i.test(v)){
             var fbEdit=Boolean(isEditingNow&&currentJob&&!/сайт\s+(для|под)\s+|лендинг\s+(для|под)\s+|новый сайт/i.test(v));
             var fbPrompt=fbEdit?v:(currentJob||forceNew?v:buildPromptFromThread(v));
             startAgent(fbPrompt,true,null,fbEdit);
@@ -2654,8 +2682,9 @@
         })
         .catch(function(e){
           if(ep1!==chatEpoch)return;
+          var blockedByAuth=(needKey&&!key)||(info.pro_only&&!info.allowed);
           var looksLikePureQ=/^\s*(?:почему|где|зачем|что\s+(?:за|такое|это)|как\s+так)\b/i.test(v)&&!/\b(?:сделай|создай|сгенерируй|собери|измени|поменяй|переделай|почини|добавь|убери|удали)\b/i.test(v);
-          if(!looksLikePureQ&&/сделай|создай|сгенерируй|собери|измени|правк|сайт|лендинг|макет|карточк/i.test(v)){
+          if(!blockedByAuth&&!looksLikePureQ&&/сделай|создай|сгенерируй|собери|измени|правк|сайт|лендинг|макет|карточк/i.test(v)){
             var fbEdit=Boolean(isEditingNow&&currentJob&&!/сайт\s+(для|под)\s+|лендинг\s+(для|под)\s+|новый сайт/i.test(v));
             var fbPrompt=fbEdit?v:(currentJob||forceNew?v:buildPromptFromThread(v));
             startAgent(fbPrompt,true,null,fbEdit);
@@ -2968,7 +2997,7 @@
       var xl=$('tgXlsx');
       if(xl){
         var FE=window.FRACS_FEATURES||[];
-        var proUp=FE.indexOf('owners')>=0||FE.indexOf('ai_provider')>=0||FE.indexOf('fracs_ai')>=0||FE.indexOf('ai')>=0;
+        var proUp=FE.indexOf('export_pro')>=0;
         xl.style.display=(rows.length&&proUp)?'':'none';
       }
     }
@@ -2995,7 +3024,7 @@
        API-ключа; Ultra — провайдер из настроек AI-Агента; Start — недоступно. */
     var canGen=function(){return (window.FRACS_FEATURES||[]).indexOf('ai_phrases')>=0;};
     var proNoApi=function(){var F=window.FRACS_FEATURES||[];
-      return F.indexOf('ai_phrases')>=0&&F.indexOf('fracs_ai')<0&&F.indexOf('ai')<0&&F.indexOf('business')<0;};
+      return F.indexOf('ai_phrases')>=0&&F.indexOf('fracs_ai')<0&&F.indexOf('ai')<0;};
     var genPhrases=[];
     function renderGenPhrases(){
       var box=$('tgPhrases'); if(!box)return;
@@ -3051,7 +3080,8 @@
                   var hh=Math.floor(s/3600),mm=Math.floor((s%3600)/60);
                   timerNote=' (обновление через '+hh+'ч '+mm+'м)';
                 }
-                $('tgMsg').innerHTML=esc(d.error||'Лимит исчерпан.')+esc(timerNote)+' <button type="button" class="dl-fmt" id="tgBuyLimitBtn" style="margin-left:8px;color:#ff9c58;border-color:rgba(242,101,34,.45)">Докупить лимиты</button>';
+                var canBuy=(window.FRACS_FEATURES||[]).some(function(f){return f==='fracs_ai'||f==='ai';});
+                $('tgMsg').innerHTML=esc(d.error||'Лимит исчерпан.')+esc(timerNote)+(canBuy?' <button type="button" class="dl-fmt" id="tgBuyLimitBtn" style="margin-left:8px;color:#ff9c58;border-color:rgba(242,101,34,.45)">Докупить лимиты</button>':'');
                 var bBtn=$('tgBuyLimitBtn');
                 if(bBtn&&typeof window.openAiBuyModal==='function')bBtn.onclick=function(){window.openAiBuyModal();};
                 if(typeof window.handleAiQuotaError==='function')window.handleAiQuotaError(d.error,d.reset_at||0,d.error_code||'');
@@ -3151,7 +3181,7 @@
           /* PRO: встроенного Fracs AI нет — макет собирается ТОЛЬКО через собственный
              API-ключ. Если он не подключён — показываем сообщение об этом. */
           var _feats=window.FRACS_FEATURES||[];
-          var _ownApiOnly=!(_feats.indexOf('fracs_ai')>=0||_feats.indexOf('ai')>=0||_feats.indexOf('business')>=0);
+          var _ownApiOnly=!(_feats.indexOf('fracs_ai')>=0||_feats.indexOf('ai')>=0);
           addMsg('sys','Карточка «'+(rec.name||'')+'» прочитана. '
             +(_ownApiOnly?'На вашем тарифе макет собирается только через ваш собственный AI API-ключ (встроенный Fracs AI доступен на Ultra). ':'')
             +'Откройте «Настроить →», вставьте API-ключ и вернитесь — отправьте сообщение, и макет соберётся по данным карточки.');
@@ -3176,7 +3206,8 @@
   var esc=window.esc||function(s){return (s==null?'':String(s)).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
   var box=document.getElementById('lic'),err=document.getElementById('lic-err'),txt=document.getElementById('lic-text');
   var MSG={no_key:'',invalid:'Ключ не подошёл. Скопируйте его из кабинета на сайте.',expired:'Подписка закончилась. Оформите продление на сайте Fracs.',
-    offline:'Нет связи с сервером Fracs. Проверьте подключение.',not_configured:'Сайт Fracs не настроен (обратитесь к разработчику).'};
+    offline:'Нет связи с сервером Fracs. Проверьте подключение.',not_configured:'Сайт Fracs не настроен (обратитесь к разработчику).',
+    bad_signature:'Не удалось подтвердить подпись лицензии. Обновите программу.',channels_required:'Подпишитесь на обязательные каналы в боте Fracs.'};
 
   function renderPlans(plans, current){
     var grid=document.getElementById('lic-plans');
@@ -3194,8 +3225,9 @@
       el.addEventListener('click',function(){
         var pid=el.getAttribute('data-plan');
         var site=document.getElementById('lic-site');
-        if(site&&site.href){window.open(site.href+'?plan='+encodeURIComponent(pid)+'&renew=1','_blank','noopener');}
-        else{window.open('/app?plan='+encodeURIComponent(pid),'_blank','noopener');}
+        var rawHref=(fracs_license_state&&fracs_license_state.site)?(fracs_license_state.site+'/app'):(site?site.getAttribute('href')||'':'');
+        if(/^https?:\/\//i.test(rawHref)){window.open(rawHref+'?plan='+encodeURIComponent(pid)+'&renew=1','_blank','noopener');}
+        else{err.textContent=MSG.not_configured;}
       });
     });
   }
@@ -3222,17 +3254,60 @@
 
   var fracs_license_state={};
   function check(){fetch('/api/license').then(function(r){return r.json()}).then(function(st){
-    fracs_license_state=st;
-    if(st.ok){box.style.display='none';}else{show(st);}}).catch(function(){});}
+    fracs_license_state=st||{};
+    if(st&&st.update_required){
+      if(window.applyFracsFeatures)window.applyFracsFeatures([]);
+      showUpdateDialog(st);
+      return;
+    }
+    if(st&&st.ok){
+      box.style.display='none';
+      if(window.applyFracsFeatures)window.applyFracsFeatures(st.features||[]);
+      if(window.applyFracsPlanName)window.applyFracsPlanName(st.name||'');
+    }else{
+      if(window.applyFracsFeatures)window.applyFracsFeatures([]);
+      show(st||{});
+    }}).catch(function(){});}
   document.getElementById('lic-go').onclick=function(){
     err.textContent='';
     fetch('/api/license',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:document.getElementById('lic-key').value})})
-      .then(function(r){return r.json()}).then(function(st){if(st.ok){location.reload();}else{show(st);if(!st.reason||st.reason==='no_key')err.textContent=MSG.invalid;}});
+      .then(function(r){return r.json()}).then(function(st){if(st.update_required){showUpdateDialog(st);return;}if(st.ok){location.reload();}else{show(st);if(!st.reason||st.reason==='no_key')err.textContent=MSG.invalid;}});
   };
   var toggle=document.createElement('button');toggle.className='toggle-key';toggle.textContent='Уже есть ключ? Ввести вручную';
   toggle.onclick=function(){var b=document.getElementById('lic-key-block');b.style.display=b.style.display==='none'?'block':'none';};
   var tk=document.getElementById('lic-key-block');if(tk){tk.parentNode.insertBefore(toggle,tk);}
-  function showUpdateDialog(r){r.clone().json().then(function(d){var m=document.createElement('div');m.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,0.88);z-index:999999;display:flex;align-items:center;justify-content:center;font-family:system-ui,sans-serif';m.innerHTML='<div style="background:#fff;border-radius:12px;padding:32px;max-width:440px;text-align:center;color:#111;box-shadow:0 20px 60px rgba(0,0,0,0.3)"><h2 style="margin:0 0 12px;font-size:20px">Вышло обновление программы</h2><p style="margin:0 0 8px;color:#444;line-height:1.5">Текущая версия устарела. Скачайте новую версию — все ваши данные и лицензия сохранятся автоматически.</p>'+(d.latest_version?'<p style="margin:0 0 16px;color:#888;font-size:13px">Новая версия: '+d.latest_version+'</p>':'')+'<a href="'+(d.download_url||'/app')+'" target="_blank" style="display:inline-block;background:#2563eb;color:#fff;padding:12px 28px;border-radius:8px;text-decoration:none;font-weight:600;font-size:15px">Скачать обновление</a></div>';document.body.appendChild(m);}).catch(function(){});}
+  function renderUpdateDialog(d){
+    if(document.getElementById('fracs-update-modal'))return;
+    var siteHref=(fracs_license_state&&fracs_license_state.site)?(fracs_license_state.site+'/app'):'';
+    var dl=String((d&&d.download_url)||siteHref||'').trim();
+    if(!/^https?:\/\//i.test(dl))dl=siteHref||'/app';
+    var curV=(d&&d.current_version)||(fracs_license_state&&fracs_license_state.current_version)||'';
+    var newV=(d&&d.latest_version)||'';
+    var verBadge=(curV||newV)?('<p style="margin:0 0 16px;color:#ff9c58;font-size:13px;font-weight:600">'+(curV?'Текущая версия: '+esc(curV)+(newV?' → ':''):'')+(newV?'Новая версия: '+esc(newV):'')+'</p>'):'';
+    var m=document.createElement('div');
+    m.id='fracs-update-modal';
+    m.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,0.88);backdrop-filter:blur(6px);z-index:999999;display:flex;align-items:center;justify-content:center;padding:20px;font-family:Montserrat,system-ui,sans-serif';
+    m.innerHTML='<div style="background:#141418;border:1px solid rgba(255,255,255,0.14);border-radius:18px;padding:28px;max-width:500px;width:100%;text-align:left;color:#fff;box-shadow:0 24px 70px rgba(0,0,0,0.65)">'+
+      '<h2 style="margin:0 0 8px;font-size:21px;font-weight:700;color:#fff">Вышло обязательное обновление</h2>'+
+      '<p style="margin:0 0 10px;color:#b4b4be;font-size:13.5px;line-height:1.5">Текущая версия программы устарела и заблокирована. Установите свежую сборку, чтобы продолжить работу.</p>'+
+      verBadge+
+      '<div style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.09);border-radius:12px;padding:14px 16px;margin-bottom:18px;font-size:13px;color:#d4d4dc;line-height:1.6">'+
+        '<div style="font-weight:700;color:#fff;margin-bottom:6px">Как переустановить за 1 минуту:</div>'+
+        '<ol style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px">'+
+          '<li>Нажмите кнопку ниже — откроется ваш кабинет на сайте (раздел «Программа»).</li>'+
+          '<li>Скачайте архив новой версии для своей системы (Windows / macOS / Linux).</li>'+
+          '<li>Полностью закройте эту программу, распакуйте новую версию и запустите её.</li>'+
+          '<li><b>Ничего переносить не нужно:</b> лицензия, история парсингов, настройки AI и База сохранятся автоматически.</li>'+
+        '</ol>'+
+      '</div>'+
+      '<a href="'+esc(dl)+'" target="_blank" rel="noopener noreferrer" style="display:block;text-align:center;background:#F26522;color:#fff;padding:13px 24px;border-radius:999px;text-decoration:none;font-weight:700;font-size:14.5px">Скачать новую версию →</a>'+
+    '</div>';
+    document.body.appendChild(m);
+  }
+  function showUpdateDialog(src){
+    if(src&&typeof src.clone==='function'){src.clone().json().then(renderUpdateDialog).catch(function(){renderUpdateDialog({});});}
+    else{renderUpdateDialog(src||{});}
+  }
   var of=window.fetch;window.fetch=function(){return of.apply(this,arguments).then(function(r){if(r.status===402){check();}if(r.status===426){showUpdateDialog(r);}return r;});};
   check();setInterval(check,60000);
 })();

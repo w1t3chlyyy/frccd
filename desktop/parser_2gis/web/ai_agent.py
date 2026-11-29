@@ -106,10 +106,12 @@ def _load_dotenv() -> None:
             continue
 
 
-_load_dotenv()
+_IS_FROZEN = bool(getattr(sys, 'frozen', False))
+if not _IS_FROZEN:
+    _load_dotenv()
 
 _OPENROUTER_URL = 'https://openrouter.ai/api/v1'
-_FRACS_AI_KEY = (os.environ.get('OPENROUTER_API_KEY') or '').strip()
+_FRACS_AI_KEY = '' if _IS_FROZEN else (os.environ.get('OPENROUTER_API_KEY') or '').strip()
 _FRACS_DOWN = 'Fracs AI временно недоступен. Попробуйте позже.'
 
 # Fracs AI сам подбирает модель под задачу — пользователю не нужно разбираться в моделях
@@ -125,10 +127,10 @@ _NO_TEMP_MODELS = {'anthropic/claude-sonnet-5.5', 'openai/gpt-5.6-terra-pro'}
 _COHERE_MODEL = 'command-a-03-2025'
 _COHERE_OR_MODEL = 'cohere/command-a'                     # тот же Command A, но через OpenRouter
 _COHERE_URL = 'https://api.cohere.ai/compatibility/v1'    # OpenAI-совместимый режим Cohere
-_COHERE_KEY = (os.environ.get('COHERE_API_KEY') or '').strip()   # только режим владельца / dev
+_COHERE_KEY = '' if _IS_FROZEN else (os.environ.get('COHERE_API_KEY') or '').strip()
 _COHERE_TASKS = ('copy', 'critique')
-# FRACS_PIPELINE=0 — выключить конвейер (копирайт Cohere + вычитка) и собирать сайт как раньше
-_PIPELINE_ON = (os.environ.get('FRACS_PIPELINE', '1').strip().lower() not in ('0', 'false', 'no', 'off'))
+# FRACS_PIPELINE=0 — выключить конвейер (копирайт Cohere + вычитка) и собирать сайт как раньше (в сборке всегда включён)
+_PIPELINE_ON = True if _IS_FROZEN else (os.environ.get('FRACS_PIPELINE', '1').strip().lower() not in ('0', 'false', 'no', 'off'))
 
 _PROVIDERS: dict[str, dict] = {
     'Fracs AI': {
@@ -1324,7 +1326,7 @@ def _normalize_asset_refs(html: str, assets: list[dict]) -> str:
 
 # ── 21st.dev: бесплатный поиск референсов-компонентов (metadata only) ─────────
 _21ST_MCP = 'https://21st.dev/api/mcp'
-_21ST_KEY_ENV = (os.environ.get('TWENTYFIRST_API_KEY')
+_21ST_KEY_ENV = '' if _IS_FROZEN else (os.environ.get('TWENTYFIRST_API_KEY')
                  or os.environ.get('API_KEY_21ST_DEV') or '').strip()
 
 
@@ -1405,18 +1407,10 @@ def _fracs_license_key() -> str:
 
 
 def _fracs_proxy() -> tuple[str, str] | None:
-    """Прокси Fracs AI через сайт: (site_url, лицензионный ключ) или None.
-
-    None → пользователь без активной лицензии-ключа: Fracs AI пойдёт напрямую
-    в OpenRouter на ключе из env (режим владельца / dev-сборка). У обычных
-    пользователей OpenRouter-ключа в сборке нет, поэтому запрос уходит на сайт,
-    где ключ хранится на сервере: POST /api/app/ai (Authorization: ключ лицензии).
-    """
+    """Прокси Fracs AI через сайт: (site_url, лицензионный ключ) или None."""
     try:
         lic = _lic_mod()
         if not lic:
-            return None
-        if lic._owner_mode() and _FRACS_AI_KEY:
             return None
         site = (lic._site() or '').strip()
         key = _fracs_license_key()
@@ -3229,14 +3223,14 @@ class AiAgentManager:
             self._log(job, f'Ошибка: {e}')
 
     def _public_base(self) -> tuple[str, bool]:
-        """(адрес для QR, публичный ли он). FRACS_DEMO_BASE_URL — свой хостинг демо (необязательно)."""
-        demo = os.environ.get('FRACS_DEMO_BASE_URL', '').strip().rstrip('/')
+        """(адрес для QR, публичный ли он). FRACS_DEMO_BASE_URL — свой хостинг демо (вне frozen-сборки)."""
+        demo = '' if _IS_FROZEN else os.environ.get('FRACS_DEMO_BASE_URL', '').strip().rstrip('/')
         return (demo or self.base_url), bool(demo)
 
     def _publish_demo(self, job: AiJob):
         """Публикует review.html на сайт Fracs (/v/<id>) — QR получает рабочую ссылку без
         отдельного хостинга. Нужна активная лицензия; при ошибке остаёмся на локальном адресе."""
-        if os.environ.get('FRACS_DEMO_BASE_URL', '').strip():
+        if not _IS_FROZEN and os.environ.get('FRACS_DEMO_BASE_URL', '').strip():
             return                       # задан свой хостинг — используем его
         if not job.review_path or not os.path.exists(job.review_path):
             return
@@ -3399,8 +3393,7 @@ def fracs_ai_allowed() -> dict:
         return {'allowed': False, 'reason': 'Подписка Fracs не активна. Fracs AI доступен на тарифе Ultra.' if reason != 'offline'
                 else 'Нет связи с сервером Fracs — Fracs AI временно недоступен.'}
     features = [str(f).lower() for f in (st.get('features') or [])]
-    if ('fracs_ai' in features or 'ai' in features or 'business' in features
-            or 'ultra' in features):
+    if 'fracs_ai' in features or 'ai' in features:
         return {'allowed': True}
     return {'allowed': False,
             'reason': 'Fracs AI доступен только на тарифе Ultra. Оформите Ultra в кабинете '
@@ -3507,8 +3500,20 @@ def register(app, base_url: str = 'http://127.0.0.1:8666') -> None:
         api_key = str(data.get('api_key', '')).strip()
         provider = str(data.get('provider', 'Z.ai')).strip()
         model = str(data.get('model', '')).strip()
+        need = _provider_feature(provider)
+        if not _has_feature(need):
+            if need == 'fracs_ai':
+                gate = fracs_ai_allowed()
+                if not gate.get('allowed'):
+                    return jsonify({'ok': False, 'error': str(gate.get('reason') or 'pro_required'),
+                                    'pro_required': True}), 403
+            else:
+                return jsonify({'ok': False,
+                                'error': 'AI-агент со своим провайдером доступен на тарифах PRO и Ultra.',
+                                'pro_required': True}), 403
         if provider != 'Fracs AI' and _provider_cfg(provider).get('needs_key') and not api_key:
-            return jsonify({'ok': False, 'error': 'no_api_key'}), 400
+            return jsonify({'ok': False, 'error': 'no_api_key',
+                            'message': 'На тарифе PRO сборка макета работает только через ваш собственный API-ключ. Добавьте ключ в настройках AI-Агента.'}), 400
         if not prompt and not data.get('session_id'):
             return jsonify({'ok': False, 'error': 'no_prompt'}), 400
         try:
@@ -3585,11 +3590,18 @@ def register(app, base_url: str = 'http://127.0.0.1:8666') -> None:
         base_url = str(data.get('base_url', '')).strip()
         editing = bool(data.get('editing'))
         has_job = bool(data.get('has_job'))
-        if provider != 'Fracs AI' and _provider_cfg(provider).get('needs_key') and not api_key:
-            return jsonify({'ok': False, 'error': 'no_api_key'}), 400
         need = _provider_feature(provider)
         if not _has_feature(need):
-            return jsonify({'ok': False, 'error': 'pro_required', 'pro_required': True}), 403
+            if need == 'fracs_ai':
+                gate = fracs_ai_allowed()
+                if not gate.get('allowed'):
+                    return jsonify({'ok': False, 'error': 'pro_required', 'pro_required': True,
+                                    'message': str(gate.get('reason') or 'Встроенный Fracs AI доступен на тарифе Ultra. На PRO выберите своего провайдера и вставьте API-ключ.')}), 403
+            return jsonify({'ok': False, 'error': 'pro_required', 'pro_required': True,
+                            'message': 'AI-агент со своим провайдером доступен на тарифах PRO и Ultra.'}), 403
+        if provider != 'Fracs AI' and _provider_cfg(provider).get('needs_key') and not api_key:
+            return jsonify({'ok': False, 'error': 'no_api_key',
+                            'message': 'На тарифе PRO сборка макета работает только через ваш собственный API-ключ. Откройте «Настроить →», выберите провайдера и вставьте ключ.'}), 400
         lines = []
         for m in (data.get('history') or [])[-20:]:
             if isinstance(m, dict) and str(m.get('role')) in ('user', 'assistant') and m.get('content'):
@@ -3800,10 +3812,18 @@ def register(app, base_url: str = 'http://127.0.0.1:8666') -> None:
             gate = fracs_ai_allowed()
             if not gate.get('allowed'):
                 return jsonify({'ok': False, 'error': str(gate.get('reason') or 'pro_required'),
-                                'pro_required': True})
+                                'pro_required': True}), 403
             if not _fracs_ai_ready():
-                return jsonify({'ok': False, 'error': _FRACS_DOWN})
+                return jsonify({'ok': False, 'error': _FRACS_DOWN}), 503
         else:
+            lic = _lic_mod()
+            st = lic.check() if lic else {}
+            if not st.get('ok'):
+                return jsonify({'ok': False, 'error': 'license', 'pro_required': True}), 402
+            if not _has_feature('ai_provider'):
+                return jsonify({'ok': False,
+                                'error': 'AI-агент со своим провайдером доступен на тарифах PRO и Ultra.',
+                                'pro_required': True}), 403
             if _provider_cfg(provider).get('needs_key') and not api_key:
                 return jsonify({'ok': False, 'error': 'no_api_key'}), 400
         res = _call_llm(provider, api_key, str(data.get('model', '')).strip(),
@@ -3826,19 +3846,24 @@ def register(app, base_url: str = 'http://127.0.0.1:8666') -> None:
         api_key = str(data.get('api_key', '')).strip()
         if not phrase:
             return jsonify({'ok': False, 'error': 'no_phrase'}), 400
+        lic = _lic_mod()
+        st = lic.check() if lic else {}
+        if not st.get('ok'):
+            return jsonify({'ok': False, 'error': 'license', 'pro_required': True}), 402
+        feats = [str(f).lower() for f in (st.get('features') or [])]
+        if 'ai_phrases' not in feats:
+            return jsonify({'ok': False,
+                            'error': 'Генерация поисковых фраз FracsAI доступна на тарифах PRO и Ultra.',
+                            'pro_required': True}), 403
         if provider == 'Fracs AI':
-            gate = fracs_ai_allowed()
-            if not gate.get('allowed'):
-                # Исключение для генератора фраз: он доступен и на PRO (фича 'ai_phrases').
-                # На PRO фразы делает встроенный Fracs AI, без своего API-ключа.
-                if 'ai_phrases' in _plan_features():
-                    gate = {'allowed': True}
-                else:
-                    return jsonify({'ok': False, 'error': str(gate.get('reason') or 'pro_required'),
-                                    'pro_required': True})
+            # На PRO допускается для генератора фраз (сервер пересобирает промт); на Ultra — полностью.
             if not _fracs_ai_ready():
-                return jsonify({'ok': False, 'error': _FRACS_DOWN})
+                return jsonify({'ok': False, 'error': _FRACS_DOWN}), 503
         else:
+            if 'ai_provider' not in feats:
+                return jsonify({'ok': False,
+                                'error': 'Использование своего провайдера доступно на тарифах PRO и Ultra.',
+                                'pro_required': True}), 403
             if _provider_cfg(provider).get('needs_key') and not api_key:
                 return jsonify({'ok': False, 'error': 'no_api_key'}), 400
         try:

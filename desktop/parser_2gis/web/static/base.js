@@ -13,12 +13,14 @@
 (function(){
   var $=function(id){return document.getElementById(id);};
   var esc=window.esc||function(s){return (s==null?'':String(s)).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
+  var safeUrl=function(u){u=(u==null?'':String(u)).trim();return /^https?:\/\//i.test(u)?u:'';};
   var FEATS=window.FRACS_FEATURES||[];
   /* «Собрать макет» — на PRO и Ultra: PRO собирает только через СВОЙ AI API-ключ
      (проверка ключа и сообщение — в aiRunFromCard), Ultra — на встроенном Fracs AI. */
   var hasLayout=function(){return FEATS.indexOf('ai_provider')>=0||FEATS.indexOf('fracs_ai')>=0||FEATS.indexOf('ai')>=0;};
-  /* «Отправить открытку» (Telegram Business) и встроенный Fracs AI — только Ultra. */
-  var hasUltra=function(){return FEATS.indexOf('business')>=0||FEATS.indexOf('fracs_ai')>=0||FEATS.indexOf('ai')>=0;};
+  /* «Отправить открытку» и рассылка через Telegram Business — только Ultra (tg_broadcast). */
+  var hasBroadcast=function(){return FEATS.indexOf('tg_broadcast')>=0||FEATS.indexOf('business')>=0;};
+  var hasFracsAi=function(){return FEATS.indexOf('fracs_ai')>=0||FEATS.indexOf('ai')>=0;};
   var hasOwners=function(){return FEATS.indexOf('owners')>=0;};
 
   var ICON={
@@ -165,7 +167,7 @@
       '<div class="box">'+
         '<button class="btn" id="baseRefresh">'+ICON.refresh+'Обновить базу</button>'+
         '<div class="hint">Карточки сохраняйте кнопкой «в Базу» в результатах парсинга. '+
-        (hasOwners()?'На вашем тарифе видна информация о владельцах.':'Информация о владельцах доступна на тарифе PRO.')+'</div>'+
+        (hasOwners()?'На вашем тарифе видна информация о владельцах.':'Информация о владельцах доступна на тарифах PRO и Ultra.')+'</div>'+
       '</div>'+
       '<div class="base-sec">'+
         '<h3>Telegram</h3>'+
@@ -240,10 +242,10 @@
   }
 
   function renderHead(count){
-    var bulk=(typeof hasUltra==='function'&&hasUltra())
+    var bulk=(typeof hasBroadcast==='function'&&hasBroadcast())
       ?'<button type="button" class="bulk" id="baseBulk" title="Отправить открытку/сообщение всем владельцам из Базы">Разослать владельцам</button>':'';
     return '<div class="base-head">'+
-      '<div><h2>База</h2><p>Сохранённые карточки и рассылка открыток через Telegram</p></div>'+
+      '<div><h2>База</h2><p>Сохранённые карточки'+(hasBroadcast()?' и рассылка открыток через Telegram':'')+'</p></div>'+
       '<div class="base-tools">'+bulk+
       '<span class="base-count" id="baseCount">'+count+' '+plural(count)+'</span>'+
       '<input id="baseSearch" type="search" placeholder="Поиск по базе…" autocomplete="off" value="'+esc(searchTerm||'')+'"></div>'+
@@ -265,15 +267,15 @@
        «Собрать макет» — PRO и Ultra (на PRO сборка идёт только через свой API-ключ,
        если он не подключён — AI-Агент покажет сообщение). «Отправить открытку» —
        только Ultra (Telegram Business). */
-    var acts='';
-    if(d.url)acts+='<a class="lnk gis" target="_blank" rel="noopener" href="'+esc(d.url)+'" title="Открыть карточку в 2ГИС">2ГИС</a>';
-    if(d.ymaps)acts+='<a class="lnk ya" target="_blank" rel="noopener" href="'+esc(d.ymaps)+'" title="Открыть карточку на Яндекс Картах">Яндекс</a>';
+    var acts='', gisHref=safeUrl(d.url), ymapsHref=safeUrl(d.ymaps);
+    if(gisHref)acts+='<a class="lnk gis" target="_blank" rel="noopener" href="'+esc(gisHref)+'" title="Открыть карточку в 2ГИС">2ГИС</a>';
+    if(ymapsHref)acts+='<a class="lnk ya" target="_blank" rel="noopener" href="'+esc(ymapsHref)+'" title="Открыть карточку на Яндекс Картах">Яндекс</a>';
     if(hasLayout()){
-      if(hasUltra()&&c.postcardBuilt){
+      if(hasBroadcast()&&c.postcardBuilt){
         acts+='<button class="send" data-id="'+esc(c.id)+'" data-name="'+esc(d.name||'')+'">'+ICON.send+'Отправить открытку</button>';
       }else{
         acts+='<button class="mk" data-id="'+esc(c.id)+'" title="AI соберёт макет сайта по этой карточке'
-          +(hasUltra()?' (Fracs AI)':' — только через ваш собственный API-ключ (Настроить → в AI-Агенте)')+'">'+ICON.layout+'Собрать макет</button>';
+          +(hasFracsAi()?' (Fracs AI)':' — только через ваш собственный API-ключ (Настроить → в AI-Агенте)')+'">'+ICON.layout+'Собрать макет</button>';
       }
     }
     acts+='<button class="del" data-del="'+esc(c.id)+'">'+ICON.trash+'Удалить</button>';
@@ -373,7 +375,7 @@
 
   function delCard(id){
     if(!confirm('Удалить карточку из Базы?'))return;
-    fetch('/api/cards/'+id,{method:'DELETE'}).then(function(r){return r.json()}).then(function(d){
+    fetch('/api/cards/'+encodeURIComponent(id),{method:'DELETE'}).then(function(r){return r.json()}).then(function(d){
       if(d&&d.ok){toast('Удалено');load();}else{toast('Не удалось удалить');}
     }).catch(function(){toast('Нет связи');});
   }
@@ -458,7 +460,7 @@
       if(!r){err.textContent='Укажите получателя: @username или номер телефона.';return;}
       if(!m){err.textContent='Введите сообщение.';return;}
       var goBtn=overlay.querySelector('.go'); goBtn.disabled=true; goBtn.textContent='Отправка…';
-      fetch('/api/cards/'+cardId+'/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({recipient:r,message:m})})
+      fetch('/api/cards/'+encodeURIComponent(cardId)+'/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({recipient:r,message:m})})
         .then(function(res){return res.json()}).then(function(d){
           if(d&&d.ok){overlay.remove();toast(d.message||'Открытка отправлена');load();}
           else{goBtn.disabled=false;goBtn.textContent='Отправить';err.textContent=(d&&d.message)||(d&&d.error)||'Не удалось отправить.';}
@@ -517,7 +519,7 @@
         var name=d.name||'без названия';
         goBtn.textContent='Отправка… ('+(i+1)+'/'+list.length+')';
         var tplText=m.replace(/\{company\}/g,name);
-        fetch('/api/cards/'+c.id+'/send',{method:'POST',headers:{'Content-Type':'application/json'},
+        fetch('/api/cards/'+encodeURIComponent(c.id)+'/send',{method:'POST',headers:{'Content-Type':'application/json'},
           body:JSON.stringify({recipient:recipientOf(c),message:tplText})})
           .then(function(res){return res.json()}).then(function(r){
             if(r&&r.ok)sent.push(name);

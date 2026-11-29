@@ -134,40 +134,81 @@ authRouter.post('/logout', (req, res) => {
   res.json({ ok: true });
 });
 
-/* ── Вход по email-коду (OTP): Resend / Supabase Auth / локальный fallback в dev ── */
+/* ── Вход по email-коду (OTP): Resend / Supabase Auth ── */
 
 const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]+\.[^\s@]{2,}$/;
 const CODE_RE = /^\d{6,8}$/;
 const normalizeEmail = (raw: string) => raw.trim().toLowerCase();
 
+const OTP_COOKIE = 'fracs_email_otp';
 const OTP_TTL_MS = 10 * 60_000;
-const localOtps = new Map<string, { hash: string; expiresAt: number; attempts: number }>();
 
-const hashOtp = (email: string, code: string) =>
-  crypto.createHmac('sha256', config.sessionSecret).update(`email-otp:${email}:${code}`).digest('hex');
+const signOtpToken = (p: string) =>
+  crypto.createHmac('sha256', config.sessionSecret).update('email-otp-cookie:' + p).digest('base64url');
 
-function issueLocalOtp(email: string): string {
-  const now = Date.now();
-  for (const [k, v] of localOtps) if (v.expiresAt < now) localOtps.delete(k);
+const hashOtp = (email: string, code: string, jti: string) =>
+  crypto.createHmac('sha256', config.sessionSecret).update(`email-otp:${jti}:${email}:${code}`).digest('hex');
+
+function issueEmailOtpChallenge(email: string): { code: string; cookieVal: string } {
   const code = String(crypto.randomInt(100000, 1000000));
-  localOtps.set(email, { hash: hashOtp(email, code), expiresAt: now + OTP_TTL_MS, attempts: 0 });
-  return code;
+  const jti = randomToken(16);
+  const exp = Date.now() + OTP_TTL_MS;
+  const payload = Buffer.from(JSON.stringify({ e: email, h: hashOtp(email, code, jti), j: jti, x: exp })).toString('base64url');
+  return { code, cookieVal: `${payload}.${signOtpToken(payload)}` };
 }
 
-function verifyLocalOtp(email: string, code: string): boolean {
-  const entry = localOtps.get(email);
-  if (!entry) return false;
-  if (Date.now() > entry.expiresAt || entry.attempts >= 5) {
-    localOtps.delete(email);
+function setOtpCookie(req: Request, res: Response, val: string) {
+  const { secure, sameSite } = cookieOpts(req);
+  res.append('Set-Cookie', `${OTP_COOKIE}=${val}; Path=/api/auth/email; HttpOnly; SameSite=${sameSite}; Max-Age=${OTP_TTL_MS / 1000}${secure ? '; Secure' : ''}`);
+}
+
+function clearOtpCookie(req: Request, res: Response) {
+  const { secure, sameSite } = cookieOpts(req);
+  res.append('Set-Cookie', `${OTP_COOKIE}=; Path=/api/auth/email; HttpOnly; SameSite=${sameSite}; Max-Age=0${secure ? '; Secure' : ''}`);
+}
+
+async function verifySignedOtpCookie(req: Request, res: Response, email: string, code: string): Promise<boolean> {
+  const raw = cookies(req.headers.cookie)[OTP_COOKIE];
+  if (!raw) return false;
+  const parts = raw.split('.');
+  if (parts.length !== 2 || !parts[0] || !parts[1]) return false;
+  const [payload, sig] = parts;
+  const expectedSig = signOtpToken(payload);
+  const sa = Buffer.from(sig);
+  const sb = Buffer.from(expectedSig);
+  if (sa.length !== sb.length || !crypto.timingSafeEqual(sa, sb)) return false;
+
+  let parsed: any;
+  try {
+    parsed = JSON.parse(Buffer.from(payload, 'base64url').toString());
+  } catch {
     return false;
   }
-  entry.attempts++;
-  const expected = hashOtp(email, code);
-  const a = Buffer.from(entry.hash);
-  const b = Buffer.from(expected);
-  const ok = a.length === b.length && crypto.timingSafeEqual(a, b);
-  if (ok || entry.attempts >= 5) localOtps.delete(email);
-  return ok;
+  const { e, h: otpHash, j: jti, x: exp } = parsed || {};
+  if (
+    typeof e !== 'string' ||
+    typeof otpHash !== 'string' ||
+    typeof jti !== 'string' ||
+    typeof exp !== 'number' ||
+    !/^[A-Za-z0-9_-]{8,64}$/.test(jti)
+  ) {
+    return false;
+  }
+  if (Date.now() > exp) {
+    clearOtpCookie(req, res);
+    return false;
+  }
+  if (e !== email) return false;
+
+  const expectedHash = hashOtp(email, code, jti);
+  const ha = Buffer.from(otpHash);
+  const hb = Buffer.from(expectedHash);
+  if (ha.length !== hb.length || !crypto.timingSafeEqual(ha, hb)) return false;
+
+  // Одноразовость jti во всех serverless-инстансах: повторное использование токена блокируется.
+  const unused = await rateLimit(`otp-used:${jti}`, 1, OTP_TTL_MS, true);
+  clearOtpCookie(req, res);
+  return unused;
 }
 
 const supabaseEmailReady = () => Boolean(config.supabaseUrl && config.supabaseKey);
@@ -241,12 +282,13 @@ authRouter.post('/email/start', h(async (req, res) => {
   if (!(await rateLimit(`auth-email-addr:${email}`, 5, 30 * 60_000, true))) return void res.status(429).json({ error: 'rate_limited', message: 'Слишком часто. Подождите немного — код уже летит.' });
 
   if (config.resendApiKey) {
-    const code = issueLocalOtp(email);
+    const { code, cookieVal } = issueEmailOtpChallenge(email);
     try {
       await resendSendOtp(email, code);
+      setOtpCookie(req, res, cookieVal);
       return void res.json({ ok: true, email });
     } catch (e: any) {
-      localOtps.delete(email);
+      clearOtpCookie(req, res);
       console.warn('[auth] email/start resend:', e?.message);
       return void res.status(502).json({ error: 'email_start_failed', message: 'Не удалось отправить код. Попробуйте позже.' });
     }
@@ -272,11 +314,14 @@ authRouter.post('/email/verify', h(async (req, res) => {
   if (!EMAIL_RE.test(email)) return void res.status(400).json({ error: 'bad_email', message: 'Введите корректный адрес эл. почты' });
   if (!CODE_RE.test(code)) return void res.status(400).json({ error: 'bad_code', message: 'Код — 6–8 цифр из письма' });
 
-  // Перебор кода делаем дорогим: 8 попыток за 10 минут на пару «IP+email».
+  // Перебор кода делаем дорогим: на пару «IP+email» и суммарно на email (failClosed=true).
   if (!(await rateLimit(`auth-email-verify:${req.ip}:${email}`, 8, 10 * 60_000, true))) return void res.status(429).json({ error: 'rate_limited', message: 'Слишком много попыток. Подождите 10 минут.' });
+  if (!(await rateLimit(`auth-email-addr-verify:${email}`, 12, 10 * 60_000, true))) return void res.status(429).json({ error: 'rate_limited', message: 'Слишком много попыток. Подождите 10 минут.' });
 
-  let ok = verifyLocalOtp(email, code);
-  if (!ok && supabaseEmailReady()) {
+  let ok = false;
+  if (config.resendApiKey) {
+    ok = await verifySignedOtpCookie(req, res, email, code);
+  } else if (supabaseEmailReady()) {
     try {
       ok = await supabaseOtpVerify(email, code);
     } catch (e) {

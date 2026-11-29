@@ -1,7 +1,6 @@
 import { config } from './config.ts';
 import type { SearchRecord } from './db.ts';
-import { cityTier, type City } from './cities.ts';
-import { hashStr, mulberry32, pick, rint } from './util.ts';
+import type { City } from './cities.ts';
 
 export interface MapsStats { total: number; withoutSite: number; withPhone: number }
 export interface MapsRow {
@@ -10,52 +9,6 @@ export interface MapsRow {
 }
 export interface TgStats { people: number; chats: number }
 export interface TgRow { id: string; username: string; name: string; chat: string; text: string; date: string; link: string }
-
-/** Демо-данных больше нет: если источник не подключён, поиск честно отвечает ошибкой. */
-export const mapsIsDemo = () => false;
-export const tgIsDemo = () => false;
-
-/* ── Демо для тех, у кого нет подписки (детерминированно от запроса) ── */
-const PREFIX = ['Профи', 'Мастер', 'Центр', 'Эксперт', 'Альфа', 'Гарант', 'Лидер', 'Вектор', 'Союз', 'Норма'];
-const STREETS = ['Ленина', 'Мира', 'Советская', 'Гагарина', 'Промышленная', 'Центральная', 'Школьная', 'Заводская', 'Кирова', 'Победы'];
-const NAMES = ['Алексей', 'Мария', 'Дмитрий', 'Анна', 'Сергей', 'Ольга', 'Иван', 'Елена', 'Андрей', 'Наталья'];
-const DEMO_CAP = 300;
-
-function demoMaps(niche: string, city: City): { stats: MapsStats } {
-  const r = mulberry32(hashStr(`${niche.toLowerCase().trim()}|${city.id}`));
-  const [lo, hi] = { big: [900, 2600], mid: [300, 950], small: [40, 320] }[cityTier(city)];
-  const total = rint(r, lo, hi);
-  const withoutSite = Math.round(total * (0.28 + r() * 0.24));
-  return { stats: { total, withoutSite, withPhone: Math.round(withoutSite * (0.7 + r() * 0.22)) } };
-}
-
-function demoMapsRow(rec: SearchRecord, i: number): MapsRow {
-  const r = mulberry32(hashStr(`${rec.seed}:${i}`));
-  const niche = rec.query.niche || 'Компания';
-  const share = rec.stats.withPhone / Math.max(1, rec.stats.withoutSite);
-  const d2 = () => String(rint(r, 0, 99)).padStart(2, '0');
-  return {
-    id: `demo-${i}`, name: `${niche[0].toUpperCase()}${niche.slice(1)} «${pick(r, PREFIX)}-${rint(r, 1, 99)}»`, category: niche,
-    address: `${rec.query.cityLabel?.split(',')[0] ?? ''}, ул. ${pick(r, STREETS)}, ${rint(r, 1, 120)}`,
-    phone: r() < share ? `+7 (900) 000-${d2()}-${d2()}` : null,
-    rating: Math.round((3.8 + r() * 1.2) * 10) / 10, reviews: rint(r, 3, 250), url: null,
-  };
-}
-
-function demoTg(phrase: string, days: number): { stats: TgStats } {
-  const r = mulberry32(hashStr(`${phrase.toLowerCase().trim()}|${days}`));
-  return { stats: { people: rint(r, 8, 140) * days, chats: rint(r, 4, 40) } };
-}
-
-function demoTgRow(rec: SearchRecord, i: number): TgRow {
-  const r = mulberry32(hashStr(`${rec.seed}:${i}`));
-  const username = `demo_user_${rint(r, 1000, 9999)}`;
-  return {
-    id: `demo-${i}`, username, name: pick(r, NAMES), chat: `Демо-чат ${rint(r, 1, rec.stats.chats)}`,
-    text: `Ищу: ${rec.query.phrase}. Кто может помочь? Пишите в личные сообщения.`,
-    date: new Date(Date.now() - r() * (rec.query.days ?? 3) * 86400000).toISOString(), link: `https://t.me/${username}`,
-  };
-}
 
 const SERPER = () => process.env.SERPER_API_KEY || '';
 const MIN_REVIEWS = Number(process.env.MIN_REVIEWS) || 3;
@@ -151,8 +104,7 @@ async function serperMaps(niche: string, city: City, deadline: number): Promise<
   return { stats: { total: all.size, withoutSite: rows.length, withPhone: rows.filter((r) => r.phone).length }, rows };
 }
 
-export async function searchMaps(niche: string, city: City, real: boolean): Promise<{ stats: MapsStats; rows?: MapsRow[] }> {
-  if (!real) return demoMaps(niche, city);
+export async function searchMaps(niche: string, city: City, _real = true): Promise<{ stats: MapsStats; rows: MapsRow[] }> {
   const deadline = Date.now() + 50000;
   if (config.mapsProvider === '2gis') {
     if (!config.gisKey) throw new Error('MAPS_PROVIDER=2gis требует GIS_API_KEY');
@@ -189,8 +141,7 @@ async function gisSearch(niche: string, city: City): Promise<{ stats: MapsStats;
   return { stats: { total, withoutSite: rows.length, withPhone: rows.length }, rows };
 }
 
-export async function searchTg(phrase: string, days: number, real: boolean): Promise<{ stats: TgStats; rows?: TgRow[] }> {
-  if (!real) return demoTg(phrase, days);
+export async function searchTg(phrase: string, days: number, _real = true): Promise<{ stats: TgStats; rows: TgRow[] }> {
   if (config.tgProvider !== 'http') throw new Error('Парсер Telegram не подключён: задайте TG_PROVIDER=http');
   let parserUrl = `${config.appUrl}/api/tg`;
   if (!process.env.VERCEL_URL && config.tgParserUrl) {
@@ -213,18 +164,15 @@ export async function searchTg(phrase: string, days: number, real: boolean): Pro
   };
 }
 
-export function summarize(kind: SearchRecord['kind'], stats: Record<string, number>, rows?: unknown[]) {
-  const rowsTotal = rows ? rows.length : Math.min(kind === 'maps' ? stats.withoutSite : stats.people, DEMO_CAP);
+export function summarize(_kind: SearchRecord['kind'], _stats: Record<string, number>, rows?: unknown[]) {
+  const rowsTotal = rows ? rows.length : 0;
   return { rowsTotal, head: rows ? rows.slice(0, 3) : undefined };
 }
 
 export const rowCount = (rec: SearchRecord): number => rec.rowsTotal;
 
 export function getRows(rec: SearchRecord, offset: number, limit: number): (MapsRow | TgRow)[] {
-  if (!rec.demo) return ((rec.rows ?? []) as (MapsRow | TgRow)[]).slice(offset, offset + limit);
-  const out: (MapsRow | TgRow)[] = [];
-  for (let i = offset; i < Math.min(offset + limit, rec.rowsTotal); i++) out.push(rec.kind === 'maps' ? demoMapsRow(rec, i) : demoTgRow(rec, i));
-  return out;
+  return ((rec.rows ?? []) as (MapsRow | TgRow)[]).slice(offset, offset + limit);
 }
 
-export const headRows = (rec: SearchRecord): (MapsRow | TgRow)[] => (rec.demo ? getRows(rec, 0, 3) : ((rec.head ?? []) as (MapsRow | TgRow)[]));
+export const headRows = (rec: SearchRecord): (MapsRow | TgRow)[] => ((rec.head ?? []) as (MapsRow | TgRow)[]);

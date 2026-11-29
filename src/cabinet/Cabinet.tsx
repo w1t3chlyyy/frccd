@@ -260,7 +260,11 @@ function ChannelsRequired({ onRetry }: { onRetry: () => void }) {
 export default function Cabinet() {
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [me, setMe] = useState<Me | null>(null);
-  const [plansOpen, setPlansOpen] = useState(false);
+  const [plansOpen, setPlansOpen] = useState(() => {
+    const p = new URLSearchParams(window.location.search);
+    return Boolean(p.get('plan') || p.get('renew'));
+  });
+  const [initialPlanId] = useState<string | null>(() => new URLSearchParams(window.location.search).get('plan'));
   const [paidBanner, setPaidBanner] = useState(false);
   // Вкладка кабинета: «Карты 2ГИС» (программа) или «База» (миниапп-просмотр карточек).
   // Кнопка «Открыть базу» в боте ведёт на /app?tab=base — открываем сразу Базу.
@@ -269,11 +273,13 @@ export default function Cabinet() {
   const [tab, setTab] = useState<'app' | 'base'>(() => {
     const p = new URLSearchParams(window.location.search);
     const t = p.get('tab');
-    if (t === 'base') {
+    if (t === 'base' || p.has('plan') || p.has('renew')) {
       p.delete('tab');
+      p.delete('plan');
+      p.delete('renew');
       const rest = p.toString();
       window.history.replaceState({}, '', '/app' + (rest ? `?${rest}` : ''));
-      return 'base';
+      return t === 'base' ? 'base' : 'app';
     }
     return 'app';
   });
@@ -346,7 +352,6 @@ export default function Cabinet() {
     return (
       <div className="ember-cabinet ember-login min-h-screen text-[#ffffff] font-sans antialiased">
         <LoginScreen onDone={refresh} />
-        {plansOpen && <PlansModal config={config} onClose={() => setPlansOpen(false)} onActivated={async () => { await refresh(); setPlansOpen(false); }} />}
       </div>
     );
   }
@@ -436,6 +441,7 @@ export default function Cabinet() {
       {plansOpen && (
         <PlansModal
           config={config}
+          initialPlanId={initialPlanId}
           onClose={() => setPlansOpen(false)}
           onActivated={async () => { await refresh(); setPlansOpen(false); }}
         />

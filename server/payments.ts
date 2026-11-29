@@ -1,8 +1,9 @@
 import crypto from 'node:crypto';
 import { config, loadTokenPacks } from './config.ts';
 import {
-  claimPayment, extendSubscription, findActivePromoCode, findPaymentByProviderId, getPlans, getUser, incrementPromoUse, insertPayment,
-  newId, aiTokensAdd, revertPayment, setPaymentProviderId, type PaymentRecord, type User,
+  claimPayment, extendSubscription, findActivePromoCode, findPaymentByProviderId, getActiveFeatures, getPlans, getUser,
+  incrementPromoUse, insertPayment, newId, aiTokensAdd, revertPayment, setPaymentPromo, setPaymentProviderId, takePaymentPromo,
+  type PaymentRecord, type User,
 } from './db.ts';
 import { type PromoCode } from './config.ts';
 import { notify } from './bot.ts';
@@ -42,6 +43,8 @@ async function activate(p: PaymentRecord) {
     if (!(await claimPayment(p.id))) return;
     try {
       await aiTokensAdd(user.id, pack.tokens);
+      const promoId = await takePaymentPromo(p.id).catch(() => null);
+      if (promoId) await incrementPromoUse(promoId).catch(() => {});
       await notify(user.tgId, `⚡️ Токены Fracs AI зачислены: +${pack.tokens.toLocaleString('ru-RU')}. Баланс не истекает — смотрите остаток в кабинете: ${config.appUrl}/app`);
     } catch (e) {
       await revertPayment(p.id);
@@ -54,6 +57,8 @@ async function activate(p: PaymentRecord) {
   if (!(await claimPayment(p.id))) return;
   try {
     const updated = await extendSubscription(user.id, plan.days, plan.id);
+    const promoId = await takePaymentPromo(p.id).catch(() => null);
+    if (promoId) await incrementPromoUse(promoId).catch(() => {});
     await notify(user.tgId, `✅ Подписка активна до ${new Date(updated.subscriptionUntil!).toLocaleDateString('ru-RU')}. Данные открыты в кабинете: ${config.appUrl}/app`);
   } catch (e) {
     await revertPayment(p.id);
@@ -84,6 +89,12 @@ export async function createPayment(
   promoCode?: string,
 ): Promise<{ paymentId: string; confirmationUrl?: string; activated?: boolean }> {
   const pack = loadTokenPacks().find((t) => t.id === planId);
+  if (pack) {
+    const feats = await getActiveFeatures(user);
+    if (!feats.includes('fracs_ai') && !feats.includes('ai')) {
+      throw Object.assign(new Error('Пакеты токенов Fracs AI доступны только на тарифе Ultra.'), { status: 403 });
+    }
+  }
   const plans = pack ? [] : await getPlans();
   const plan = pack ? undefined : plans.find((p) => p.id === planId);
   if (!pack && !plan) throw Object.assign(new Error('Неизвестный тариф'), { status: 400 });
@@ -112,8 +123,8 @@ export async function createPayment(
     paidAt: null,
   };
   await insertPayment(rec);
-  // Счёт создан — фиксируем использование промокода (лимит использований).
-  if (promo) await incrementPromoUse(promo.id);
+  // Сохраняем привязку промокода: usedCount увеличится только после успешной оплаты в activate().
+  if (promo) await setPaymentPromo(rec.id, promo.id);
 
   const returnUrl = config.appUrl.startsWith('https://') ? `${config.appUrl}/app?paid=1` : undefined;
 

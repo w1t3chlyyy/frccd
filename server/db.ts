@@ -225,25 +225,42 @@ export const isSubscribed = (u: User) => !!u.subscriptionUntil && Date.parse(u.s
 export async function getActiveFeatures(u: User): Promise<string[]> {
   if (isAdminTg(u.tgId)) return [...ALL_FEATURES];
   if (!isSubscribed(u)) return [];
-  if (!u.planId) return ['start'];   // подписчик без тарифа (legacy / /grant без planId) — даём Start, не пустой 'base'
+  const startFeatures = [...(PLANS.find((p) => p.id === 'start')?.features ?? ['base', 'telegram', 'cards'])];
+  if (!u.planId) return startFeatures;
   const plans = await getPlans();
   // Подписки, купленные до перехода на Start/PRO/Ultra: month/quarter = уровень Start.
   const planId = u.planId === 'month' || u.planId === 'quarter' ? 'start' : u.planId;
   const plan = plans.find((p) => p.id === planId);
-  return plan?.features ?? ['start'];   // неизвестный/устаревший planId — тоже Start (не пустой base)
+  return plan?.features ? [...plan.features] : startFeatures;
 }
 
 export async function extendSubscription(userId: string, days: number, planId?: string): Promise<User> {
   const u = await getUser(userId);
   if (!u) throw new Error('user not found');
   if (isAdminTg(u.tgId)) return u; // админу продлевать нечего
-  const base = isSubscribed(u) ? Date.parse(u.subscriptionUntil!) : Date.now();
+  const plans = await getPlans();
+  const rawCurId = u.planId === 'month' || u.planId === 'quarter' ? 'start' : (u.planId || 'start');
+  const nextPlanId = planId === 'month' || planId === 'quarter' ? 'start' : (planId ?? rawCurId);
+  const now = Date.now();
+  let base = now;
+  if (isSubscribed(u)) {
+    const remMs = Math.max(0, Date.parse(u.subscriptionUntil!) - now);
+    if (!planId || rawCurId === nextPlanId) {
+      base = now + remMs;
+    } else {
+      const curPlan = plans.find((p) => p.id === rawCurId) ?? PLANS.find((p) => p.id === 'start')!;
+      const nextPlan = plans.find((p) => p.id === nextPlanId);
+      const curRate = curPlan.days > 0 ? curPlan.priceRub / curPlan.days : 0;
+      const nextRate = nextPlan && nextPlan.days > 0 ? nextPlan.priceRub / nextPlan.days : 0;
+      const convertedMs = curRate > 0 && nextRate > 0 ? remMs * (curRate / nextRate) : 0;
+      base = now + Math.max(0, convertedMs);
+    }
+  }
   const until = new Date(base + days * 86400000).toISOString();
-  const nextPlanId = planId ?? u.planId ?? 'start';   // Б1: без тарифа — Start, не null (иначе features=['base'], ничего не работает)
 
   if (useSupabase) {
     const patch: Record<string, unknown> = { subscription_until: until };
-    if (planId !== undefined) patch.plan_id = nextPlanId;
+    if (planId !== undefined || !u.planId) patch.plan_id = nextPlanId;
     const r = await sb().from('users').update(patch).eq('id', userId).select('*').single();
     return userOf(check(r, 'extendSubscription'));
   }
@@ -784,6 +801,8 @@ export async function demoCreate(userId: string, html: string, slug?: string): P
       if (r.error) throw new Error(`[db] demoCreate: ${r.error.message}`);
       return want;
     }
+    const ex = memDemos.get(want);
+    if (ex && Date.now() - ex.at < DEMO_TTL_DAYS * 86400_000 && ex.userId !== userId) throw new Error('slug_taken');
     memDemos.set(want, { userId, html, at: Date.now() });
     return want;
   }
@@ -858,6 +877,17 @@ export async function cardSave(userId: string, data: any): Promise<string> {
   }
   memCards.set(id, { id, userId, createdAt: new Date().toISOString(), data, postcardData: null, demoSlug: null, postcardBuilt: false });
   return id;
+}
+
+export async function cardCount(userId: string): Promise<number> {
+  if (useSupabase) {
+    const r = await sb().from('cards').select('id', { count: 'exact', head: true }).eq('user_id', userId);
+    if (r.error) throw new Error(`[db] cardCount: ${r.error.message}`);
+    return r.count ?? 0;
+  }
+  let n = 0;
+  for (const c of memCards.values()) if (c.userId === userId) n++;
+  return n;
 }
 
 export async function cardList(userId: string): Promise<CardRecord[]> {
@@ -997,7 +1027,14 @@ export async function ping(): Promise<boolean> {
 
 /* ── тарифы (редактируются через админку в Telegram) ── */
 
-const clonePlans = (list: Plan[]): Plan[] => list.map((p) => ({ ...p }));
+function enforcePlanFeatures(list: Plan[]): Plan[] {
+  return list.map((p) => {
+    const codePlan = PLANS.find((d) => d.id === p.id);
+    return codePlan ? { ...p, features: [...(codePlan.features ?? [])] } : { ...p, features: [] };
+  });
+}
+
+const clonePlans = (list: Plan[]): Plan[] => enforcePlanFeatures(list);
 const PLANS_FILE = path.join(process.cwd(), 'data', 'plans.json');
 
 let memPlans: Plan[] | null = null;
@@ -1008,8 +1045,8 @@ function loadLocalPlans(): Plan[] {
     if (fs.existsSync(PLANS_FILE)) {
       const parsed = JSON.parse(fs.readFileSync(PLANS_FILE, 'utf-8'));
       if (Array.isArray(parsed) && parsed.length) {
-        memPlans = parsed;
-        return clonePlans(parsed);
+        memPlans = clonePlans(parsed);
+        return clonePlans(memPlans);
       }
     }
   } catch {
@@ -1023,7 +1060,7 @@ function saveLocalPlans(plans: Plan[]) {
   memPlans = clonePlans(plans);
   try {
     fs.mkdirSync(path.dirname(PLANS_FILE), { recursive: true });
-    fs.writeFileSync(PLANS_FILE, JSON.stringify(plans, null, 2), 'utf-8');
+    fs.writeFileSync(PLANS_FILE, JSON.stringify(memPlans, null, 2), 'utf-8');
   } catch {
     /* read-only fs (e.g. serverless) — остаётся в памяти */
   }
@@ -1045,11 +1082,12 @@ export async function getPlans(): Promise<Plan[]> {
 }
 
 export async function savePlans(plans: Plan[]): Promise<void> {
-  saveLocalPlans(plans);
+  const canonical = clonePlans(plans);
+  saveLocalPlans(canonical);
   if (useSupabase) {
     const r = await sb()
       .from('app_settings')
-      .upsert({ key: 'plans', value: plans, updated_at: new Date().toISOString() }, { onConflict: 'key' });
+      .upsert({ key: 'plans', value: canonical, updated_at: new Date().toISOString() }, { onConflict: 'key' });
     if (r.error) {
       console.warn('[db] savePlans supabase:', r.error.message);
     }
@@ -1073,13 +1111,13 @@ export async function updatePlan(
   const plans = await getPlans();
   const target = await findPlan(idOrIndex);
   if (!target) return null;
-  const next = plans.map((p) => {
+  const next = clonePlans(plans.map((p) => {
     if (p.id !== target.id) return p;
     const updated: Plan = { ...p, ...patch };
     if (!updated.description) delete updated.description;
     if (!updated.badge) delete updated.badge;
     return updated;
-  });
+  }));
   await savePlans(next);
   return next.find((p) => p.id === target.id) ?? null;
 }
@@ -1400,9 +1438,49 @@ export async function incrementPromoUse(id: string): Promise<void> {
   await savePromocodes(list);
 }
 
+const memPaymentPromos = new Map<string, string>();
+
+export async function setPaymentPromo(paymentId: string, promoId: string): Promise<void> {
+  memPaymentPromos.set(paymentId, promoId);
+  if (useSupabase) {
+    try {
+      const r = await sb().from('app_settings').select('value').eq('key', 'payment_promos').maybeSingle();
+      const map: Record<string, string> = r.data?.value && typeof r.data.value === 'object' && !Array.isArray(r.data.value)
+        ? { ...(r.data.value as Record<string, string>) }
+        : {};
+      map[paymentId] = promoId;
+      const keys = Object.keys(map);
+      if (keys.length > 500) {
+        for (const oldKey of keys.slice(0, keys.length - 500)) delete map[oldKey];
+      }
+      await sb().from('app_settings').upsert({ key: 'payment_promos', value: map, updated_at: new Date().toISOString() }, { onConflict: 'key' });
+    } catch { /* ignore */ }
+  }
+}
+
+export async function takePaymentPromo(paymentId: string): Promise<string | null> {
+  const memVal = memPaymentPromos.get(paymentId) ?? null;
+  memPaymentPromos.delete(paymentId);
+  if (useSupabase) {
+    try {
+      const r = await sb().from('app_settings').select('value').eq('key', 'payment_promos').maybeSingle();
+      const map: Record<string, string> = r.data?.value && typeof r.data.value === 'object' && !Array.isArray(r.data.value)
+        ? { ...(r.data.value as Record<string, string>) }
+        : {};
+      const promoId = typeof map[paymentId] === 'string' ? map[paymentId] : memVal;
+      if (Object.hasOwn(map, paymentId)) {
+        delete map[paymentId];
+        await sb().from('app_settings').upsert({ key: 'payment_promos', value: map, updated_at: new Date().toISOString() }, { onConflict: 'key' });
+      }
+      return promoId;
+    } catch { /* fallback to memVal */ }
+  }
+  return memVal;
+}
+
 /**
  * Публичная валидация промокода для кабинета: возвращает скидку или null.
- * Не инкрементирует usedCount — это делает createPayment после успешного создания счёта.
+ * Не инкрементирует usedCount — счётчик увеличивается после успешной оплаты.
  */
 export async function validatePromoCode(rawCode: string): Promise<{ discountPercent: number; code: string } | null> {
   const promo = await findActivePromoCode(rawCode);

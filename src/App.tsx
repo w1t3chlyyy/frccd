@@ -291,21 +291,22 @@ function Calculator() {
 type Plan = { id: string; title: string; days: number; priceRub: number; badge?: string; description?: string; features?: string[] };
 
 const NEW_FEATURES: [string, string][] = [
+  ['export_pro', 'Выгрузка XLSX и JSON'],
   ['owners', 'Владельцы компаний'],
   ['training', 'Обучение'],
-  ['ai_provider', 'AI со своим провайдером'],
+  ['ai_provider', 'AI-агент и «Собрать макет» (свой API)'],
   ['ai_phrases', 'Генерация фраз FracsAI'],
   ['fracs_ai', 'Встроенный Fracs AI'],
-  ['business', 'Бизнес-инструменты'],
+  ['tg_broadcast', 'Открытки и рассылка в Telegram Business'],
 ];
-const LOCKED_LABEL: Record<string, string> = { owners: 'Владельцы компаний', ai_provider: 'AI-агент' };
+const LOCKED_LABEL: Record<string, string> = { owners: 'Владельцы компаний', ai_provider: 'AI-агент и макеты' };
 const PLAN_SUB: Record<string, string> = { start: 'Карты и Telegram', pro: 'Для отдела продаж', ultra: 'Всё включено' };
 
 function planRows(plans: Plan[], i: number): { text: string; on: boolean }[] {
   const feats = plans[i].features ?? [];
   const prev = i > 0 ? plans[i - 1].features ?? [] : [];
   const rows: { text: string; on: boolean }[] = i === 0
-    ? [{ text: 'Контакты компаний и людей', on: true }, { text: 'Выгрузка CSV', on: true }]
+    ? [{ text: 'Контакты компаний и людей', on: true }, { text: 'Выгрузка CSV и HTML', on: true }]
     : [{ text: `Всё из ${plans[i - 1].title}`, on: true }];
   NEW_FEATURES.forEach(([code, label]) => { if (feats.includes(code) && !prev.includes(code)) rows.push({ text: label, on: true }); });
   if (i === 0) Object.entries(LOCKED_LABEL).forEach(([code, label]) => { if (!feats.includes(code)) rows.push({ text: label, on: false }); });

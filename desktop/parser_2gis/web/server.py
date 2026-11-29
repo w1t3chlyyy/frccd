@@ -229,23 +229,24 @@ def create_app():
                 return jsonify({'ok': False, 'error': 'bad_origin'}), 403
         return None
 
-    # ── Лицензия Fracs: без активной подписки API дашборда закрыт ──
+    # ── Лицензия Fracs: без активной подписки и актуальной версии API дашборда закрыт ──
     @app.before_request
     def _license_gate():
         path = request.path
         if path.startswith('/api/internal/trial/'):
             return None
-        # Публичные эндпоинты: статус лицензии, тарифы (чтобы пользователь мог оформить),
-        # и AI-Агент (использует собственный API-ключ пользователя, а не лицензию Fracs).
-        if path.startswith('/api/license') or path.startswith('/api/plans') or path.startswith('/api/ai/'):
+        # Статус лицензии и тарифы открыты, чтобы показать окно входа/обновления/оплаты.
+        if path.startswith('/api/license') or path.startswith('/api/plans'):
             return None
-        if path.startswith('/api/') and not path.startswith('/api/license'):
+        if path.startswith('/api/'):
             st = fracs_license.check()
             if st.get('update_required'):
                 return jsonify({'ok': False, 'error': 'update_required',
                                 'message': 'Вышло обновление программы. Скачайте новую версию — все данные сохранятся.',
                                 'latest_version': st.get('latest_version', ''),
                                 'download_url': st.get('download_url', '')}), 426
+            if path == '/api/ai/providers':
+                return None
             if not st.get('ok'):
                 return jsonify({'ok': False, 'error': 'license'}), 402
         return None
@@ -274,13 +275,13 @@ def create_app():
     # ── Подписки: 3 тарифа + продление. Прокси к /api/config сайта Fracs, fallback на встроенные.
     _FALLBACK_PLANS = [
         {'id': 'start', 'title': 'Start', 'days': 30, 'priceRub': 1800,
-         'badge': '', 'description': 'Парсинг Telegram и карт 2ГИС, база контактов, выгрузки CSV/HTML.'},
+         'badge': '', 'description': 'Парсинг Telegram и карт 2ГИС/Яндекс, База карточек, выгрузки CSV/HTML.'},
         {'id': 'pro', 'title': 'PRO', 'days': 30, 'priceRub': 2700,
          'badge': 'Владельцы + Обучение',
-         'description': 'Всё из «Start» + поиск владельцев, раздел «Обучение» и AI-агент со своим провайдером.'},
+         'description': 'Всё из «Start» + поиск владельцев, обучение, генератор фраз FracsAI (без API), AI-агент и «собрать макет» (свой API), XLSX/JSON.'},
         {'id': 'ultra', 'title': 'Ultra', 'days': 30, 'priceRub': 4500,
          'badge': 'Максимум',
-         'description': 'Всё из «PRO» + встроенный Fracs AI (отдельная кнопка в AI-агенте).'},
+         'description': 'Всё из «PRO» + встроенный Fracs AI (без своего ключа) и рассылка открыток в Telegram Business.'},
     ]
 
     @app.route('/api/plans')
@@ -418,7 +419,7 @@ def create_app():
             return jsonify({'ok': False, 'error': 'license'}), 402
         if 'training' not in (lic.get('features') or []):
             return jsonify({'ok': False, 'error': 'feature_required',
-                            'message': 'Раздел «Обучение» доступен на тарифе PRO.'}), 402
+                            'message': 'Раздел «Обучение» доступен на тарифах PRO и Ultra.'}), 402
         res = fracs_license.app_fetch('/api/app/training')
         if not res.get('ok'):
             return jsonify({'ok': False, 'error': res.get('error') or 'offline',
@@ -432,55 +433,94 @@ def create_app():
     # ключ для не-Fracs провайдеров); Ultra — то же на встроенном Fracs AI + после сборки
     # «отправить открытку» через бизнес-бота.
 
+    _CARD_ID_RE = re.compile(r'^[A-Za-z0-9_-]{1,64}$')
+
+    def _proxy_resp(res: Any):
+        st_code = res.get('status') if isinstance(res, dict) else None
+        if isinstance(st_code, int) and 400 <= st_code < 600 and not res.get('ok'):
+            return jsonify(res), st_code
+        return jsonify(res)
+
     @app.route('/api/cards', methods=['GET'])
     def api_cards_list():
         """Список карточек пользователя (База)."""
-        return jsonify(fracs_license.app_fetch('/api/app/cards', method='GET'))
+        return _proxy_resp(fracs_license.app_fetch('/api/app/cards', method='GET'))
 
     @app.route('/api/cards', methods=['POST'])
     def api_cards_save():
         """Сохранить карточку в Базу. Тело: {data: {name, address, contacts, owner, ...}}.
-        Только после ПОЛНОГО парсинга: 2ГИС (url) + Яндекс Карты (ymaps) + владельцы (owner)."""
+        Start — после 2ГИС (url) + Яндекс Карты (ymaps); PRO/Ultra — + владельцы (owner)."""
+        lic = fracs_license.check()
+        if not lic.get('ok'):
+            return jsonify({'ok': False, 'error': 'license'}), 402
+        feats = [str(f).lower() for f in (lic.get('features') or [])]
+        has_owners = 'owners' in feats
         data = request.get_json(force=True, silent=True) or {}
-        rec = data.get('data') or {}
+        rec = dict(data.get('data') or {})
         owner = rec.get('owner') or {}
-        if not (rec.get('url') and rec.get('ymaps')
-                and (owner.get('name') or owner.get('phone') or owner.get('email') or owner.get('inn'))):
+        if not (rec.get('url') and rec.get('ymaps')):
+            return jsonify({'ok': False, 'error': 'full_parse_required',
+                            'message': 'В Базу можно добавлять карточки только после парсинга '
+                                       '2ГИС и Яндекс Карт.'}), 400
+        if has_owners and not (owner.get('name') or owner.get('phone') or owner.get('email') or owner.get('inn')):
             return jsonify({'ok': False, 'error': 'full_parse_required',
                             'message': 'В Базу можно добавлять карточки только после полного '
                                        'парсинга: 2ГИС + Яндекс Карты + владельцы.'}), 400
-        return jsonify(fracs_license.app_fetch('/api/app/cards', payload=data))
+        if not has_owners:
+            rec.pop('owner', None)
+        payload = dict(data, data=rec)
+        return _proxy_resp(fracs_license.app_fetch('/api/app/cards', payload=payload))
 
     @app.route('/api/cards/<card_id>', methods=['DELETE'])
     def api_cards_delete(card_id):
         """Удалить карточку из Базы."""
-        return jsonify(fracs_license.app_fetch(f'/api/app/cards/{card_id}', method='DELETE'))
+        if not _CARD_ID_RE.fullmatch(card_id or ''):
+            return jsonify({'ok': False, 'error': 'bad_card_id'}), 400
+        return _proxy_resp(fracs_license.app_fetch(f'/api/app/cards/{card_id}', method='DELETE'))
 
     @app.route('/api/cards/<card_id>/postcard', methods=['POST'])
     def api_cards_postcard(card_id):
         """Загрузить открытку (base64 PNG) к карточке — после сборки макета AI-агентом.
-        Тело: {png: base64, demoSlug?: string}. Только Ultra."""
+        Тело: {png: base64, demoSlug?: string}. Доступно на PRO и Ultra."""
+        if not _CARD_ID_RE.fullmatch(card_id or ''):
+            return jsonify({'ok': False, 'error': 'bad_card_id'}), 400
         data = request.get_json(force=True, silent=True) or {}
-        return jsonify(fracs_license.app_fetch(f'/api/app/cards/{card_id}/postcard', payload=data))
+        return _proxy_resp(fracs_license.app_fetch(f'/api/app/cards/{card_id}/postcard', payload=data))
 
     @app.route('/api/cards/<card_id>/send', methods=['POST'])
     def api_cards_send(card_id):
         """Отправить открытку через Telegram Business (от имени пользователя).
         Тело: {recipient, message}. Только Ultra + Premium + business_connection."""
+        if not _CARD_ID_RE.fullmatch(card_id or ''):
+            return jsonify({'ok': False, 'error': 'bad_card_id'}), 400
+        lic = fracs_license.check()
+        if not lic.get('ok'):
+            return jsonify({'ok': False, 'error': 'license'}), 402
+        feats = [str(f).lower() for f in (lic.get('features') or [])]
+        if 'tg_broadcast' not in feats and 'business' not in feats:
+            return jsonify({'ok': False, 'error': 'ultra_required',
+                            'message': 'Telegram-рассылка и отправка открыток доступны только на тарифе Ultra.'}), 403
         data = request.get_json(force=True, silent=True) or {}
-        return jsonify(fracs_license.app_fetch(f'/api/app/cards/{card_id}/send', payload=data))
+        return _proxy_resp(fracs_license.app_fetch(f'/api/app/cards/{card_id}/send', payload=data))
 
     @app.route('/api/cards/send-report', methods=['POST'])
     def api_cards_send_report():
         """Отчёт о массовой рассылке — сообщением в бота пользователя (Ultra).
         Тело: {total, sent, failed: [{name, reason}]}."""
+        lic = fracs_license.check()
+        if not lic.get('ok'):
+            return jsonify({'ok': False, 'error': 'license'}), 402
+        feats = [str(f).lower() for f in (lic.get('features') or [])]
+        if 'tg_broadcast' not in feats and 'business' not in feats:
+            return jsonify({'ok': False, 'error': 'ultra_required',
+                            'message': 'Telegram-рассылка доступна только на тарифе Ultra.'}), 403
         data = request.get_json(force=True, silent=True) or {}
-        return jsonify(fracs_license.app_fetch('/api/app/cards/send-report', payload=data))
+        return _proxy_resp(fracs_license.app_fetch('/api/app/cards/send-report', payload=data))
 
     @app.route('/api/business/state', methods=['GET'])
     def api_business_state():
         """Статус подключения Telegram Business: {connected, isPremium, botUsername, hasUltra}."""
-        return jsonify(fracs_license.app_fetch('/api/app/business/state', method='GET'))
+        return _proxy_resp(fracs_license.app_fetch('/api/app/business/state', method='GET'))
 
     @app.route('/api/stop', methods=['POST'])
     def api_stop():
@@ -586,11 +626,16 @@ def create_app():
 
     @app.route('/api/download')
     def api_download():
-        if not fracs_license.check(force=True).get('ok'):
+        lic = fracs_license.check(force=True)
+        if not lic.get('ok'):
             return jsonify({'ok': False, 'error': 'license'}), 402
         fmt = request.args.get('format', 'csv')
         if fmt not in _DOWNLOAD_NAMES:
             return jsonify({'ok': False, 'error': 'Неизвестный формат'}), 400
+        feats = [str(f).lower() for f in (lic.get('features') or [])]
+        if fmt in ('xlsx', 'json') and 'export_pro' not in feats:
+            return jsonify({'ok': False, 'error': 'pro_required',
+                            'message': 'Выгрузка в XLSX и JSON доступна на тарифах PRO и Ultra.'}), 403
         if not job.count:
             return jsonify({'ok': False, 'error': 'Нет данных'}), 400
 
@@ -615,11 +660,16 @@ def create_app():
 
     @app.route('/api/history/<hid>/download')
     def api_history_download(hid):
-        if not fracs_license.check(force=True).get('ok'):
+        lic = fracs_license.check(force=True)
+        if not lic.get('ok'):
             return jsonify({'ok': False, 'error': 'license'}), 402
         fmt = request.args.get('format', 'csv')
         if fmt not in _DOWNLOAD_NAMES:
             return jsonify({'ok': False, 'error': 'Неизвестный формат'}), 400
+        feats = [str(f).lower() for f in (lic.get('features') or [])]
+        if fmt in ('xlsx', 'json') and 'export_pro' not in feats:
+            return jsonify({'ok': False, 'error': 'pro_required',
+                            'message': 'Выгрузка в XLSX и JSON доступна на тарифах PRO и Ultra.'}), 403
         docs = history.docs(hid)
         if not docs:
             return jsonify({'ok': False, 'error': 'Запись не найдена'}), 404
