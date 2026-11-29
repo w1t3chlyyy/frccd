@@ -5,7 +5,7 @@ import { getUser, isAdminTg, getActiveFeatures, getTraining, isSubscribed, rateL
 import { requireAuth } from './auth.ts';
 import { searchTg } from './providers.ts';
 import { cleanText } from './util.ts';
-import { checkChannelSubs, businessSendPhoto, businessSendMessage, notify, publicUrl } from './bot.ts';
+import { checkChannelSubs, businessSendPhoto, businessSendMessage, notify, notifyWithBanner, publicUrl } from './bot.ts';
 import { createPayment, type PaymentMethod } from './payments.ts';
 import { DESIGN_VERSION, DESIGN_LIBRARIES, FRACS_DESIGN_SYSTEM } from './aiDesign.ts';
 
@@ -261,7 +261,10 @@ const AI_LIMITS = {
   dailyComplexity: envNum('AI_DAILY_COMPLEXITY', 250),  // бюджет сложности сайтов/чата на окно
   dailyPhrases: envNum('AI_DAILY_PHRASES', 500),        // отдельный щедрый лимит для генерации фраз Telegram
   perDayWindowMs: envNum('AI_USER_DAY_WINDOW_MS', 10 * 3_600_000), // окно сброса — 10 часов
-  dailyTokens: envNum('AI_DAILY_TOKENS', 2_500_000),    // увеличенная включённая дневная квота токенов
+  // Токены Fracs AI (RusApix): у обычных пользователей безлимита нет — только щедрый лимит
+  // «1 млн токенов за окно». Исчерпал окно → блок до его сброса (6 часов). Админу — безлимит.
+  tokenBudget: envNum('AI_USER_TOKEN_BUDGET', 1_000_000),          // включённый лимит токенов на окно
+  tokenWindowMs: envNum('AI_USER_TOKEN_WINDOW_MS', 6 * 3_600_000), // окно лимита токенов — 6 часов
   userDailyUsd: envNum('AI_USER_DAILY_USD', 20),        // потолок расходов на бесплатной дневной квоте
   globalDailyUsd: envNum('AI_GLOBAL_DAILY_USD', 250),   // аварийный предохранитель: общий бюджет в сутки
   maxTokens: envNum('AI_MAX_TOKENS', 12000),            // потолок ответа модели
@@ -899,22 +902,30 @@ appRouter.post('/ai', h(async (req, res) => {
     cxConsumed = true;
   }
 
-  // 2) Лимит по токенам: включённая дневная квота + купленные пакеты (пакеты не истекают).
+  // 2) Лимит по токенам: щедрое окно — 1 млн токенов Fracs AI (RusApix) за 6 часов.
+  //    Оценку worstTokens резервируем в окне заранее; после ответа модели списываем фактический расход.
+  //    Купленные пакеты не истекают и добавляются к окну. Админ — без лимитов.
   const worstTokens = Math.round(totalInChars / 3.5) + complexity.reserveOutputTokens;
-  const tokensAllowed = AI_LIMITS.dailyTokens + balance;
-  if (!isAdmin && usage.userTokens + worstTokens > tokensAllowed) {
-    if (cxConsumed) await refundBudgetWindow(cxKey, cxCost);
-    const left = Math.max(0, tokensAllowed - usage.userTokens);
-    const nextUtcMidnight = new Date();
-    nextUtcMidnight.setUTCHours(24, 0, 0, 0);
-    return void res.status(429).json({
-      ok: false,
-      error: 'quota_tokens',
-      resetAt: nextUtcMidnight.getTime(),
-      message: `Дневной лимит токенов Fracs AI исчерпан (включено ${AI_LIMITS.dailyTokens.toLocaleString('ru-RU')}/сутки). Докупите токены прямо в программе — они не истекают.`,
-      tokensLeft: left,
-      buyUrl: `${config.appUrl}/app`,
-    });
+  const tokensAllowed = AI_LIMITS.tokenBudget + balance;
+  let tokReserved = 0;      // сколько зарезервировано в окне до запроса (списываем фактический расход после ответа)
+  let tokUsedBefore = 0;    // сколько было израсходовано в окне до этого запроса
+  if (!isAdmin) {
+    const tw = await consumeBudgetWindow(`ai-tok-6h:${uid}`, worstTokens, tokensAllowed, AI_LIMITS.tokenWindowMs, true);
+    if (!tw.allowed) {
+      if (cxConsumed) await refundBudgetWindow(cxKey, cxCost);
+      const resetAt = tw.resetAt || (Date.now() + AI_LIMITS.tokenWindowMs);
+      const hours = Math.max(1, Math.ceil((resetAt - Date.now()) / 3_600_000));
+      return void res.status(429).json({
+        ok: false,
+        error: 'quota_tokens',
+        resetAt,
+        tokensLeft: 0,
+        message: `Лимит Fracs AI исчерпан: ${AI_LIMITS.tokenBudget.toLocaleString('ru-RU')} токенов за 6 часов. Обновление примерно через ${hours} ч — или докупите токены прямо в программе (они не истекают).`,
+        buyUrl: `${config.appUrl}/app`,
+      });
+    }
+    tokReserved = worstTokens;
+    tokUsedBefore = Math.max(0, tw.used - worstTokens);
   }
 
   // 3) Бюджет в долларах: по пользователю и общий (предохранители от дорогих моделей).
@@ -1189,10 +1200,12 @@ appRouter.post('/ai', h(async (req, res) => {
           : (promptTok * usedIn + compTok * usedOut) / 1e6;
         await aiUsageAdd(uid, tokens, cost);
         if (!isAdmin) {
-          // Списание с купленного баланса: только дельта, на которую текущий запрос вышел за дневную квоту.
-          const prevOver = Math.max(0, usage.userTokens - AI_LIMITS.dailyTokens);
-          const nextOver = Math.max(0, usage.userTokens + tokens - AI_LIMITS.dailyTokens);
-          const over = Math.max(0, nextOver - prevOver);
+          // 6-часовое окно токенов: снимаем резерв оценки (worstTokens) и списываем фактический расход.
+          const refund = tokReserved - tokens;
+          if (refund > 0) await refundBudgetWindow(`ai-tok-6h:${uid}`, refund).catch(() => {});
+          // Списание с купленного баланса: только дельта, на которую фактический расход
+          // вышел за включённый лимит окна (1 млн токенов).
+          const over = Math.max(0, tokUsedBefore + tokens - AI_LIMITS.tokenBudget);
           if (over > 0) await aiTokensSpend(uid, over).catch((e) => console.error('[ai] tokens spend failed:', e));
         }
       } catch (e) { console.error('[ai] usage write failed:', e); }
@@ -1266,22 +1279,27 @@ appRouter.get('/ai/usage', h(async (req, res) => {
   try {
     const uid = String(gate.user.id);
     const emptyUsage = { userRequests: 0, userCostUsd: 0, userTokens: 0, totalRequests: 0, totalCostUsd: 0, totalTokens: 0 };
-    const [usage, balance, cx, px] = await Promise.all([
+    const [usage, balance, cx, px, tw] = await Promise.all([
       isAdmin ? aiUsageToday(uid).catch(() => emptyUsage) : aiUsageToday(uid),
       isAdmin ? aiTokensGet(uid).catch(() => 0) : aiTokensGet(uid),
       getBudgetWindow(`ai-cx-day:${uid}`).catch(() => ({ used: 0, resetAt: 0 })),
       getBudgetWindow(`ai-phrase-day:${uid}`).catch(() => ({ used: 0, resetAt: 0 })),
+      isAdmin ? Promise.resolve({ used: 0, resetAt: 0 }) : getBudgetWindow(`ai-tok-6h:${uid}`).catch(() => ({ used: 0, resetAt: 0 })),
     ]);
-    const allowed = AI_LIMITS.dailyTokens + balance;
+    const allowed = AI_LIMITS.tokenBudget + balance;
     res.json({
       ok: true,
       now: Date.now(),
       unlimited: isAdmin,
-      dailyIncluded: isAdmin ? null : AI_LIMITS.dailyTokens,
+      // Окно токенов: 1 млн Fracs AI (RusApix) за 6 часов; купленные пакеты добавляются к окну.
+      dailyIncluded: isAdmin ? null : AI_LIMITS.tokenBudget,
+      tokenWindowMs: isAdmin ? null : AI_LIMITS.tokenWindowMs,
+      windowUsed: isAdmin ? null : tw.used,
       usedToday: usage.userTokens,
       requestsToday: usage.userRequests,
       balance,
-      tokensLeft: isAdmin ? null : Math.max(0, allowed - usage.userTokens),
+      tokensLeft: isAdmin ? null : Math.max(0, allowed - tw.used),
+      tokensResetAt: isAdmin ? null : (tw.resetAt || null),
       dailyComplexityLimit: isAdmin ? null : AI_LIMITS.dailyComplexity,
       complexityUsed: cx.used,
       complexityLeft: isAdmin ? null : Math.max(0, AI_LIMITS.dailyComplexity - cx.used),
@@ -1481,8 +1499,8 @@ appRouter.post('/cards', h(async (req, res) => {
     // «новая карточка в базе» с инлайн-кнопкой «Открыть базу» (миниапп, та же База).
     if (a.user.tgId != null) {
       const name = String(data.name || '').trim();
-      notify(a.user.tgId, `🗂 Новая карточка в Базе${name ? `: «${name}»` : ''}.\nВсего карточек в Базе: ${((await cardList(a.user.id).catch(() => [] as any[])) as any[]).length}`,
-        { reply_markup: { inline_keyboard: [[{ text: '🗂 Открыть базу', web_app: { url: `${publicUrl()}/app?tab=base` } }]] } }).catch(() => { /* не мешаем сохранению */ });
+      notifyWithBanner(a.user.tgId, `🗂 Новая карточка в Базе${name ? `: «${name}»` : ''}.\nВсего карточек в Базе: ${((await cardList(a.user.id).catch(() => [] as any[])) as any[]).length}`,
+        { reply_markup: { inline_keyboard: [[{ text: '🗂 Открыть базу', web_app: { url: `${publicUrl()}/app?tab=base` } }]] } }, 'base').catch(() => { /* не мешаем сохранению */ });
     }
     res.json({ ok: true, id });
   } catch (e: any) {
@@ -1631,9 +1649,9 @@ appRouter.post('/cards/send-report', h(async (req, res) => {
     lines.push(`Не доставлено: ${failed.length}`, '',
       failed.slice(0, 15).map((f: any) => `• ${f.name}${f.reason ? ` — ${f.reason}` : ''}`).join('\n'));
   }
-  notify(a.user.tgId, lines.join('\n'), {
+  notifyWithBanner(a.user.tgId, lines.join('\n'), {
     reply_markup: { inline_keyboard: [[{ text: '🗂 Открыть базу', web_app: { url: `${publicUrl()}/app?tab=base` } }]] },
-  });
+  }, 'mail');
   res.json({ ok: true });
 }));
 

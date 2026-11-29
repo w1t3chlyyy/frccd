@@ -1,89 +1,139 @@
-# Fracs — редизайн (ЧБ + оранжевый)
+# Fracs — платформа лидогенерации
 
-Что изменилось в этой сборке:
+Веб-платформа + Telegram-бот + десктопный парсер для поиска клиентов по 2GIS и Telegram,
+ведения базы контактов, рассылки открыток через Telegram Business и генерации контента
+с помощью Fracs AI.
 
-- **Палитра**: убран весь коричневый. Фон везде чёрный (`#000`/`#0a0a0a`/`#111`),
-  поверхности — нейтрально-серые (`#161616`/`#1f1f1f`), текст — белый/серый
-  (`#fff`/`#ccc`/`#888`/`#666`). Оранжевый (`#F26522`) — только для акцентов:
-  кнопки, активные элементы, статус-пометки.
-- **Хиро-блок сайта** (`src/HalftoneFlowHero.tsx`) не трогали — он сохраняет свою
-  прежнюю композицию.
-- **Все эмодзи заменены на иконки**: в программе — на инлайн SVG (lucide-стиль),
-  в кабинете и на сайте — на `lucide-react`.
-- **Окно активации программы → окно подписок**: вместо ввода одного ключа
-  показывается 3 тарифа (Старт / PRO / Бизнес) с кнопкой «Оформить», которая
-  открывает кабинет на сайте. Активную подписку видно сразу, есть кнопка
-  «Продлить». Ввод ключа вручную спрятан под ссылкой «Уже есть ключ?».
+## Что умеет
 
-## AI-Агент — теперь с бэкендом
+- **Поиск по 2GIS** (`MAPS_PROVIDER=2gis`): организации города по нише — телефон, рейтинг,
+  отзывы, наличие сайта/соцсетей. Демо-данных больше нет: если источник не подключён, поиск
+  честно отвечает ошибкой.
+- **Поиск по Telegram** (`TG_PROVIDER`): люди и чаты по ключевым словам через внешний
+  парсер-воркер (`TG_PARSER_URL`, ключ `TG_PARSER_KEY`).
+- **База**: карточки лидов с полями (имя, город, контакты, ниша и т.д.), история парсинга,
+  импорт результатов поиска в карточки.
+- **Рассылка открыток**: персональные PNG-открытки отправляются в чаты от имени пользователя
+  через Telegram Business (`business_connection_id`); отчёт о рассылке приходит в бот.
+- **Fracs AI**: генерация сайтов-визиток (ZIP+PNG), текстов и фраз для открыток.
+  Основной движок — RusApix (OpenAI-совместимый шлюз, баланс в рублях), резервные —
+  OpenRouter и Ollama.
+- **Telegram-бот**: вход по одноразовому коду (`/start`), линки на Mini App (личный кабинет),
+  уведомления («новая карточка в Базе», отчёты о рассылке, напоминания о подписке).
+- **Личный кабинет (SPA `/app`)**: поиск, база, открытки, обучение (тренировки), тарифы,
+  пакеты токенов, история.
+- **Платежи**: CryptoBot и xRocket (автоопределение режима legacy/Pay API по формату ключа),
+  тарифы, промокоды, пакеты токенов.
 
-Программный AI-Агент получил реальный бэкенд (`desktop/parser_2gis/web/ai_agent.py`):
-
-1. Пользователь вставляет свой API-ключ (Z.ai / OpenAI / Anthropic) и пишет промт.
-2. `POST /api/ai/start` запускает фоновую задачу: агент обращается к LLM и
-   генерирует одностраничный сайт.
-3. `GET /api/ai/preview/<job_id>` отдаёт готовый HTML на localhost — пользователь
-   видит превью.
-4. `POST /api/ai/approve/<job_id>` — после одобрения агент собирает:
-   - **ZIP** (`site.zip`) с `index.html` и `README.md` — готов выложить на любой
-     статический хостинг;
-   - **PNG-открытку** (`postcard.png`, 720×1020) с QR-кодом, ведущим на превью,
-     и краткой выжимкой промта.
-5. `GET /api/ai/download/<job_id>?type=zip|png` отдаёт файлы на скачивание.
-6. `POST /api/ai/test` пингует связку «ключ → модель → нейросеть».
-
-Все маршруты AI-Агента (`/api/ai/*`) и `/api/plans` публичные — они не требуют
-лицензии Fracs, потому что AI работает на ключе пользователя, а тарифы нужны
-до оплаты.
-
-## Что где лежит
+## Архитектура
 
 ```
-desktop/parser_2gis/web/
-  static/index.html        — переписанный UI программы (ЧБ + оранжевый, иконки, AI-чат, модалка подписок)
-  static/tg.js             — панель Telegram без эмодзи, в новой палитре
-  static/logo.png          — лого (без изменений)
-  server.py                — добавлены /api/plans и регистрация ai_agent; лицензия не пускает только парсинг
-  ai_agent.py              — НОВЫЙ модуль: LLM-вызовы, превью, ZIP, PNG-открытка с QR
-src/
-  index.css                — ember-токены переделаны в чёрно-белые
-  App.tsx                  — хиро не трогали, остальное в ЧБ + оранжевый
-  Offer.tsx, Privacy.tsx, Terms.tsx — юридические страницы переведены на тёмную тему
-  cabinet/*.tsx            — кабинет в новой палитре
-  cabinet/gis/RecordCard.tsx — эмодзи 📞🌐✉ заменены на lucide Phone/Globe/Mail
-  cabinet/gis/i18n.ts      — убраны ✓ из переводов «Хабарластық» / «Связались»
-  HalftoneFlowHero.tsx     — без изменений
+src/          — SPA: лендинг (React 19 + Vite 8 + Tailwind 4), кабинет в src/cabinet
+server/       — Express-бэкенд (TypeScript, ESM), собирается esbuild
+  app.ts      — сборка приложения: статика, вебхук бота, /api/*, /v/:id (редиректы)
+  appRoutes.ts— эндпоинты кабинета: /api/app/* (карточки, поиск, AI, обучение, тарифы)
+  aiDesign.ts — генерация сайтов-визиток Fracs AI
+  patches/    — AI-прокси и AI-дизайн (подключаются к appRoutes)
+  bot.ts      — Telegram-бот: polling или webhook, баннеры, бизнес-открытки
+  auth.ts     — вход по Telegram initData и одноразовым кодам (email/Resend)
+  payments.ts — CryptoBot / xRocket
+  providers.ts— источники данных (2GIS, Telegram, демо для новичков)
+  db.ts       — доступ к Supabase (Postgres)
+  cron.ts     — очистка просроченных токенов/поисков, напоминания о подписке
+  config.ts   — все переменные окружения в одном месте
+api/index.js  — serverless-точка входа (Vercel) из server/vercel.ts
+dev-server.ts — Node-сервер (статика dist/ + API + бот), собирается в server.js
+supabase/     — SQL-миграции: users, login_tokens, searches, trial_usage, payments,
+                rate_limits, app_settings, cards, ai_tokens, ai_usage, demos
+desktop/      — десктопный парсер (Python): форк parser-2gis + trial_worker.py,
+                Dockerfile.worker для парсер-воркера, tests
+scripts/      — set-webhook.mjs (установка webhook бота), gen-tg-session.py
+public/       — статика: admin.html/admin.js (админка), assets, 2gis
 ```
 
-## Скриншоты
-
-В `download/program-ui/screenshots/`:
-
-- `parse.png` — вкладка «Парсинг 2ГИС»
-- `telegram.png` — вкладка «Telegram»
-- `training.png` — вкладка «Обучение»
-- `ai-agent.png` — вкладка «AI-Агент» (исходное состояние)
-- `ai-agent-after-send.png` — AI-Агент после отправки промта: появились
-  кнопки «Открыть превью» и «Одобрить и собрать»
-- `license.png` — модалка подписки (3 тарифа)
-- `postcard-sample.png` — пример PNG-открытки с QR-кодом, которую собирает AI-Агент
-
-## Как запустить программу локально
+## Запуск
 
 ```bash
-cd desktop
-pip install -r requirements.txt
-python -m parser_2gis --web      # откроет http://127.0.0.1:8666/
+npm install
+# применить схему БД: psql $SUPABASE_URL -f supabase/schema.sql (+ остальные .sql)
+npm run dev          # разработка: tsx dev-server.ts
+npm run build        # vite build + api/index.js + server.js
+npm start            # production: NODE_ENV=production node server.js
+npm run webhook:set  # установить webhook бота (нужен APP_URL + секрет)
 ```
 
-Flask должен быть установлен (`pip install Flask qrcode Pillow requests`).
+## Переменные окружения
 
-## Как проверить AI-Агент без программы
+**Ядро**: `APP_URL`, `PORT`, `NODE_ENV`, `SESSION_SECRET`, `EXTRA_ORIGINS`,
+`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `DATA_FILE` (fallback-хранилище без БД).
 
-```bash
-python3 /home/z/my-project/scripts/prog_mock_server_v2.py   # http://127.0.0.1:8667/
-```
+**Telegram**: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_BOT_MODE`
+(`polling`|`webhook`), `TELEGRAM_WEBHOOK_SECRET`, `REQUIRED_CHANNELS` (проверка подписки),
+`ADMIN_TG_ID`, `ADMIN_TG_USERNAME`, `SUPPORT_TG_USERNAME`.
 
-Мок-сервер отдаёт редизайн index.html и стабы для всех API: license=ok pro,
-plans=3 тарифа, generator=реальные данные, training=2 урока, tg/search=2 строки,
-ai/start+status+approve=рабочий флоу с превью и скачиванием ZIP+PNG.
+**Баннеры бота — свой на каждое сообщение** (см. ниже): `BOT_BANNER_START_URL`,
+`BOT_BANNER_MAIL_URL`, `BOT_BANNER_BASE_URL`.
+
+**Источники данных**: `MAPS_PROVIDER` (`mock`|`2gis`), `GIS_API_KEY`, `MAPS_WORKER_URL`,
+`MAPS_WORKER_TOKEN`, `TG_PROVIDER`, `TG_PARSER_URL`, `TG_PARSER_KEY`, `DEMO_MAX_ACTIVE`,
+`DEMO_PER_DAY`, `DAILY_SEARCH_LIMIT`, `SEARCH_RETENTION_DAYS`.
+
+**Fracs AI**: `RUSAPIX_API_KEY`, `RUSAPIX_BASE_URL`, `RUSAPIX_BUILD_MODEL`
+(по умолчанию `openai/gpt-6.1-terra,openai/gpt-6-luna`), `RUSAPIX_FAST_MODEL`
+(`deepseek/deepseek-v4.1-flash`), `FRACS_AI_BACKEND` (`ollama`|`openrouter`),
+`OPENROUTER_API_KEY`, `OPENROUTER_FREE_MODEL`, `OLLAMA_URL`, `OLLAMA_API_KEY`,
+`QWEN_API_KEY`, `QWEN_BASE_URL`, `QWEN_MODEL`, `COHERE_API_KEY`,
+`AI_USER_TOKEN_BUDGET` (по умолчанию 1 000 000), `AI_USER_TOKEN_WINDOW_MS`
+(по умолчанию 6 часов), `AI_TOKEN_PACKS`.
+
+**Платежи**: `PAYMENT_PROVIDER`, `CRYPTOBOT_API_TOKEN`, `XROCKET_API_KEY`,
+`XROCKET_API_VERSION`, `XROCKET_WEBHOOK_TOKEN`, `USDT_RUB_RATE`.
+
+**Прочее**: `RESEND_API_KEY`, `RESEND_FROM` (email-коды), `CRON_SECRET`,
+`APP_MIN_VERSION`, `APP_LATEST_VERSION`.
+
+## Баннеры в боте — свой баннер на каждое сообщение
+
+Три вида сообщений отправляются с баннером (текст — в подписи; текст длиннее
+1024 символов уходит отдельным сообщением после картинки):
+
+| Сообщение | Метод | Файл в `public/` | env |
+| --- | --- | --- | --- |
+| `/start` (приветствие) | `sendAnimation` (GIF) | `banner-start.gif` | `BOT_BANNER_START_URL` |
+| Отчёт о рассылке открыток | `sendPhoto` (PNG) | `banner-mail.png` | `BOT_BANNER_MAIL_URL` |
+| «Новая карточка в Базе» | `sendPhoto` (PNG) | `banner-base.png` | `BOT_BANNER_BASE_URL` |
+
+Файлы кладутся в `public/` и отдаются сайтом (`APP_URL + /banner-*.gif|png`); env
+переопределяет файл. GIF для `/start` обязателен: Telegram не принимает GIF через
+`sendPhoto`, поэтому баннер `/start` отправляется через `sendAnimation`
+(Telegram сам запускает анимацию). Если баннера нет — бот шлёт обычный текст.
+
+## Лимиты Fracs AI
+
+- Безлимита у тарифа Ultra нет: действует окно «`AI_USER_TOKEN_BUDGET` токенов
+  (по умолчанию 1 000 000) за `AI_USER_TOKEN_WINDOW_MS` (по умолчанию 6 часов)».
+  Исчерпал окно → блок с таймером до его сброса.
+- Купленные пакеты токенов не истекают и добавляются к окну.
+- Безлимит — только у `ADMIN_TG_ID`.
+- Расход учитывается в Supabase (`ai_tokens.sql`, `ai_usage.sql`), у админа —
+  эндпоинты `/api/admin/*` (пользователи, гранты, промокоды, планы).
+
+## Деплой
+
+- **Vercel**: `api/index.js` (serverless, `server/vercel.ts` → `buildApp()`), статика — `dist/`.
+- **Node/VPS**: `npm run build` → `node server.js` (один процесс: API + бот + статика).
+- **Cron** (cron-job.org или системный): раз в час/сутки `GET /api/cron/cleanup` с заголовком
+  `Authorization: Bearer $CRON_SECRET` — чистка просроченных токенов/поисков и
+  напоминания о подписке (рейт-лимит Telegram 30 msg/sec соблюдается внутри).
+- **Парсер-воркер**: `desktop/Dockerfile.worker` — HTTP-воркер для 2GIS/Telegram-поиска,
+  адрес и ключ выдаются пользователю через `MAPS_WORKER_URL` / `TG_PARSER_URL`.
+
+## Обновление 29.11.2026
+
+- **Лимиты AI**: убран безлимит у Ultra (см. раздел «Лимиты Fracs AI»).
+- **История парсинга**: починена карточка удаления — в `title` кнопки был SVG с кавычками,
+  который ломал разметку (мусорный текст, «битая картинка»).
+- **Главная страница**: секция «Telegram-рассылка» убрана из настроек парсинга
+  (ранее сохранённые шаблоны читаются из localStorage — кнопка «Telegram» в карточке работает).
+- **Баннеры**: три отдельных баннера — GIF для `/start` через `sendAnimation`,
+  PNG для отчёта о рассылке и «Новой карточки в Базе» через `sendPhoto`.

@@ -645,18 +645,6 @@
         </div>
       </details>
 
-      <details class="sect" id="wa">
-        <summary data-i18n="wa_title"><span class="ic-inline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span> Telegram-рассылка</summary>
-        <div class="sectbody">
-          <label class="field"><span data-i18n="wa_mode_label">Открывать в</span>
-            <select id="waMode"><option value="web" data-i18n="wa_web">Telegram Web (в браузере)</option><option value="app" data-i18n="wa_app">Приложение (t.me)</option></select></label>
-          <div class="field"><span data-i18n="wa_templates">Шаблоны сообщений</span>
-            <div id="waList" class="waList"></div>
-            <button type="button" class="btn-add" id="waAdd" data-i18n="wa_add">+ Добавить шаблон</button></div>
-          <div class="hint" data-i18n="wa_hint">При клике на «Telegram» в карточке откроется чат с подставленным случайным шаблоном. Несколько шаблонов <span class="ic-inline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 5l7 7-7 7"/></svg></span> каждому заведению свой вариант. Текст также копируется в буфер обмена.</div>
-        </div>
-      </details>
-
       <details class="sect" id="filt">
         <summary data-i18n="filters_title"><span class="ic-inline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19.36 2.64a2 2 0 0 0-2.83 0L9 10l5 5 7.36-7.36a2 2 0 0 0 0-2.83z"/><path d="M9 10 4 15l3 5 5-3"/></svg></span> Фильтры</summary>
         <div class="sectbody">
@@ -1091,19 +1079,14 @@
     var m=map[s]||map.idle; if(m[0])pill.classList.add(m[0]); tx.textContent=t(m[1]);
   }
 
-  function waTemplates(){
-    return [].map.call($('waList').querySelectorAll('.waTpl'),function(i){return i.value.trim();}).filter(Boolean);
-  }
+  /* Секция «Telegram-рассылка» убрана с главной страницы. Шаблоны, сохранённые ранее,
+     читаются из localStorage, чтобы кнопка «Telegram» в карточке продолжала работать. */
   function waValues(){
-    return [].map.call($('waList').querySelectorAll('.waTpl'),function(i){return i.value;});
+    var a=[]; try{a=JSON.parse(localStorage.getItem('wa_texts_v2')||'[]');}catch(_){}
+    return a.filter(function(v){return typeof v==='string';});
   }
-  function saveWa(){try{localStorage.setItem('wa_texts_v2',JSON.stringify(waValues()));}catch(_){}}
-  function addWaRow(value){
-    var row=document.createElement('div'); row.className='waRow';
-    row.innerHTML='<input type="text" class="waTpl" placeholder="'+t('wa_tpl_ph')+'">'+
-      '<button type="button" class="waDel" title="Удалить">&times;</button>';
-    $('waList').appendChild(row);
-    row.querySelector('.waTpl').value=value||'';
+  function waTemplates(){
+    return waValues().map(function(s){return s.trim();}).filter(Boolean);
   }
   // Telegram-контакт из 2ГИС → username/телефон. Возвращает ссылку на чат с шаблоном.
   function tgHandle(raw){
@@ -1116,7 +1099,8 @@
     var tpls=waTemplates();
     var text=tpls.length?tpls[Math.floor(Math.random()*tpls.length)]:'';
     if(text){try{navigator.clipboard.writeText(text);}catch(_){}}   // запасной путь: если клиент не подставит ?text=
-    if($('waMode').value==='web'){ return 'https://web.telegram.org/k/#'+(h.charAt(0)==='+'?h:'@'+h); }
+    var mode='web'; try{mode=localStorage.getItem('wa_mode')||'web';}catch(_){}
+    if(mode==='web'){ return 'https://web.telegram.org/k/#'+(h.charAt(0)==='+'?h:'@'+h); }
     return 'https://t.me/'+h+(text?('?text='+encodeURIComponent(text)):'');
   }
 
@@ -1322,7 +1306,7 @@
       return '<div class="histItem">'+
         '<div class="hh"><label class="hsel"><input type="checkbox" class="hcheck" data-id="'+esc(it.id)+'"> '+
           esc(fmtDate(it.created_at))+' · '+it.count+' '+t('recs_short')+'</label>'+
-        '<button class="hdel" title="<span class="ic-inline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></span>" data-del="'+esc(it.id)+'"><svg class="ic-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>'+
+        '<button class="hdel" title="Удалить" data-del="'+esc(it.id)+'"><svg class="ic-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>'+
         '<div class="hu">'+esc(urlsSummary(it.urls))+'</div>'+
         '<div class="hb"><button class="hbtn open" data-open="'+esc(it.id)+'">'+t('hist_open')+'</button>'+
         '<button class="hbtn" data-dl="'+esc(it.id)+'" data-fmt="html">HTML</button>'+
@@ -1416,25 +1400,8 @@
     this.classList.toggle('on',favOnly);
     renderGrid();
   });
-  // Persist Telegram settings across reloads.
-  try{var sm=localStorage.getItem('wa_mode'); if(sm)$('waMode').value=sm;}catch(_){}
-  $('waMode').addEventListener('change',function(){try{localStorage.setItem('wa_mode',$('waMode').value);}catch(_){}});
-  (function initWaTemplates(){
-    var saved=[];
-    try{saved=JSON.parse(localStorage.getItem('wa_texts_v2')||'[]');}catch(_){}
-    if(!saved.length){try{var old=localStorage.getItem('wa_texts'); if(old)saved=old.split('\n');}catch(_){}}
-    if(!saved.length)saved=[''];
-    saved.forEach(function(v){addWaRow(v);});
-  })();
-  $('waAdd').addEventListener('click',function(){
-    addWaRow(''); var r=$('waList').querySelectorAll('.waTpl'); r[r.length-1].focus(); saveWa();});
-  $('waList').addEventListener('input',saveWa);
-  $('waList').addEventListener('click',function(e){
-    var d=e.target.closest('.waDel'); if(!d)return;
-    if($('waList').querySelectorAll('.waRow').length>1)d.closest('.waRow').remove();
-    else d.closest('.waRow').querySelector('.waTpl').value='';
-    saveWa();
-  });
+  // Секция «Telegram-рассылка» убрана с главной: настройки шаблонов и режима
+  // больше не отображаются, сохранённые значения читаются из localStorage (см. tgUrl/waTemplates).
 
   // ---- Link generator ----
   // Remembers the district each generated URL targets, so Excel export can put
@@ -2274,11 +2241,18 @@
         }else{
           if(buyBtn&&currentProvider==='Fracs AI')buyBtn.style.display='';
           var skew=typeof d.now==='number'?(Date.now()-d.now):0;
-          var rst=d.complexityResetAt?(d.complexityResetAt+skew):0;
+          var rst=d.tokensResetAt?(d.tokensResetAt+skew):(d.complexityResetAt?(d.complexityResetAt+skew):0);
           if(d.balance>0){
-            q.textContent='Баланс: '+d.balance.toLocaleString('ru-RU')+' ток.';
+            var tokTxt=(typeof d.tokensLeft==='number'&&typeof d.dailyIncluded==='number')?(' · Токены: '+d.tokensLeft.toLocaleString('ru-RU')+' / '+d.dailyIncluded.toLocaleString('ru-RU')):'';
+            q.textContent='Баланс: '+d.balance.toLocaleString('ru-RU')+' ток.'+tokTxt;
             if(banner)banner.hidden=true;
             quotaResetAt=0;
+          }else if(typeof d.tokensLeft==='number'&&d.tokensLeft<=0){
+            startQuotaCountdown(rst,'Лимит Fracs AI исчерпан (1 000 000 токенов / 6 часов)');
+          }else if(typeof d.tokensLeft==='number'&&typeof d.dailyIncluded==='number'){
+            var phTxt2=(typeof d.phrasesLeft==='number')?(' · Фразы: '+d.phrasesLeft+'/'+d.dailyPhrasesLimit):'';
+            q.textContent='Токены: '+d.tokensLeft.toLocaleString('ru-RU')+' / '+d.dailyIncluded.toLocaleString('ru-RU')+' (6 ч)'+phTxt2;
+            if(banner&&!quotaResetAt)banner.hidden=true;
           }else if(typeof d.complexityLeft==='number'&&typeof d.dailyComplexityLimit==='number'){
             if(d.complexityLeft<=0){
               startQuotaCountdown(rst,'Дневной лимит Fracs AI исчерпан');

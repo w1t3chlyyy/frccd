@@ -45,6 +45,14 @@ export const config = {
   cronSecret: cleanToken(env.CRON_SECRET),
   searchRetentionDays: Number(env.SEARCH_RETENTION_DAYS || 30),
 
+  // Баннеры к сообщениям бота — у каждого сообщения свой баннер (HTTPS-URL).
+  // Если не задан, бот берёт файл из public/ с адреса сайта:
+  //   /start → public/banner-start.gif (GIF, отправляется через sendAnimation),
+  //   отчёт о рассылке → public/banner-mail.png, База (новая карточка) → public/banner-base.png.
+  bannerStartUrl: cleanToken(env.BOT_BANNER_START_URL),
+  bannerMailUrl: cleanToken(env.BOT_BANNER_MAIL_URL),
+  bannerBaseUrl: cleanToken(env.BOT_BANNER_BASE_URL),
+
   // Почта для OTP-кодов (Resend API, опционально)
   resendApiKey: cleanToken(env.RESEND_API_KEY),
   resendFrom: env.RESEND_FROM || 'Fracs <onboarding@resend.dev>',
