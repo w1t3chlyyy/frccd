@@ -1262,7 +1262,7 @@ async function finalizeStart(chatId, user, intent, param) {
     }
   );
 }
-var publicUrl = () => /^https:\/\/(?!localhost\b|127\.0\.0\.1\b)/i.test(config.appUrl) ? config.appUrl : "https://fracs.cc.cd";
+var publicUrl = () => /^https:\/\/(?!localhost\b|127\.0\.0\.1\b)/i.test(config.appUrl) ? config.appUrl : "https://fracs.pro";
 function docsMarkup(includeCabinet = true) {
   const base = publicUrl();
   const rows = [

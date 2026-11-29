@@ -4288,8 +4288,7 @@ appRouter.post("/demo", h2(async (req, res) => {
     if (String(e?.message || "").includes("slug_taken")) return void res.status(409).json({ ok: false, error: "slug_taken", message: "\u042D\u0442\u043E \u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435 \u0443\u0436\u0435 \u0437\u0430\u043D\u044F\u0442\u043E \u2014 \u0432\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0434\u0440\u0443\u0433\u043E\u0435." });
     throw e;
   }
-  const demoDomain = (process.env.FRACS_DEMO_DOMAIN || "fracs.pro").trim();
-  const url = slug ? `https://${slug}.${demoDomain}` : `${config.appUrl}/v/${id}`;
+  const url = `${config.appUrl}/v/${id}`;
   res.json({ ok: true, id, url, slug: slug || null });
 }));
 var demoPage = async (req, res) => {
@@ -5172,18 +5171,8 @@ function buildApp() {
     }
   }));
   app.post("/api/bot/webhook", webhookHandler);
-  const DEMO_DOMAIN = (process.env.FRACS_DEMO_DOMAIN || "fracs.pro").trim().toLowerCase();
-  app.use(async (req, res, next) => {
-    const host = String(req.headers.host || "").split(":")[0].toLowerCase();
-    if (host !== DEMO_DOMAIN && host.endsWith("." + DEMO_DOMAIN)) {
-      const slug = host.slice(0, -(DEMO_DOMAIN.length + 1));
-      if (/^[a-z0-9-]{3,48}$/.test(slug)) {
-        req.params = { id: slug };
-        return demoPage(req, res, next);
-      }
-    }
-    next();
-  });
+  // Демо-страницы видеообзора: только /v/:id (слаг = id демо). Wildcard-субдомены
+  // <slug>.fracs.pro не используются — на Vercel Hobby нет wildcard-доменов.
   app.get("/v/:id", demoPage);
   app.use("/api", noStoreApi, csrfGuard);
   app.use("/api/cities", limit("cities", 60, 6e4));

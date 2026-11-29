@@ -51,7 +51,7 @@ export default function Privacy() {
             <h2 className="font-heading text-lg sm:text-xl font-semibold text-white">1. Общие положения</h2>
             <p>
               1.1. Настоящая Политика конфиденциальности (далее — «Политика») определяет порядок сбора, обработки, хранения и защиты персональных данных пользователей веб-сайта{' '}
-              <a href="https://fracs.cc.cd" target="_blank" rel="noreferrer" className="text-[#F26522] hover:underline">https://fracs.cc.cd</a>, личного кабинета, Telegram-бота и программного обеспечения Fracs Parser (далее совместно — «Сервис»).
+              <a href="https://fracs.pro" target="_blank" rel="noreferrer" className="text-[#F26522] hover:underline">https://fracs.pro</a>, личного кабинета, Telegram-бота и программного обеспечения Fracs Parser (далее совместно — «Сервис»).
             </p>
             <p>
               1.2. Оператором персональных данных является администрация сервиса Fracs (далее — «Оператор»).

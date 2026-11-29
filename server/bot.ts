@@ -73,7 +73,7 @@ export async function businessSendPhoto(businessConnectionId: string, chatId: st
 }
 
 /** sendMessage через Telegram Business — fallback, если открытки ещё нет (макет не собран):
- *  шлём шаблонный текст + ссылку на видеообзор (slug.fracs.pro). */
+ *  шлём шаблонный текст + ссылку на видеообзор (fracs.pro/v/<slug>). */
 export async function businessSendMessage(businessConnectionId: string, chatId: string, text: string): Promise<{ ok: boolean; error?: string; error_code?: number }> {
   if (!config.botToken || !businessConnectionId) return { ok: false, error: 'no_business_connection' };
   try {

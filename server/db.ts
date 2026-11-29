@@ -773,7 +773,7 @@ const memDemos = new Map<string, { userId: string; html: string; at: number }>()
 const DEMO_TTL_DAYS = 45;
 
 export async function demoCreate(userId: string, html: string, slug?: string): Promise<string> {
-  // Свой slug (name.fracs.pro) — транслитерация, 3-48 символов [a-z0-9-].
+  // Свой slug — транслитерация, 3-48 символов [a-z0-9-]; демо открывается по fracs.pro/v/<slug>.
   // Если занят ДРУГИМ пользователем — ошибка 'slug_taken' (409). Своим — перезаписывается (новая версия макета).
   const want = slug && /^[a-z0-9-]{3,48}$/.test(slug) ? slug : '';
   if (want) {

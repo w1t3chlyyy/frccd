@@ -1428,8 +1428,7 @@ appRouter.post('/demo', h(async (req, res) => {
     if (String(e?.message || '').includes('slug_taken')) return void res.status(409).json({ ok: false, error: 'slug_taken', message: 'Это название уже занято — выберите другое.' });
     throw e;
   }
-  const demoDomain = (process.env.FRACS_DEMO_DOMAIN || 'fracs.pro').trim();
-  const url = slug ? `https://${slug}.${demoDomain}` : `${config.appUrl}/v/${id}`;
+  const url = `${config.appUrl}/v/${id}`;
   res.json({ ok: true, id, url, slug: slug || null });
 }));
 

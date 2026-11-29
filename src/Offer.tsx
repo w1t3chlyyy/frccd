@@ -72,7 +72,7 @@ export default function Offer() {
               </p>
               <p>
                 <strong>Сайт Исполнителя в сети «Интернет»</strong> — совокупность программ для электронных вычислительных машин и иной информации, содержащейся в информационной системе, доступ к которой обеспечивается посредством сети «Интернет» по доменному имени и сетевому адресу:{' '}
-                <a href="https://fracs.cc.cd" target="_blank" rel="noreferrer" className="text-[#F26522] hover:underline">https://fracs.cc.cd</a>
+                <a href="https://fracs.pro" target="_blank" rel="noreferrer" className="text-[#F26522] hover:underline">https://fracs.pro</a>
               </p>
               <p>
                 <strong>Стороны Договора (Стороны)</strong> — Исполнитель и Заказчик.
@@ -90,7 +90,7 @@ export default function Offer() {
             </p>
             <p>
               2.2. Наименование, количество, порядок и иные условия оказания Услуг определяются на основании сведений Исполнителя при оформлении заявки Заказчиком, либо устанавливаются на сайте Исполнителя в сети «Интернет»{' '}
-              <a href="https://fracs.cc.cd" target="_blank" rel="noreferrer" className="text-[#F26522] hover:underline">https://fracs.cc.cd</a>
+              <a href="https://fracs.pro" target="_blank" rel="noreferrer" className="text-[#F26522] hover:underline">https://fracs.pro</a>
             </p>
             <p>
               2.3. Исполнитель оказывает Услуги по настоящему Договору лично, либо с привлечением третьих лиц, при этом за действия третьих лиц Исполнитель отвечает перед Заказчиком как за свои собственные.
@@ -147,7 +147,7 @@ export default function Offer() {
             <h2 className="font-heading text-lg sm:text-xl font-semibold text-white">4. Цена и порядок расчетов</h2>
             <p>
               4.1. Стоимость услуг Исполнителя, оказываемых Заказчику, и порядок их оплаты определяются на основании сведений Исполнителя при оформлении заявки Заказчиком либо устанавливаются на Сайте Исполнителя в сети «Интернет»:{' '}
-              <a href="https://fracs.cc.cd" target="_blank" rel="noreferrer" className="text-[#F26522] hover:underline">https://fracs.cc.cd</a>
+              <a href="https://fracs.pro" target="_blank" rel="noreferrer" className="text-[#F26522] hover:underline">https://fracs.pro</a>
             </p>
             <p>
               4.2. Все расчеты по Договору производятся в безналичном порядке.
