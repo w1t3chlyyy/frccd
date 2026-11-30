@@ -146,10 +146,11 @@
     <section id="tab-channels" class="panel">
       <div class="card">
         <h3>Обязательные каналы</h3>
-        <p style="font-size:12px;color:var(--muted);margin:0 0 10px;line-height:1.5">Пользователь должен быть подписан на все эти каналы до входа в кабинет. Бот обязан быть админом в каждом канале — иначе проверка подписки не сработает. Формат: <strong>@username</strong> или числовой ID <strong>-100…</strong></p>
+        <p style="font-size:12px;color:var(--muted);margin:0 0 10px;line-height:1.5">Пользователь должен быть подписан на все эти каналы до входа в кабинет. Бот обязан быть админом в каждом канале — иначе проверка подписки не сработает. Формат: <strong>@username</strong> или числовой ID <strong>-100…</strong>. Боты добавляются отдельной кнопкой: у пользователя будет кнопка «Запустить», проверки нет (показываются вместе с каналами, пока пользователь не прошёл проверку подписки).</p>
         <div id="ch-list"></div>
         <div class="row" style="margin-top:10px">
           <button class="btn sm" id="ch-add">+ Добавить канал</button>
+          <button class="btn sm" id="ch-add-bot">+ Добавить бота</button>
           <button class="btn primary sm" id="ch-save">Сохранить каналы</button>
         </div>
       </div>

@@ -151,19 +151,26 @@ async function getBotId(): Promise<number> {
 /** Разрешить идентификатор канала (@username или -100… ID) через getChat и проверить,
  *  что бот — админ (иначе getChatMember чужих пользователей не сработает).
  *  Используется админкой для валидации канала перед сохранением. */
+/** chat_id для Telegram Bot API: числовой ID — как есть, username — строго с «@»
+ *  (без «@» Telegram отвечает «Bad Request: chat not found»). В БД username хранится без «@». */
+export const tgChatId = (ch: string): string => {
+  const s = String(ch || '').trim();
+  return /^-?\d+$/.test(s) ? s : '@' + s.replace(/^@/, '');
+};
+
 export async function resolveChannel(ch: string): Promise<{
   ok: boolean; id?: string; title?: string; username?: string; type?: string; botIsAdmin?: boolean; error?: string;
 }> {
-  const id = String(ch || '').trim().replace(/^@/, '');
+  const id = String(ch || '').trim().replace(/^(https?:\/\/)?(www\.)?t\.me\//i, '').replace(/^@/, '').split(/[/?#]/)[0];
   if (!id) return { ok: false, error: 'empty' };
   try {
-    const chat = await tg('getChat', { chat_id: id });
+    const chat = await tg('getChat', { chat_id: tgChatId(id) });
     if (!chat.ok) return { ok: false, id, error: chat.description || 'канал не найден или бот не участник' };
     const r = chat.result;
     const bid = await getBotId();
     let botIsAdmin = false;
     if (bid) {
-      const m = await tg('getChatMember', { chat_id: id, user_id: bid }).catch(() => null as any);
+      const m = await tg('getChatMember', { chat_id: tgChatId(id), user_id: bid }).catch(() => null as any);
       const st = m?.result?.status;
       botIsAdmin = st === 'administrator' || st === 'creator';
     }
@@ -200,7 +207,8 @@ export async function checkChannelSubs(tgId: number | null): Promise<boolean> {
   let ok = true;
   try {
     for (const ch of channels) {
-      const r = await tg('getChatMember', { chat_id: ch, user_id: tgId });
+      if (ch.startsWith('bot:')) continue; // боты в ОП не проверяются — только кнопка «Запустить»
+      const r = await tg('getChatMember', { chat_id: tgChatId(ch), user_id: tgId });
       const st = r?.result?.status;
       if (!['creator', 'administrator', 'member', 'restricted'].includes(st)) { ok = false; break; }
     }
@@ -222,6 +230,7 @@ const channelUrl = (ch: string) => (ch.startsWith('-') ? null : `https://t.me/${
 async function subsGateKb(intent: 'ref' | 'login', param: string) {
   const channels = await getRequiredChannels();
   const rows: { text: string; url?: string; callback_data?: string }[][] = channels.map((ch) => {
+    if (ch.startsWith('bot:')) return [{ text: `🤖 Запустить @${ch.slice(4)}`, url: `https://t.me/${ch.slice(4)}` }];
     const url = channelUrl(ch);
     const text = ch.startsWith('-') ? `📢 Канал ${ch}` : `📢 @${ch}`;
     return url ? [{ text, url }] : [{ text, callback_data: 'sub:nop' }];

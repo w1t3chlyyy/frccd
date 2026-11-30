@@ -1257,8 +1257,11 @@ function normalizeChannels(raw: unknown): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
   for (const item of raw) {
-    const s = String(item).trim().replace(/^@/, '');
-    if (!s || seen.has(s)) continue;
+    const raw0 = String(item).trim();
+    const isBot = /^bot:/i.test(raw0); // «bot:username» — бот в ОП: кнопка «Запустить», без проверки
+    let s = raw0.replace(/^bot:/i, '').trim().replace(/^(https?:\/\/)?(www\.)?t\.me\//i, '').replace(/^@/, '').split(/[/?#]/)[0];
+    if (s && isBot) s = 'bot:' + s;
+    if (!s || s === 'bot:' || seen.has(s)) continue;
     seen.add(s);
     out.push(s);
   }
@@ -1293,9 +1296,11 @@ export async function setRequiredChannels(input: string[]): Promise<string[]> {
       const r = await sb()
         .from('app_settings')
         .upsert({ key: 'required_channels', value: clean, updated_at: new Date().toISOString() }, { onConflict: 'key' });
-      if (r.error) console.warn('[db] setRequiredChannels supabase:', r.error.message);
+      if (r.error) throw new Error(r.error.message);
     } catch (e: any) {
+      // Раньше ошибка глушилась, и админка писала «сохранено», хотя в БД ничего не попало.
       console.warn('[db] setRequiredChannels:', e?.message || e);
+      throw new Error('Не удалось сохранить каналы в базе: ' + (e?.message || e));
     }
   }
   _channelsCache = { at: Date.now(), list: clean };

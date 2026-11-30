@@ -2269,7 +2269,7 @@
             if(banner)banner.hidden=true;
             quotaResetAt=0;
           }else if(typeof d.tokensLeft==='number'&&d.tokensLeft<=0){
-            startQuotaCountdown(rst,'Лимит Fracs AI исчерпан (1 000 000 токенов / 6 часов)');
+            startQuotaCountdown(rst,'Лимит Fracs AI исчерпан (100 000 токенов / 6 часов)');
           }else if(typeof d.tokensLeft==='number'&&typeof d.dailyIncluded==='number'){
             var phTxt2=(typeof d.phrasesLeft==='number')?(' · Фразы: '+d.phrasesLeft+'/'+d.dailyPhrasesLimit):'';
             q.textContent='Токены: '+d.tokensLeft.toLocaleString('ru-RU')+' / '+d.dailyIncluded.toLocaleString('ru-RU')+' (6 ч)'+phTxt2;

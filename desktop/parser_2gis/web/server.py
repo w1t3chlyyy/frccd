@@ -705,6 +705,21 @@ def create_app():
     return app
 
 
+def _silence_dev_server_banner() -> None:
+    """Убирает из консоли баннер Flask/Werkzeug «WARNING: This is a development server…».
+    Программа — локальный дашборд на 127.0.0.1, production-сервер ей не нужен."""
+    try:
+        import flask.cli
+        flask.cli.show_server_banner = lambda *a, **k: None
+    except Exception:
+        pass
+    try:
+        from werkzeug.serving import BaseWSGIServer
+        BaseWSGIServer.log_startup = lambda self: None
+    except Exception:
+        pass
+
+
 def run_server(host: str = '127.0.0.1', port: int = 8666, open_browser: bool = True) -> None:
     """Run the dashboard server (blocking)."""
     app = create_app()
@@ -718,4 +733,5 @@ def run_server(host: str = '127.0.0.1', port: int = 8666, open_browser: bool = T
             webbrowser.open(url)
         except Exception:
             pass
+    _silence_dev_server_banner()
     app.run(host=host, port=port, threaded=True, debug=False, use_reloader=False)

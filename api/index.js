@@ -1140,8 +1140,11 @@ function normalizeChannels(raw) {
   const seen = /* @__PURE__ */ new Set();
   const out = [];
   for (const item of raw) {
-    const s = String(item).trim().replace(/^@/, "");
-    if (!s || seen.has(s)) continue;
+    const raw0 = String(item).trim();
+    const isBot = /^bot:/i.test(raw0);
+    let s = raw0.replace(/^bot:/i, "").trim().replace(/^(https?:\/\/)?(www\.)?t\.me\//i, "").replace(/^@/, "").split(/[/?#]/)[0];
+    if (s && isBot) s = "bot:" + s;
+    if (!s || s === "bot:" || seen.has(s)) continue;
     seen.add(s);
     out.push(s);
   }
@@ -1169,9 +1172,10 @@ async function setRequiredChannels(input) {
   if (useSupabase) {
     try {
       const r = await sb().from("app_settings").upsert({ key: "required_channels", value: clean, updated_at: (/* @__PURE__ */ new Date()).toISOString() }, { onConflict: "key" });
-      if (r.error) console.warn("[db] setRequiredChannels supabase:", r.error.message);
+      if (r.error) throw new Error(r.error.message);
     } catch (e) {
       console.warn("[db] setRequiredChannels:", e?.message || e);
+      throw new Error("Не удалось сохранить каналы в базе: " + (e?.message || e));
     }
   }
   _channelsCache = { at: Date.now(), list: clean };
@@ -1449,17 +1453,21 @@ async function getBotId() {
   if (me.ok) botIdCache = me.result.id;
   return botIdCache;
 }
+function tgChatId(ch) {
+  const s = String(ch || "").trim();
+  return /^-?\d+$/.test(s) ? s : "@" + s.replace(/^@/, "");
+}
 async function resolveChannel(ch) {
-  const id = String(ch || "").trim().replace(/^@/, "");
+  const id = String(ch || "").trim().replace(/^(https?:\/\/)?(www\.)?t\.me\//i, "").replace(/^@/, "").split(/[/?#]/)[0];
   if (!id) return { ok: false, error: "empty" };
   try {
-    const chat = await tg("getChat", { chat_id: id });
+    const chat = await tg("getChat", { chat_id: tgChatId(id) });
     if (!chat.ok) return { ok: false, id, error: chat.description || "\u043A\u0430\u043D\u0430\u043B \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D \u0438\u043B\u0438 \u0431\u043E\u0442 \u043D\u0435 \u0443\u0447\u0430\u0441\u0442\u043D\u0438\u043A" };
     const r = chat.result;
     const bid = await getBotId();
     let botIsAdmin = false;
     if (bid) {
-      const m = await tg("getChatMember", { chat_id: id, user_id: bid }).catch(() => null);
+      const m = await tg("getChatMember", { chat_id: tgChatId(id), user_id: bid }).catch(() => null);
       const st = m?.result?.status;
       botIsAdmin = st === "administrator" || st === "creator";
     }
@@ -1487,7 +1495,8 @@ async function checkChannelSubs(tgId) {
   let ok = true;
   try {
     for (const ch of channels) {
-      const r = await tg("getChatMember", { chat_id: ch, user_id: tgId });
+      if (ch.startsWith("bot:")) continue;
+      const r = await tg("getChatMember", { chat_id: tgChatId(ch), user_id: tgId });
       const st = r?.result?.status;
       if (!["creator", "administrator", "member", "restricted"].includes(st)) {
         ok = false;
@@ -1505,6 +1514,7 @@ var channelUrl = (ch) => ch.startsWith("-") ? null : `https://t.me/${ch}`;
 async function subsGateKb(intent, param) {
   const channels = await getRequiredChannels();
   const rows = channels.map((ch) => {
+    if (ch.startsWith("bot:")) return [{ text: `\u{1F916} Запустить @${ch.slice(4)}`, url: `https://t.me/${ch.slice(4)}` }];
     const url = channelUrl(ch);
     const text = ch.startsWith("-") ? `\u{1F4E2} \u041A\u0430\u043D\u0430\u043B ${ch}` : `\u{1F4E2} @${ch}`;
     return url ? [{ text, url }] : [{ text, callback_data: "sub:nop" }];
@@ -3346,7 +3356,7 @@ var AI_LIMITS = {
   // окно сброса — 10 часов
   // Токены Fracs AI (RusApix): у обычных пользователей безлимита нет — только щедрый лимит
   // «1 млн токенов за окно». Исчерпал окно → блок до его сброса (6 часов). Админу — безлимит.
-  tokenBudget: envNum("AI_USER_TOKEN_BUDGET", 1e6),
+  tokenBudget: envNum("AI_USER_TOKEN_BUDGET", 1e5),
   // включённый лимит токенов на окно
   tokenWindowMs: envNum("AI_USER_TOKEN_WINDOW_MS", 6 * 36e5),
   // окно лимита токенов — 6 часов

@@ -341,8 +341,8 @@ const AI_LIMITS = {
   dailyPhrases: envNum('AI_DAILY_PHRASES', 500),        // отдельный щедрый лимит для генерации фраз Telegram
   perDayWindowMs: envNum('AI_USER_DAY_WINDOW_MS', 10 * 3_600_000), // окно сброса — 10 часов
   // Токены Fracs AI (RusApix): у обычных пользователей безлимита нет — только щедрый лимит
-  // «1 млн токенов за окно». Исчерпал окно → блок до его сброса (6 часов). Админу — безлимит.
-  tokenBudget: envNum('AI_USER_TOKEN_BUDGET', 1_000_000),          // включённый лимит токенов на окно
+  // «100 тыс. токенов за окно». Исчерпал окно → блок до его сброса (6 часов). Админу — безлимит.
+  tokenBudget: envNum('AI_USER_TOKEN_BUDGET', 100_000),            // включённый лимит токенов на окно
   tokenWindowMs: envNum('AI_USER_TOKEN_WINDOW_MS', 6 * 3_600_000), // окно лимита токенов — 6 часов
   userDailyUsd: envNum('AI_USER_DAILY_USD', 20),        // потолок расходов на бесплатной дневной квоте
   globalDailyUsd: envNum('AI_GLOBAL_DAILY_USD', 250),   // аварийный предохранитель: общий бюджет в сутки
@@ -1068,7 +1068,7 @@ appRouter.post('/ai', h(async (req, res) => {
     cxConsumed = true;
   }
 
-  // 2) Лимит по токенам: щедрое окно — 1 млн токенов Fracs AI (RusApix) за 6 часов.
+  // 2) Лимит по токенам: щедрое окно — 100 тыс. токенов Fracs AI (RusApix) за 6 часов.
   //    Оценку worstTokens резервируем в окне заранее; после ответа модели списываем фактический расход.
   //    Купленные пакеты не истекают и добавляются к окну. Админ — без лимитов.
   const worstTokens = Math.round(totalInChars / 3.5) + complexity.reserveOutputTokens;
@@ -1372,7 +1372,7 @@ appRouter.post('/ai', h(async (req, res) => {
           const refund = tokReserved - tokens;
           if (refund > 0) await refundBudgetWindow(`ai-tok-6h:${uid}`, refund).catch(() => {});
           // Списание с купленного баланса: только дельта, на которую фактический расход
-          // вышел за включённый лимит окна (1 млн токенов).
+          // вышел за включённый лимит окна (100 тыс. токенов).
           const over = Math.max(0, tokUsedBefore + tokens - AI_LIMITS.tokenBudget);
           if (over > 0) await aiTokensSpend(uid, over).catch((e) => console.error('[ai] tokens spend failed:', e));
         }
@@ -1463,7 +1463,7 @@ appRouter.get('/ai/usage', h(async (req, res) => {
       ok: true,
       now: Date.now(),
       unlimited: isAdmin,
-      // Окно токенов: 1 млн Fracs AI (RusApix) за 6 часов; купленные пакеты добавляются к окну.
+      // Окно токенов: 100 тыс. Fracs AI (RusApix) за 6 часов; купленные пакеты добавляются к окну.
       dailyIncluded: isAdmin ? null : AI_LIMITS.tokenBudget,
       tokenWindowMs: isAdmin ? null : AI_LIMITS.tokenWindowMs,
       windowUsed: isAdmin ? null : tw.used,
