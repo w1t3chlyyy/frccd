@@ -180,8 +180,8 @@ export const PLANS: Plan[] = [
     title: 'Start',
     days: 30,
     priceRub: 1800,
-    features: ['base', 'telegram', 'cards'],
-    description: 'Поиск людей в Telegram по фразам и парсинг карт 2ГИС. База карточек (без владельцев и «собрать макет»), выгрузки CSV/HTML на 30 дней.',
+    features: ['base', 'cards'],
+    description: 'Парсинг карт 2ГИС и Яндекс Карт. База карточек (без владельцев и «собрать макет»), выгрузки CSV/HTML на 30 дней.',
   },
   {
     id: 'pro',
@@ -189,8 +189,8 @@ export const PLANS: Plan[] = [
     days: 30,
     priceRub: 2700,
     badge: 'Владельцы + Обучение',
-    features: ['base', 'telegram', 'cards', 'export_pro', 'owners', 'training', 'ai_provider', 'ai_phrases'],
-    description: 'Всё из «Start» + поиск владельцев (руководитель / ИП, ИНН, контакты), раздел «Обучение», AI-агент со своим провайдером (свой API-ключ), «собрать макет» (только через ваш API-ключ) и генерация фраз FracsAI на вкладке Telegram (встроенный Fracs AI, без своего API). Экспорт XLSX/JSON.',
+    features: ['base', 'cards', 'export_pro', 'owners', 'training', 'ai_provider', 'ai_phrases'],
+    description: 'Всё из «Start» + поиск владельцев (руководитель / ИП, ИНН, контакты), раздел «Обучение», AI-агент со своим провайдером (свой API-ключ), «собрать макет» (только через ваш API-ключ). Экспорт XLSX/JSON.',
   },
   {
     id: 'ultra',
@@ -199,7 +199,7 @@ export const PLANS: Plan[] = [
     priceRub: 4500,
     badge: 'Максимум',
     features: ['base', 'telegram', 'cards', 'export_pro', 'owners', 'training', 'ai_provider', 'ai_phrases', 'fracs_ai', 'ai', 'business', 'tg_broadcast'],
-    description: 'Всё из «PRO» + встроенный Fracs AI (генерация сайтов и фраз на встроенном ключе — «собрать макет» без своего API), открытки из Базы через Telegram Business. Максимум возможностей.',
+    description: 'Всё из «PRO» + Telegram-поиск по фразам, встроенный Fracs AI (генерация сайтов и фраз на встроенном ключе — «собрать макет» без своего API), открытки из Базы через Telegram Business. Максимум возможностей.',
   },
 ];
 
