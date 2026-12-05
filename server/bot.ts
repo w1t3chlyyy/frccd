@@ -189,7 +189,10 @@ const SUBS_TTL = 60_000;
 
 /** true — пользователь подписан на все обязательные каналы (или каналы не заданы / это админ).
  *  Экспортируется: cabinet и программа тоже проверяют подписки на каждом действии.
- *  Список каналов берётся из БД (getRequiredChannels) — редактируется из админки. */
+ *  Список каналов берётся из БД (getRequiredChannels) — редактируется из админки.
+ *  Важно: tg() НЕ бросает исключение при ошибке API (возвращает {ok:false}) — ошибка
+ *  «бот не админ в канале / канал не найден» не приравнивается к «не подписан»,
+ *  иначе один непроверяемый канал навсегда блокирует всех пользователей. */
 export async function checkChannelSubs(tgId: number | null): Promise<boolean> {
   // Аккаунт без Telegram (вход по email-коду) проверять нечем — не блокируем.
   if (tgId == null) return true;
@@ -199,20 +202,36 @@ export async function checkChannelSubs(tgId: number | null): Promise<boolean> {
   const c = subsCache.get(tgId);
   if (c && Date.now() - c.at < SUBS_TTL) return c.ok;
   let ok = true;
+  let checkFailed = false; // хоть один канал не удалось проверить через API
   try {
     for (const ch of channels) {
       const r = await tg('getChatMember', { chat_id: ch, user_id: tgId });
+      if (r?.ok === false) {
+        // Ошибка API (400 not enough rights — бот не админ, 400 chat not found и т.п.):
+        // это НЕ «не подписан». Пропускаем канал, чтобы не блокировать подписавшихся.
+        console.warn(`[bot] checkChannelSubs: getChatMember ${ch} failed: ${r.description || r.error_code}`);
+        checkFailed = true;
+        continue;
+      }
       const st = r?.result?.status;
       if (!['creator', 'administrator', 'member', 'restricted'].includes(st)) { ok = false; break; }
     }
   } catch (e) {
-    // Сбой Telegram API: fail-open (не блокируем всех при кратковременном сбое TG), но положительный
-    // результат НЕ кэшируем — при восстановлении TG сразу перечитаем и поймаем отписку (Б2: раньше кэшили ok=true на 60с).
+    // Сбой сети/TG API: fail-open (не блокируем всех при кратковременном сбое TG), но результат
+    // НЕ кэшируем — при восстановлении TG сразу перечитаем и поймаем отписку.
     console.warn('[bot] checkChannelSubs (fail-open, no-cache)', tgId, e);
     return true;
   }
-  subsCache.set(tgId, { at: Date.now(), ok });
+  // Положительный результат кэшируем всегда; отрицательный — только если все каналы
+  // реально проверились без ошибок API (иначе непроверяемый канал закэширует ложный false).
+  if (ok || !checkFailed) subsCache.set(tgId, { at: Date.now(), ok });
   return ok;
+}
+
+/** Сбросить кэш проверки подписок — вызывается при нажатии «Я подписался — проверить»,
+ *  чтобы кнопка всегда делала свежую проверку, а не отвечала из кэша (до 60с ложного «не подписан»). */
+export function invalidateSubsCache(tgId: number): void {
+  subsCache.delete(tgId);
 }
 
 const channelUrl = (ch: string) => (ch.startsWith('-') ? null : `https://t.me/${ch}`);
@@ -967,8 +986,11 @@ async function handleSubCallback(cb: any) {
   if (data === 'sub:nop') { await answerCb(cbId, 'Откройте канал и подпишитесь, затем нажмите «проверить»'); return; }
   if (!data.startsWith('sub:check')) { await answerCb(cbId); return; }
   const user = await upsertTgUser(cb.from);
+  // Кнопка «Я подписался — проверить» всегда делает свежую проверку: сбрасываем кэш,
+  // иначе до 60с после подписки пользователь получает ложное «ещё не подписаны».
+  if (user.tgId != null) invalidateSubsCache(user.tgId);
   const ok = await checkChannelSubs(user.tgId);
-  if (!ok) { await answerCb(cbId, 'Ещё не подписаны на все каналы', true); return; }
+  if (!ok) { await answerCb(cbId, 'Ещё не подписаны на все каналы. Подпишитесь на каждый канал из списка и нажмите «проверить».', true); return; }
   await answerCb(cbId, '✅ Подписки подтверждены');
   const m = data.match(/^sub:check:lt:(.+)$/);
   const intent: 'ref' | 'login' = m ? 'login' : 'ref';

@@ -1588,9 +1588,15 @@ async function checkChannelSubs(tgId) {
   const c = subsCache.get(tgId);
   if (c && Date.now() - c.at < SUBS_TTL) return c.ok;
   let ok = true;
+  let checkFailed = false;
   try {
     for (const ch of channels) {
       const r = await tg("getChatMember", { chat_id: ch, user_id: tgId });
+      if (r?.ok === false) {
+        console.warn(`[bot] checkChannelSubs: getChatMember ${ch} failed: ${r.description || r.error_code}`);
+        checkFailed = true;
+        continue;
+      }
       const st = r?.result?.status;
       if (!["creator", "administrator", "member", "restricted"].includes(st)) {
         ok = false;
@@ -1601,8 +1607,11 @@ async function checkChannelSubs(tgId) {
     console.warn("[bot] checkChannelSubs (fail-open, no-cache)", tgId, e);
     return true;
   }
-  subsCache.set(tgId, { at: Date.now(), ok });
+  if (ok || !checkFailed) subsCache.set(tgId, { at: Date.now(), ok });
   return ok;
+}
+function invalidateSubsCache(tgId) {
+  subsCache.delete(tgId);
 }
 var channelUrl = (ch) => ch.startsWith("-") ? null : `https://t.me/${ch}`;
 async function subsGateKb(intent, param) {
@@ -2305,9 +2314,10 @@ async function handleSubCallback(cb) {
     return;
   }
   const user = await upsertTgUser(cb.from);
+  if (user.tgId != null) invalidateSubsCache(user.tgId);
   const ok = await checkChannelSubs(user.tgId);
   if (!ok) {
-    await answerCb(cbId, "\u0415\u0449\u0451 \u043D\u0435 \u043F\u043E\u0434\u043F\u0438\u0441\u0430\u043D\u044B \u043D\u0430 \u0432\u0441\u0435 \u043A\u0430\u043D\u0430\u043B\u044B", true);
+    await answerCb(cbId, "\u0415\u0449\u0451 \u043D\u0435 \u043F\u043E\u0434\u043F\u0438\u0441\u0430\u043D\u044B \u043D\u0430 \u0432\u0441\u0435 \u043A\u0430\u043D\u0430\u043B\u044B. \u041F\u043E\u0434\u043F\u0438\u0448\u0438\u0442\u0435\u0441\u044C \u043D\u0430 \u043A\u0430\u0436\u0434\u044B\u0439 \u043A\u0430\u043D\u0430\u043B \u0438\u0437 \u0441\u043F\u0438\u0441\u043A\u0430 \u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 \xAB\u043F\u0440\u043E\u0432\u0435\u0440\u0438\u0442\u044C\xBB.", true);
     return;
   }
   await answerCb(cbId, "\u2705 \u041F\u043E\u0434\u043F\u0438\u0441\u043A\u0438 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043D\u044B");
