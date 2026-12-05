@@ -24,6 +24,8 @@ export const api = {
   me: () => req<Me>('/me'),
   authStart: () => post<{ token: string; url: string }>('/auth/start'),
   authStatus: (token: string) => req<{ status: 'pending' | 'ok' | 'expired' }>(`/auth/status?token=${encodeURIComponent(token)}`),
+  /** Вход из Telegram Mini App (Menu Button бота): initData, подписанный ботом. */
+  tgLogin: (initData: string) => post<{ ok: true }>('/auth/tg', { initData }),
   /** Email-вход: просим отправить одноразовый код на почту. */
   emailStart: (email: string) => post<{ ok: true; email: string }>('/auth/email/start', { email }),
   /** Email-вход: подтверждаем код из письма, получаем сессию. */

@@ -8,6 +8,18 @@ import AsciiFlower from './AsciiFlower';
 import type { AppConfig, Me } from './types';
 
 function LoginScreen({ onDone }: { onDone: () => void }) {
+  // Открыто как Telegram Mini App (кнопка «Кабинет» в меню бота): initData подписан
+  // ботом — входим автоматически, без «Войти через Telegram» и регистрации.
+  const [autoTg, setAutoTg] = useState(false);
+  useEffect(() => {
+    const initData = (window as any).Telegram?.WebApp?.initData;
+    if (!initData) return;
+    setAutoTg(true);
+    api.tgLogin(initData)
+      .then(() => onDone())
+      .catch(() => setAutoTg(false)); // не Mini App / просроченный initData — обычная форма входа
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // Telegram: создали ссылку — ждём подтверждения в боте (опрос /auth/status).
   const [link, setLink] = useState<{ token: string; url: string } | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -109,7 +121,12 @@ function LoginScreen({ onDone }: { onDone: () => void }) {
             Выберите удобный способ входа или регистрации аккаунта
           </p>
 
-          {link ? (
+          {autoTg ? (
+            /* Вход из меню бота: initData уже подписан — просто ждём ответ сервера */
+            <div className="mt-8 flex items-center justify-center gap-3 text-[15px] text-[#cccccc]">
+              <Loader2 className="w-5 h-5 animate-spin" /> Входим через Telegram…
+            </div>
+          ) : link ? (
             /* Ожидание подтверждения в Telegram */
             <div className="mt-8 space-y-3">
               <a
@@ -260,11 +277,7 @@ function ChannelsRequired({ onRetry }: { onRetry: () => void }) {
 export default function Cabinet() {
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [me, setMe] = useState<Me | null>(null);
-  const [plansOpen, setPlansOpen] = useState(() => {
-    const p = new URLSearchParams(window.location.search);
-    return Boolean(p.get('plan') || p.get('renew'));
-  });
-  const [initialPlanId] = useState<string | null>(() => new URLSearchParams(window.location.search).get('plan'));
+  const [plansOpen, setPlansOpen] = useState(false);
   const [paidBanner, setPaidBanner] = useState(false);
   // Вкладка кабинета: «Карты 2ГИС» (программа) или «База» (миниапп-просмотр карточек).
   // Кнопка «Открыть базу» в боте ведёт на /app?tab=base — открываем сразу Базу.
@@ -273,13 +286,11 @@ export default function Cabinet() {
   const [tab, setTab] = useState<'app' | 'base'>(() => {
     const p = new URLSearchParams(window.location.search);
     const t = p.get('tab');
-    if (t === 'base' || p.has('plan') || p.has('renew')) {
+    if (t === 'base') {
       p.delete('tab');
-      p.delete('plan');
-      p.delete('renew');
       const rest = p.toString();
       window.history.replaceState({}, '', '/app' + (rest ? `?${rest}` : ''));
-      return t === 'base' ? 'base' : 'app';
+      return 'base';
     }
     return 'app';
   });
@@ -352,6 +363,7 @@ export default function Cabinet() {
     return (
       <div className="ember-cabinet ember-login min-h-screen text-[#ffffff] font-sans antialiased">
         <LoginScreen onDone={refresh} />
+        {plansOpen && <PlansModal config={config} onClose={() => setPlansOpen(false)} onActivated={async () => { await refresh(); setPlansOpen(false); }} />}
       </div>
     );
   }
@@ -441,7 +453,6 @@ export default function Cabinet() {
       {plansOpen && (
         <PlansModal
           config={config}
-          initialPlanId={initialPlanId}
           onClose={() => setPlansOpen(false)}
           onActivated={async () => { await refresh(); setPlansOpen(false); }}
         />

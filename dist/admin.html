@@ -90,6 +90,7 @@
       <button class="tab" data-tab="train"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10L12 5 2 10l10 5 10-5z"/><path d="M6 12v5c0 1 2.5 3 6 3s6-2 6-3v-5"/></svg>Обучение</button>
       <button class="tab" data-tab="channels"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>Каналы</button>
       <button class="tab" data-tab="promocodes"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="5" x2="5" y2="19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg>Промокоды</button>
+      <button class="tab" data-tab="stars"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>Звёзды</button>
     </div>
 
     <!-- Пользователи -->
@@ -146,11 +147,10 @@
     <section id="tab-channels" class="panel">
       <div class="card">
         <h3>Обязательные каналы</h3>
-        <p style="font-size:12px;color:var(--muted);margin:0 0 10px;line-height:1.5">Пользователь должен быть подписан на все эти каналы до входа в кабинет. Бот обязан быть админом в каждом канале — иначе проверка подписки не сработает. Формат: <strong>@username</strong> или числовой ID <strong>-100…</strong>. Боты добавляются отдельной кнопкой: у пользователя будет кнопка «Запустить», проверки нет (показываются вместе с каналами, пока пользователь не прошёл проверку подписки).</p>
+        <p style="font-size:12px;color:var(--muted);margin:0 0 10px;line-height:1.5">Пользователь должен быть подписан на все эти каналы до входа в кабинет. Бот обязан быть админом в каждом канале — иначе проверка подписки не сработает. Формат: <strong>@username</strong> или числовой ID <strong>-100…</strong></p>
         <div id="ch-list"></div>
         <div class="row" style="margin-top:10px">
           <button class="btn sm" id="ch-add">+ Добавить канал</button>
-          <button class="btn sm" id="ch-add-bot">+ Добавить бота</button>
           <button class="btn primary sm" id="ch-save">Сохранить каналы</button>
         </div>
       </div>
@@ -176,6 +176,30 @@
         </div>
       </div>
       <div id="pr-list"></div>
+    </section>
+
+    <!-- Звёзды и подарки -->
+    <section id="tab-stars" class="panel">
+      <div class="card">
+        <h3>Баланс подарков <span class="badge" id="st-balance">—</span></h3>
+        <p id="st-gift" style="margin:0 0 10px;color:var(--muted);font-size:13px">Подарок: …</p>
+        <div class="row">
+          <div><label>Пополнить на звёзд (⭐)</label><input id="st-amount" type="number" min="1" max="100000" value="100"></div>
+          <div style="align-self:flex-end"><button class="btn primary" id="st-topup">Выставить счёт себе</button></div>
+        </div>
+        <p style="margin:6px 0 0;color:var(--muted);font-size:12px">
+          Счёт придёт вам в бот (оплата звёздами Telegram). После оплаты баланс пополнится,
+          подарки из очереди уйдут подписчикам. При нехватке звёзд бот выставляет счёт автоматически.
+        </p>
+      </div>
+      <div class="card">
+        <h3>Очередь подарков (ждут пополнения)</h3>
+        <div id="st-pending">…</div>
+      </div>
+      <div class="card">
+        <h3>Статистика</h3>
+        <p id="st-stats" style="margin:0;color:var(--muted);font-size:13px">…</p>
+      </div>
     </section>
   </div>
 

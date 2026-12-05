@@ -6,6 +6,7 @@ import {
   getPlans, updatePlan, resetPlans, getTraining, addLesson, updateLesson, deleteLesson, getRequiredChannels,
   aiTokensGet, aiTokensAdd, refundBudgetWindow, type User,
 } from './db.ts';
+import { onStarsPaid } from './gifts.ts';
 import { randomToken, safeEqual, sleep } from './util.ts';
 
 let botUsername = config.botUsername;
@@ -18,7 +19,7 @@ export async function getBotUsername(): Promise<string> {
   return botUsername;
 }
 
-async function tg(method: string, body: Record<string, unknown> = {}, timeoutMs = 10_000): Promise<any> {
+export async function tg(method: string, body: Record<string, unknown> = {}, timeoutMs = 10_000): Promise<any> {
   const r = await fetch(`https://api.telegram.org/bot${config.botToken}/${method}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -151,26 +152,19 @@ async function getBotId(): Promise<number> {
 /** Разрешить идентификатор канала (@username или -100… ID) через getChat и проверить,
  *  что бот — админ (иначе getChatMember чужих пользователей не сработает).
  *  Используется админкой для валидации канала перед сохранением. */
-/** chat_id для Telegram Bot API: числовой ID — как есть, username — строго с «@»
- *  (без «@» Telegram отвечает «Bad Request: chat not found»). В БД username хранится без «@». */
-export const tgChatId = (ch: string): string => {
-  const s = String(ch || '').trim();
-  return /^-?\d+$/.test(s) ? s : '@' + s.replace(/^@/, '');
-};
-
 export async function resolveChannel(ch: string): Promise<{
   ok: boolean; id?: string; title?: string; username?: string; type?: string; botIsAdmin?: boolean; error?: string;
 }> {
-  const id = String(ch || '').trim().replace(/^(https?:\/\/)?(www\.)?t\.me\//i, '').replace(/^@/, '').split(/[/?#]/)[0];
+  const id = String(ch || '').trim().replace(/^@/, '');
   if (!id) return { ok: false, error: 'empty' };
   try {
-    const chat = await tg('getChat', { chat_id: tgChatId(id) });
+    const chat = await tg('getChat', { chat_id: id });
     if (!chat.ok) return { ok: false, id, error: chat.description || 'канал не найден или бот не участник' };
     const r = chat.result;
     const bid = await getBotId();
     let botIsAdmin = false;
     if (bid) {
-      const m = await tg('getChatMember', { chat_id: tgChatId(id), user_id: bid }).catch(() => null as any);
+      const m = await tg('getChatMember', { chat_id: id, user_id: bid }).catch(() => null as any);
       const st = m?.result?.status;
       botIsAdmin = st === 'administrator' || st === 'creator';
     }
@@ -207,8 +201,7 @@ export async function checkChannelSubs(tgId: number | null): Promise<boolean> {
   let ok = true;
   try {
     for (const ch of channels) {
-      if (ch.startsWith('bot:')) continue; // боты в ОП не проверяются — только кнопка «Запустить»
-      const r = await tg('getChatMember', { chat_id: tgChatId(ch), user_id: tgId });
+      const r = await tg('getChatMember', { chat_id: ch, user_id: tgId });
       const st = r?.result?.status;
       if (!['creator', 'administrator', 'member', 'restricted'].includes(st)) { ok = false; break; }
     }
@@ -230,7 +223,6 @@ const channelUrl = (ch: string) => (ch.startsWith('-') ? null : `https://t.me/${
 async function subsGateKb(intent: 'ref' | 'login', param: string) {
   const channels = await getRequiredChannels();
   const rows: { text: string; url?: string; callback_data?: string }[][] = channels.map((ch) => {
-    if (ch.startsWith('bot:')) return [{ text: `🤖 Запустить @${ch.slice(4)}`, url: `https://t.me/${ch.slice(4)}` }];
     const url = channelUrl(ch);
     const text = ch.startsWith('-') ? `📢 Канал ${ch}` : `📢 @${ch}`;
     return url ? [{ text, url }] : [{ text, callback_data: 'sub:nop' }];
@@ -750,7 +742,7 @@ async function handleAdmin(chatId: number, text: string): Promise<boolean> {
     }
     const u = await extendSubscription(user.id, days, planId);
     await notify(chatId, `✅ ${who(u)}: подписка до ${fmt(u.subscriptionUntil)}` + (u.planId ? ` (тариф ${u.planId})` : ''));
-    await notify(u.tgId, `✅ Подписка Fracs активна до ${fmt(u.subscriptionUntil)}. Кабинет: ${publicUrl()}/app`);
+    await notify(u.tgId, `✅ Подписка Fracs активна до ${fmt(u.subscriptionUntil)}. Кабинет: ${config.appUrl}/app`);
   } else if (cmd === '/granttokens') {
     const arg = (args[1] || '').trim().toLowerCase();
     const pack = loadTokenPacks().find((p) => p.id.toLowerCase() === arg);
@@ -776,7 +768,7 @@ async function handleAdmin(chatId: number, text: string): Promise<boolean> {
     ]).catch(() => {});
     const bal = await aiTokensGet(user.id).catch(() => tokens);
     await notify(chatId, `⚡️ ${who(user)}: +${tokens.toLocaleString('ru-RU')} токенов Fracs AI (баланс: ${bal.toLocaleString('ru-RU')})`);
-    await notify(user.tgId, `⚡️ Лимиты Fracs AI пополнены: +${tokens.toLocaleString('ru-RU')} токенов (баланс: ${bal.toLocaleString('ru-RU')}). Кабинет: ${publicUrl()}/app`);
+    await notify(user.tgId, `⚡️ Лимиты Fracs AI пополнены: +${tokens.toLocaleString('ru-RU')} токенов (баланс: ${bal.toLocaleString('ru-RU')}). Кабинет: ${config.appUrl}/app`);
   } else if (cmd === '/revoke') {
     const u = await setSubscription(user.id, null);
     await notify(chatId, `🚫 ${who(u)}: подписка снята`);
@@ -864,6 +856,32 @@ export async function handleUpdate(update: any) {
     }
     return;
   }
+
+  // ── Telegram Stars (XTR): счета бота админу на пополнение баланса подарков ──
+  // pre_checkout_query: подтверждаем любой счёт от нас самих (sendInvoice XTR).
+  const pcq = update?.pre_checkout_query;
+  if (pcq) {
+    await tg('answerPreCheckoutQuery', { pre_checkout_query_id: pcq.id, ok: true }).catch(() => {});
+    return;
+  }
+  // successful_payment: платил только админ (счета выставляются только ему) —
+  // пополняем баланс подарков и разбираем очередь (см. server/gifts.ts).
+  const sp = update?.message?.successful_payment;
+  if (sp) {
+    const payer = update.message.from;
+    if (config.adminTgId > 0 && payer?.id === config.adminTgId && sp.currency === 'XTR') {
+      try {
+        await onStarsPaid(Number(sp.total_amount));
+      } catch (e: any) {
+        console.error('[bot] stars paid', e);
+        await notify(config.adminTgId, `Ошибка начисления звёзд: ${e?.message || e}`).catch(() => {});
+      }
+    } else {
+      console.warn('[bot] successful_payment пропущен (не админ или не XTR):', sp.currency, sp.total_amount, payer?.id);
+    }
+    return;
+  }
+
   const cb = update?.callback_query;
   if (cb) {
     const cbData = String(cb.data || '');
@@ -1007,7 +1025,7 @@ async function poll() {
   let offset = 0;
   for (;;) {
     try {
-      const r = await tg('getUpdates', { offset, timeout: 30, allowed_updates: ['message', 'callback_query', 'business_connection'] }, 40_000);
+      const r = await tg('getUpdates', { offset, timeout: 30, allowed_updates: ['message', 'callback_query', 'pre_checkout_query', 'business_connection'] }, 40_000);
       if (!r.ok) {
         await sleep(5000);
         continue;
@@ -1056,7 +1074,7 @@ export async function ensureWebhook() {
     const r = await tg('setWebhook', {
       url: `${config.appUrl}/api/bot/webhook`,
       secret_token: config.webhookSecret,
-      allowed_updates: ['message', 'callback_query', 'business_connection'],
+      allowed_updates: ['message', 'callback_query', 'pre_checkout_query', 'business_connection'],
     });
     if (!r.ok) throw new Error(`setWebhook: ${r.description}`);
     await setupMenuButtons();
@@ -1097,7 +1115,7 @@ export async function startBot() {
 
   if (config.botMode === 'webhook') {
     if (!config.webhookSecret) throw new Error('Для webhook-режима задайте TELEGRAM_WEBHOOK_SECRET');
-    const r = await tg('setWebhook', { url: `${config.appUrl}/api/bot/webhook`, secret_token: config.webhookSecret, allowed_updates: ['message', 'callback_query', 'business_connection'] });
+    const r = await tg('setWebhook', { url: `${config.appUrl}/api/bot/webhook`, secret_token: config.webhookSecret, allowed_updates: ['message', 'callback_query', 'pre_checkout_query', 'business_connection'] });
     if (!r.ok) throw new Error(`setWebhook: ${r.description}`);
     webhookEnsured = true;
   } else {

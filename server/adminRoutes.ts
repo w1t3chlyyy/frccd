@@ -2,9 +2,10 @@ import { Router, type NextFunction, type Request, type RequestHandler, type Resp
 import { config, loadTokenPacks, type Plan, type PromoCode } from './config.ts';
 import { isAdminInitData } from './webapp.ts';
 import { notify, resolveChannel } from './bot.ts';
+import { adminTopUpStars, giftInfo } from './gifts.ts';
 import {
   extendSubscription, findUser, getUser, getPlans, getPromocodes, savePromoCode, deletePromoCode, togglePromoCode,
-  getTraining, getEducation, setEducation, addLesson, updateLesson, deleteLesson, aiTokensGet, aiTokensAdd, refundBudgetWindow,
+  getTraining, addLesson, updateLesson, deleteLesson, aiTokensGet, aiTokensAdd, refundBudgetWindow,
   listRecentUsers, resetPlans, setSubscription, updatePlan, getRequiredChannels, setRequiredChannels, type User,
 } from './db.ts';
 
@@ -180,29 +181,6 @@ adminRouter.post('/training/delete', h(async (req, res) => {
   res.json({ ok });
 }));
 
-/* ── блок «Обучение» на лендинге: цена и ссылки видеообзора (VK / RuTube / YouTube) ── */
-
-adminRouter.get('/education', h(async (_req, res) => {
-  res.json({ education: await getEducation() });
-}));
-
-adminRouter.post('/education', h(async (req, res) => {
-  const b = req.body || {};
-  const price = Number(b.priceRub);
-  const old = Number(b.oldPriceRub);
-  if (!(Number.isFinite(price) && price >= 0) || !(Number.isFinite(old) && old >= 0)) {
-    return void res.status(400).json({ error: 'bad_price', message: 'Укажите цену и старую цену числами (≥ 0).' });
-  }
-  const links = b.links && typeof b.links === 'object' ? b.links : {};
-  for (const k of ['vk', 'rutube', 'youtube']) {
-    const v = String(links[k] ?? '').trim();
-    if (v && /^[a-z][a-z0-9+.-]*:/i.test(v) && !/^https?:\/\//i.test(v)) {
-      return void res.status(400).json({ error: 'bad_link', message: `Ссылка «${k}» должна начинаться с http:// или https://` });
-    }
-  }
-  res.json({ education: await setEducation({ priceRub: price, oldPriceRub: old, links }) });
-}));
-
 /* ── обязательные каналы (редактируются из админки; хранятся в app_settings) ── */
 
 adminRouter.get('/channels', h(async (_req, res) => {
@@ -273,4 +251,20 @@ adminRouter.post('/promocodes/toggle', h(async (req, res) => {
   const promo = await togglePromoCode(id);
   if (!promo) return void res.status(404).json({ error: 'promo_not_found' });
   res.json({ promo: publicPromoCode(promo) });
+}));
+
+/* ── Звёзды и подарки за подписку (см. server/gifts.ts) ── */
+
+adminRouter.get('/stars', h(async (_req, res) => {
+  res.json(await giftInfo());
+}));
+
+adminRouter.post('/stars/topup', h(async (req, res) => {
+  const amount = Math.floor(Number(req.body?.amount));
+  if (!Number.isFinite(amount) || amount < 1 || amount > 100_000) {
+    return void res.status(400).json({ error: 'bad_amount', message: 'Сумма: целое число звёзд от 1 до 100000' });
+  }
+  const ok = await adminTopUpStars(amount);
+  if (!ok) return void res.status(502).json({ error: 'invoice_failed', message: 'Не удалось выставить счёт. Проверьте ADMIN_TG_ID и токен бота.' });
+  res.json({ ok: true, message: `Счёт на ${amount}⭐ выставлен — оплатите его в чате с ботом.` });
 }));

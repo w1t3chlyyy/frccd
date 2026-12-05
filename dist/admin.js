@@ -331,13 +331,6 @@
   function renderChannels() {
     var box = document.getElementById('ch-list');
     box.innerHTML = CHANNELS.map(function (ch, i) {
-      if (/^bot:/i.test(ch)) {
-        return '<div class="row ch-row ch-bot" data-i="' + i + '" style="align-items:flex-start;margin-bottom:6px">' +
-          '<span style="align-self:center;font-size:18px">🤖</span>' +
-          '<input class="ch-in" value="' + esc(ch.replace(/^bot:/i, '')) + '" placeholder="@username бота">' +
-          '<button class="btn danger sm ch-del" data-act="del" style="flex:0 0 auto">×</button></div>' +
-          '<div class="ch-status" style="font-size:12px;color:var(--muted);margin:-2px 0 10px">Бот: кнопка «Запустить», без проверки</div>';
-      }
       return '<div class="row ch-row" data-i="' + i + '" style="align-items:flex-start;margin-bottom:6px">' +
         '<input class="ch-in" value="' + esc(ch) + '" placeholder="@username или -100…">' +
         '<button class="btn sm ch-check" data-act="check">Проверить</button>' +
@@ -348,7 +341,7 @@
   document.getElementById('ch-list').addEventListener('input', function (e) {
     var row = e.target.closest('.ch-row'); if (!row) return;
     var i = Number(row.getAttribute('data-i'));
-    CHANNELS[i] = row.classList.contains('ch-bot') ? 'bot:' + e.target.value.replace(/^bot:/i, '') : e.target.value;
+    CHANNELS[i] = e.target.value;
   });
   document.getElementById('ch-list').addEventListener('click', async function (e) {
     var b = e.target.closest('[data-act]'); if (!b) return;
@@ -383,14 +376,8 @@
     var rows = document.querySelectorAll('.ch-row');
     var last = rows[rows.length - 1]; if (last) last.querySelector('.ch-in').focus();
   });
-  document.getElementById('ch-add-bot').addEventListener('click', function () {
-    if (CHANNELS.length === 1 && !CHANNELS[0]) CHANNELS = [];
-    CHANNELS.push('bot:'); renderChannels();
-    var rows = document.querySelectorAll('.ch-row');
-    var last = rows[rows.length - 1]; if (last) last.querySelector('.ch-in').focus();
-  });
   document.getElementById('ch-save').addEventListener('click', async function () {
-    var list = CHANNELS.map(function (s) { return (s || '').trim(); }).filter(function (s) { return s && s.toLowerCase() !== 'bot:'; });
+    var list = CHANNELS.map(function (s) { return (s || '').trim(); }).filter(Boolean);
     var b = this; b.disabled = true;
     try {
       var data = await api('/channels', { channels: list });
@@ -495,6 +482,31 @@
     }
   });
 
+  /* ── Звёзды и подарки за подписку ── */
+  async function loadStars() {
+    var d = await api('/stars');
+    document.getElementById('st-balance').textContent = (d.balance || 0) + '⭐';
+    document.getElementById('st-gift').textContent = d.gift
+      ? 'Подарок: ' + d.gift.title + ' (' + d.gift.price + '⭐). Подпись: «Спасибо, что выбрали лучший парсер клиентов! 🐻»'
+      : 'Подарок: не найден (getAvailableGifts недоступен)';
+    var pend = d.pending || [];
+    document.getElementById('st-pending').innerHTML = pend.length
+      ? pend.map(function (p) {
+          return '<div class="card" style="margin-bottom:8px"><b>' + esc(p.name || 'без имени') + '</b> · tgId ' + esc(p.tgId) + ' — ждёт пополнения баланса</div>';
+        }).join('')
+      : '<div style="color:var(--muted);font-size:13px">Очередь пуста — звёзд хватает на подарки.</div>';
+    document.getElementById('st-stats').textContent =
+      'Подарено: ' + (d.sentCount || 0) + ' · В очереди: ' + pend.length + ' · Баланс: ' + (d.balance || 0) + '⭐';
+  }
+  document.getElementById('st-topup').addEventListener('click', async function () {
+    var amount = Math.floor(Number(document.getElementById('st-amount').value));
+    if (!(amount >= 1)) { toast('Укажите сумму в звёздах', true); return; }
+    try {
+      var r = await api('/stars/topup', { amount: amount });
+      toast(r.message || 'Счёт выставлен');
+    } catch (err) { toast(err.message, true); }
+  });
+
   /* ── старт ── */
   (async function init() {
     if (!initData) {
@@ -514,7 +526,7 @@
       return;
     }
     try {
-      await Promise.all([loadPlans(), loadTokenPacks(), loadUsers(), loadTraining(), loadChannels(), loadPromocodes()]);
+      await Promise.all([loadPlans(), loadTokenPacks(), loadUsers(), loadTraining(), loadChannels(), loadPromocodes(), loadStars()]);
     } catch (err) {
       toast(err.message, true);
     }

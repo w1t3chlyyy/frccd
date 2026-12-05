@@ -32,7 +32,6 @@ var config = {
   port,
   appUrl: (cleanToken(env.APP_URL) || vercelUrl || `http://localhost:${port}`).replace(/\/$/, ""),
   sessionSecret: env.SESSION_SECRET || crypto.randomBytes(32).toString("hex"),
-  licenseSigningKey: cleanToken(env.LICENSE_SIGNING_KEY),
   supabaseUrl: cleanToken(env.SUPABASE_URL).replace(/\/$/, ""),
   supabaseKey: cleanToken(env.SUPABASE_SERVICE_ROLE_KEY),
   cronSecret: cleanToken(env.CRON_SECRET),
@@ -47,6 +46,13 @@ var config = {
   // Версия баннеров для кэша Telegram (подставляется в URL как ?v=...). По умолчанию —
   // время старта процесса: Telegram перекачает картинку после каждого рестарта.
   bannerVersion: cleanToken(env.BOT_BANNER_VERSION),
+  // ── Подарок за покупку подписки (Telegram Stars) ──
+  // ID подарка из getAvailableGifts; по умолчанию бот сам ищет «мишку» (bear) в списке.
+  giftId: cleanToken(env.GIFT_ID),
+  // Подпись к подарку (sendGift.text, до 128 символов; {name} заменяется на имя юзера).
+  giftCaption: (env.GIFT_CAPTION || "\u0421\u043F\u0430\u0441\u0438\u0431\u043E, \u0447\u0442\u043E \u0432\u044B\u0431\u0440\u0430\u043B\u0438 \u043B\u0443\u0447\u0448\u0438\u0439 \u043F\u0430\u0440\u0441\u0435\u0440 \u043A\u043B\u0438\u0435\u043D\u0442\u043E\u0432! \u{1F43B}").slice(0, 128),
+  // Юзернеймы, которым подарок не выдаётся (твины для тестов), через запятую.
+  giftExclude: (env.GIFT_EXCLUDE_USERNAMES || "paxatikSMM").split(",").map((s) => s.trim().replace(/^@/, "").toLowerCase()).filter(Boolean),
   // Почта для OTP-кодов (Resend API, опционально)
   resendApiKey: cleanToken(env.RESEND_API_KEY),
   resendFrom: env.RESEND_FROM || "Fracs <onboarding@resend.dev>",
@@ -87,11 +93,11 @@ var config = {
   // На Vercel работает только webhook. polling — для локальной разработки.
   botMode: env.TELEGRAM_BOT_MODE === "webhook" ? "webhook" : "polling",
   webhookSecret: cleanToken(env.TELEGRAM_WEBHOOK_SECRET),
-  mapsProvider: env.MAPS_PROVIDER === "2gis" ? "2gis" : "unconfigured",
+  mapsProvider: env.MAPS_PROVIDER || "mock",
   gisKey: cleanToken(env.GIS_API_KEY),
   mapsWorkerUrl: cleanToken(env.MAPS_WORKER_URL).replace(/\/$/, ""),
   mapsWorkerToken: cleanToken(env.MAPS_WORKER_TOKEN),
-  tgProvider: env.TG_PROVIDER === "http" ? "http" : "unconfigured",
+  tgProvider: env.TG_PROVIDER || "mock",
   tgParserUrl: cleanToken(env.TG_PARSER_URL).replace(/\/$/, ""),
   tgParserKey: cleanToken(env.TG_PARSER_KEY),
   paymentProvider: env.PAYMENT_PROVIDER === "xrocket" ? "xrocket" : "cryptobot",
@@ -120,7 +126,7 @@ var config = {
 };
 if (isProd) {
   const missing = ["SESSION_SECRET", "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"].filter((k) => !env[k]);
-  if (missing.length) console.warn(`[config] \u041F\u0435\u0440\u0435\u043C\u0435\u043D\u043D\u044B\u0435 \u043D\u0435 \u0437\u0430\u0434\u0430\u043D\u044B (\u0441\u0435\u0440\u0432\u0435\u0440 \u0440\u0430\u0431\u043E\u0442\u0430\u0435\u0442 \u0441 \u043E\u0433\u0440\u0430\u043D\u0438\u0447\u0435\u043D\u043D\u044B\u043C \u043B\u043E\u043A\u0430\u043B\u044C\u043D\u044B\u043C \u0445\u0440\u0430\u043D\u0438\u043B\u0438\u0449\u0435\u043C): ${missing.join(", ")}`);
+  if (missing.length) console.warn(`[config] \u041F\u0435\u0440\u0435\u043C\u0435\u043D\u043D\u044B\u0435 \u043D\u0435 \u0437\u0430\u0434\u0430\u043D\u044B (\u0440\u0430\u0431\u043E\u0442\u0430\u0435\u043C \u0432 fallback-\u0440\u0435\u0436\u0438\u043C\u0435): ${missing.join(", ")}`);
   if (env.SESSION_SECRET && env.SESSION_SECRET.length < 32) console.warn("[config] SESSION_SECRET \u0440\u0435\u043A\u043E\u043C\u0435\u043D\u0434\u0443\u0435\u0442\u0441\u044F \u2265 32 \u0441\u0438\u043C\u0432\u043E\u043B\u043E\u0432");
 }
 var PLANS = [
@@ -129,8 +135,8 @@ var PLANS = [
     title: "Start",
     days: 30,
     priceRub: 1800,
-    features: ["base", "cards"],
-    description: "\u041F\u0430\u0440\u0441\u0438\u043D\u0433 \u043A\u0430\u0440\u0442 2\u0413\u0418\u0421 \u0438 \u042F\u043D\u0434\u0435\u043A\u0441 \u041A\u0430\u0440\u0442. \u0411\u0430\u0437\u0430 \u043A\u0430\u0440\u0442\u043E\u0447\u0435\u043A (\u0431\u0435\u0437 \u0432\u043B\u0430\u0434\u0435\u043B\u044C\u0446\u0435\u0432 \u0438 \xAB\u0441\u043E\u0431\u0440\u0430\u0442\u044C \u043C\u0430\u043A\u0435\u0442\xBB), \u0432\u044B\u0433\u0440\u0443\u0437\u043A\u0438 CSV/HTML \u043D\u0430 30 \u0434\u043D\u0435\u0439."
+    features: ["base", "telegram", "cards"],
+    description: "\u041F\u043E\u0438\u0441\u043A \u043B\u044E\u0434\u0435\u0439 \u0432 Telegram \u043F\u043E \u0444\u0440\u0430\u0437\u0430\u043C \u0438 \u043F\u0430\u0440\u0441\u0438\u043D\u0433 \u043A\u0430\u0440\u0442 2\u0413\u0418\u0421. \u0411\u0430\u0437\u0430 \u043A\u0430\u0440\u0442\u043E\u0447\u0435\u043A (\u0431\u0435\u0437 \u0432\u043B\u0430\u0434\u0435\u043B\u044C\u0446\u0435\u0432 \u0438 \xAB\u0441\u043E\u0431\u0440\u0430\u0442\u044C \u043C\u0430\u043A\u0435\u0442\xBB), \u0432\u044B\u0433\u0440\u0443\u0437\u043A\u0438 CSV/HTML \u043D\u0430 30 \u0434\u043D\u0435\u0439."
   },
   {
     id: "pro",
@@ -138,8 +144,8 @@ var PLANS = [
     days: 30,
     priceRub: 2700,
     badge: "\u0412\u043B\u0430\u0434\u0435\u043B\u044C\u0446\u044B + \u041E\u0431\u0443\u0447\u0435\u043D\u0438\u0435",
-    features: ["base", "cards", "export_pro", "owners", "training", "ai_provider", "ai_phrases"],
-    description: "\u0412\u0441\u0451 \u0438\u0437 \xABStart\xBB + \u043F\u043E\u0438\u0441\u043A \u0432\u043B\u0430\u0434\u0435\u043B\u044C\u0446\u0435\u0432 (\u0440\u0443\u043A\u043E\u0432\u043E\u0434\u0438\u0442\u0435\u043B\u044C / \u0418\u041F, \u0418\u041D\u041D, \u043A\u043E\u043D\u0442\u0430\u043A\u0442\u044B), \u0440\u0430\u0437\u0434\u0435\u043B \xAB\u041E\u0431\u0443\u0447\u0435\u043D\u0438\u0435\xBB, AI-\u0430\u0433\u0435\u043D\u0442 \u0441\u043E \u0441\u0432\u043E\u0438\u043C \u043F\u0440\u043E\u0432\u0430\u0439\u0434\u0435\u0440\u043E\u043C (\u0441\u0432\u043E\u0439 API-\u043A\u043B\u044E\u0447), \xAB\u0441\u043E\u0431\u0440\u0430\u0442\u044C \u043C\u0430\u043A\u0435\u0442\xBB (\u0442\u043E\u043B\u044C\u043A\u043E \u0447\u0435\u0440\u0435\u0437 \u0432\u0430\u0448 API-\u043A\u043B\u044E\u0447). \u042D\u043A\u0441\u043F\u043E\u0440\u0442 XLSX/JSON."
+    features: ["base", "telegram", "cards", "owners", "training", "ai_provider", "ai_phrases"],
+    description: "\u0412\u0441\u0451 \u0438\u0437 \xABStart\xBB + \u043F\u043E\u0438\u0441\u043A \u0432\u043B\u0430\u0434\u0435\u043B\u044C\u0446\u0435\u0432 (\u0440\u0443\u043A\u043E\u0432\u043E\u0434\u0438\u0442\u0435\u043B\u044C / \u0418\u041F, \u0418\u041D\u041D, \u043A\u043E\u043D\u0442\u0430\u043A\u0442\u044B), \u0440\u0430\u0437\u0434\u0435\u043B \xAB\u041E\u0431\u0443\u0447\u0435\u043D\u0438\u0435\xBB, AI-\u0430\u0433\u0435\u043D\u0442 \u0441\u043E \u0441\u0432\u043E\u0438\u043C \u043F\u0440\u043E\u0432\u0430\u0439\u0434\u0435\u0440\u043E\u043C (\u0441\u0432\u043E\u0439 API-\u043A\u043B\u044E\u0447), \xAB\u0441\u043E\u0431\u0440\u0430\u0442\u044C \u043C\u0430\u043A\u0435\u0442\xBB (\u0442\u043E\u043B\u044C\u043A\u043E \u0447\u0435\u0440\u0435\u0437 \u0432\u0430\u0448 API-\u043A\u043B\u044E\u0447) \u0438 \u0433\u0435\u043D\u0435\u0440\u0430\u0446\u0438\u044F \u0444\u0440\u0430\u0437 FracsAI \u043D\u0430 \u0432\u043A\u043B\u0430\u0434\u043A\u0435 Telegram (\u0432\u0441\u0442\u0440\u043E\u0435\u043D\u043D\u044B\u0439 Fracs AI, \u0431\u0435\u0437 \u0441\u0432\u043E\u0435\u0433\u043E API). \u042D\u043A\u0441\u043F\u043E\u0440\u0442 XLSX/JSON."
   },
   {
     id: "ultra",
@@ -147,8 +153,8 @@ var PLANS = [
     days: 30,
     priceRub: 4500,
     badge: "\u041C\u0430\u043A\u0441\u0438\u043C\u0443\u043C",
-    features: ["base", "telegram", "cards", "export_pro", "owners", "training", "ai_provider", "ai_phrases", "fracs_ai", "ai", "business", "tg_broadcast"],
-    description: "\u0412\u0441\u0451 \u0438\u0437 \xABPRO\xBB + Telegram-\u043F\u043E\u0438\u0441\u043A \u043F\u043E \u0444\u0440\u0430\u0437\u0430\u043C, \u0432\u0441\u0442\u0440\u043E\u0435\u043D\u043D\u044B\u0439 Fracs AI (\u0433\u0435\u043D\u0435\u0440\u0430\u0446\u0438\u044F \u0441\u0430\u0439\u0442\u043E\u0432 \u0438 \u0444\u0440\u0430\u0437 \u043D\u0430 \u0432\u0441\u0442\u0440\u043E\u0435\u043D\u043D\u043E\u043C \u043A\u043B\u044E\u0447\u0435 \u2014 \xAB\u0441\u043E\u0431\u0440\u0430\u0442\u044C \u043C\u0430\u043A\u0435\u0442\xBB \u0431\u0435\u0437 \u0441\u0432\u043E\u0435\u0433\u043E API), \u043E\u0442\u043A\u0440\u044B\u0442\u043A\u0438 \u0438\u0437 \u0411\u0430\u0437\u044B \u0447\u0435\u0440\u0435\u0437 Telegram Business. \u041C\u0430\u043A\u0441\u0438\u043C\u0443\u043C \u0432\u043E\u0437\u043C\u043E\u0436\u043D\u043E\u0441\u0442\u0435\u0439."
+    features: ["base", "telegram", "cards", "owners", "training", "ai_provider", "ai_phrases", "fracs_ai", "ai", "business"],
+    description: "\u0412\u0441\u0451 \u0438\u0437 \xABPRO\xBB + \u0432\u0441\u0442\u0440\u043E\u0435\u043D\u043D\u044B\u0439 Fracs AI (\u0433\u0435\u043D\u0435\u0440\u0430\u0446\u0438\u044F \u0441\u0430\u0439\u0442\u043E\u0432 \u0438 \u0444\u0440\u0430\u0437 \u043D\u0430 \u0432\u0441\u0442\u0440\u043E\u0435\u043D\u043D\u043E\u043C \u043A\u043B\u044E\u0447\u0435 \u2014 \xAB\u0441\u043E\u0431\u0440\u0430\u0442\u044C \u043C\u0430\u043A\u0435\u0442\xBB \u0431\u0435\u0437 \u0441\u0432\u043E\u0435\u0433\u043E API), \u043E\u0442\u043A\u0440\u044B\u0442\u043A\u0438 \u0438\u0437 \u0411\u0430\u0437\u044B \u0447\u0435\u0440\u0435\u0437 Telegram Business. \u041C\u0430\u043A\u0441\u0438\u043C\u0443\u043C \u0432\u043E\u0437\u043C\u043E\u0436\u043D\u043E\u0441\u0442\u0435\u0439."
   }
 ];
 var TOKEN_PACKS = [
@@ -296,46 +302,27 @@ var isSubscribed = (u) => !!u.subscriptionUntil && Date.parse(u.subscriptionUnti
 async function getActiveFeatures(u) {
   if (isAdminTg(u.tgId)) return [...ALL_FEATURES];
   if (!isSubscribed(u)) return [];
-  const startFeatures = [...PLANS.find((p) => p.id === "start")?.features ?? ["base", "telegram", "cards"]];
-  if (!u.planId) return startFeatures;
+  if (!u.planId) return ["start"];
   const plans = await getPlans();
   const planId = u.planId === "month" || u.planId === "quarter" ? "start" : u.planId;
   const plan = plans.find((p) => p.id === planId);
-  return plan?.features ? [...plan.features] : startFeatures;
+  return plan?.features ?? ["start"];
 }
 async function extendSubscription(userId, days, planId) {
   const u = await getUser(userId);
   if (!u) throw new Error("user not found");
   if (isAdminTg(u.tgId)) return u;
-  const plans = await getPlans();
-  const rawCurId = u.planId === "month" || u.planId === "quarter" ? "start" : u.planId || "start";
-  const nextPlanId = planId === "month" || planId === "quarter" ? "start" : planId ?? rawCurId;
-  const now = Date.now();
-  let base = now;
-  if (isSubscribed(u)) {
-    const remMs = Math.max(0, Date.parse(u.subscriptionUntil) - now);
-    if (!planId || rawCurId === nextPlanId) {
-      base = now + remMs;
-    } else {
-      const curPlan = plans.find((p) => p.id === rawCurId) ?? PLANS.find((p) => p.id === "start");
-      const nextPlan = plans.find((p) => p.id === nextPlanId);
-      const curRate = curPlan.days > 0 ? curPlan.priceRub / curPlan.days : 0;
-      const nextRate = nextPlan && nextPlan.days > 0 ? nextPlan.priceRub / nextPlan.days : 0;
-      const convertedMs = curRate > 0 && nextRate > 0 ? remMs * (curRate / nextRate) : 0;
-      base = now + Math.max(0, convertedMs);
-    }
-  }
+  const base = isSubscribed(u) ? Date.parse(u.subscriptionUntil) : Date.now();
   const until = new Date(base + days * 864e5).toISOString();
+  const nextPlanId = planId ?? u.planId ?? "start";
   if (useSupabase) {
     const patch = { subscription_until: until };
-    if (planId !== void 0 || !u.planId) patch.plan_id = nextPlanId;
+    if (planId !== void 0) patch.plan_id = nextPlanId;
     const r = await sb().from("users").update(patch).eq("id", userId).select("*").single();
-    await resetRateLimit(`maps-cooldown:${userId}`);
     return userOf(check(r, "extendSubscription"));
   }
   const updated = { ...u, subscriptionUntil: until, planId: nextPlanId };
   memUsers.set(userId, updated);
-  await resetRateLimit(`maps-cooldown:${userId}`);
   return withAdmin({ ...updated });
 }
 async function findUser(q) {
@@ -610,16 +597,6 @@ async function rateLimit(key, max, windowMs, failClosed = false) {
   entry.count++;
   return true;
 }
-async function resetRateLimit(key) {
-  if (useSupabase) {
-    try {
-      await sb().from("rate_limits").delete().eq("key", key);
-    } catch {
-    }
-    return;
-  }
-  memLimits.delete(key);
-}
 async function consumeBudgetWindow(key, cost, max, windowMs, failClosed = true) {
   const safeCost = Math.max(1, Math.round(cost));
   const now = Date.now();
@@ -774,14 +751,12 @@ async function demoCreate(userId, html, slug) {
   const want = slug && /^[a-z0-9-]{3,48}$/.test(slug) ? slug : "";
   if (want) {
     if (useSupabase) {
-      const ex2 = await sb().from("demos").select("user_id").eq("id", want).gt("created_at", ago(DEMO_TTL_DAYS * 864e5)).maybeSingle();
-      if (ex2.data && ex2.data.user_id !== userId) throw new Error("slug_taken");
+      const ex = await sb().from("demos").select("user_id").eq("id", want).gt("created_at", ago(DEMO_TTL_DAYS * 864e5)).maybeSingle();
+      if (ex.data && ex.data.user_id !== userId) throw new Error("slug_taken");
       const r = await sb().from("demos").upsert({ id: want, user_id: userId, size: html.length, html }, { onConflict: "id" }).select("id").single();
       if (r.error) throw new Error(`[db] demoCreate: ${r.error.message}`);
       return want;
     }
-    const ex = memDemos.get(want);
-    if (ex && Date.now() - ex.at < DEMO_TTL_DAYS * 864e5 && ex.userId !== userId) throw new Error("slug_taken");
     memDemos.set(want, { userId, html, at: Date.now() });
     return want;
   }
@@ -836,16 +811,6 @@ async function cardSave(userId, data) {
   }
   memCards.set(id, { id, userId, createdAt: (/* @__PURE__ */ new Date()).toISOString(), data, postcardData: null, demoSlug: null, postcardBuilt: false });
   return id;
-}
-async function cardCount(userId) {
-  if (useSupabase) {
-    const r = await sb().from("cards").select("id", { count: "exact", head: true }).eq("user_id", userId);
-    if (r.error) throw new Error(`[db] cardCount: ${r.error.message}`);
-    return r.count ?? 0;
-  }
-  let n = 0;
-  for (const c of memCards.values()) if (c.userId === userId) n++;
-  return n;
 }
 async function cardList(userId) {
   if (useSupabase) {
@@ -970,13 +935,7 @@ async function ping() {
   }
   return true;
 }
-function enforcePlanFeatures(list) {
-  return list.map((p) => {
-    const codePlan = PLANS.find((d) => d.id === p.id);
-    return codePlan ? { ...p, features: [...codePlan.features ?? []] } : { ...p, features: [] };
-  });
-}
-var clonePlans = (list) => enforcePlanFeatures(list);
+var clonePlans = (list) => list.map((p) => ({ ...p }));
 var PLANS_FILE = path.join(process.cwd(), "data", "plans.json");
 var memPlans = null;
 function loadLocalPlans() {
@@ -985,8 +944,8 @@ function loadLocalPlans() {
     if (fs.existsSync(PLANS_FILE)) {
       const parsed = JSON.parse(fs.readFileSync(PLANS_FILE, "utf-8"));
       if (Array.isArray(parsed) && parsed.length) {
-        memPlans = clonePlans(parsed);
-        return clonePlans(memPlans);
+        memPlans = parsed;
+        return clonePlans(parsed);
       }
     }
   } catch {
@@ -998,7 +957,7 @@ function saveLocalPlans(plans) {
   memPlans = clonePlans(plans);
   try {
     fs.mkdirSync(path.dirname(PLANS_FILE), { recursive: true });
-    fs.writeFileSync(PLANS_FILE, JSON.stringify(memPlans, null, 2), "utf-8");
+    fs.writeFileSync(PLANS_FILE, JSON.stringify(plans, null, 2), "utf-8");
   } catch {
   }
 }
@@ -1016,15 +975,32 @@ async function getPlans() {
   return loadLocalPlans();
 }
 async function savePlans(plans) {
-  const canonical = clonePlans(plans);
-  saveLocalPlans(canonical);
+  saveLocalPlans(plans);
   if (useSupabase) {
-    const r = await sb().from("app_settings").upsert({ key: "plans", value: canonical, updated_at: (/* @__PURE__ */ new Date()).toISOString() }, { onConflict: "key" });
+    const r = await sb().from("app_settings").upsert({ key: "plans", value: plans, updated_at: (/* @__PURE__ */ new Date()).toISOString() }, { onConflict: "key" });
     if (r.error) {
       console.warn("[db] savePlans supabase:", r.error.message);
     }
   }
 }
+async function settingsGet(key) {
+  if (!useSupabase) return localSettings.get(key) ?? null;
+  try {
+    const r = await sb().from("app_settings").select("value").eq("key", key).maybeSingle();
+    if (!r.error && r.data?.value != null) return r.data.value;
+  } catch {
+  }
+  return null;
+}
+async function settingsSet(key, value) {
+  if (useSupabase) {
+    const r = await sb().from("app_settings").upsert({ key, value, updated_at: (/* @__PURE__ */ new Date()).toISOString() }, { onConflict: "key" });
+    if (r.error) console.warn(`[db] settingsSet(${key}):`, r.error.message);
+    return;
+  }
+  localSettings.set(key, value);
+}
+var localSettings = /* @__PURE__ */ new Map();
 async function findPlan(idOrIndex) {
   const plans = await getPlans();
   const s = idOrIndex.trim().toLowerCase();
@@ -1038,13 +1014,13 @@ async function updatePlan(idOrIndex, patch) {
   const plans = await getPlans();
   const target = await findPlan(idOrIndex);
   if (!target) return null;
-  const next = clonePlans(plans.map((p) => {
+  const next = plans.map((p) => {
     if (p.id !== target.id) return p;
     const updated = { ...p, ...patch };
     if (!updated.description) delete updated.description;
     if (!updated.badge) delete updated.badge;
     return updated;
-  }));
+  });
   await savePlans(next);
   return next.find((p) => p.id === target.id) ?? null;
 }
@@ -1137,11 +1113,8 @@ function normalizeChannels(raw) {
   const seen = /* @__PURE__ */ new Set();
   const out = [];
   for (const item of raw) {
-    const raw0 = String(item).trim();
-    const isBot = /^bot:/i.test(raw0);
-    let s = raw0.replace(/^bot:/i, "").trim().replace(/^(https?:\/\/)?(www\.)?t\.me\//i, "").replace(/^@/, "").split(/[/?#]/)[0];
-    if (s && isBot) s = "bot:" + s;
-    if (!s || s === "bot:" || seen.has(s)) continue;
+    const s = String(item).trim().replace(/^@/, "");
+    if (!s || seen.has(s)) continue;
     seen.add(s);
     out.push(s);
   }
@@ -1169,10 +1142,9 @@ async function setRequiredChannels(input) {
   if (useSupabase) {
     try {
       const r = await sb().from("app_settings").upsert({ key: "required_channels", value: clean, updated_at: (/* @__PURE__ */ new Date()).toISOString() }, { onConflict: "key" });
-      if (r.error) throw new Error(r.error.message);
+      if (r.error) console.warn("[db] setRequiredChannels supabase:", r.error.message);
     } catch (e) {
       console.warn("[db] setRequiredChannels:", e?.message || e);
-      throw new Error("Не удалось сохранить каналы в базе: " + (e?.message || e));
     }
   }
   _channelsCache = { at: Date.now(), list: clean };
@@ -1295,45 +1267,128 @@ async function incrementPromoUse(id) {
   target.usedCount += 1;
   await savePromocodes(list);
 }
-var memPaymentPromos = /* @__PURE__ */ new Map();
-async function setPaymentPromo(paymentId, promoId) {
-  memPaymentPromos.set(paymentId, promoId);
-  if (useSupabase) {
-    try {
-      const r = await sb().from("app_settings").select("value").eq("key", "payment_promos").maybeSingle();
-      const map = r.data?.value && typeof r.data.value === "object" && !Array.isArray(r.data.value) ? { ...r.data.value } : {};
-      map[paymentId] = promoId;
-      const keys = Object.keys(map);
-      if (keys.length > 500) {
-        for (const oldKey of keys.slice(0, keys.length - 500)) delete map[oldKey];
-      }
-      await sb().from("app_settings").upsert({ key: "payment_promos", value: map, updated_at: (/* @__PURE__ */ new Date()).toISOString() }, { onConflict: "key" });
-    } catch {
-    }
-  }
-}
-async function takePaymentPromo(paymentId) {
-  const memVal = memPaymentPromos.get(paymentId) ?? null;
-  memPaymentPromos.delete(paymentId);
-  if (useSupabase) {
-    try {
-      const r = await sb().from("app_settings").select("value").eq("key", "payment_promos").maybeSingle();
-      const map = r.data?.value && typeof r.data.value === "object" && !Array.isArray(r.data.value) ? { ...r.data.value } : {};
-      const promoId = typeof map[paymentId] === "string" ? map[paymentId] : memVal;
-      if (Object.hasOwn(map, paymentId)) {
-        delete map[paymentId];
-        await sb().from("app_settings").upsert({ key: "payment_promos", value: map, updated_at: (/* @__PURE__ */ new Date()).toISOString() }, { onConflict: "key" });
-      }
-      return promoId;
-    } catch {
-    }
-  }
-  return memVal;
-}
 async function validatePromoCode(rawCode) {
   const promo = await findActivePromoCode(rawCode);
   if (!promo) return null;
   return { discountPercent: promo.discountPercent, code: promo.code };
+}
+
+// server/gifts.ts
+var KEY = "gifts";
+var emptyState = () => ({ balance: 0, sent: [], pending: [] });
+var getState = async () => ({ ...emptyState(), ...await settingsGet(KEY) || {} });
+var setState = (s) => settingsSet(KEY, s);
+var cachedGift = null;
+var resolvedAt = 0;
+async function resolveGift() {
+  if (!config.botToken) return null;
+  if (cachedGift && Date.now() - resolvedAt < 6e5) return cachedGift;
+  const r = await tg("getAvailableGifts");
+  const gifts = r?.ok ? r.result?.gifts || [] : [];
+  if (!gifts.length) {
+    console.warn("[gifts] getAvailableGifts: \u0441\u043F\u0438\u0441\u043E\u043A \u043F\u0443\u0441\u0442", r?.description || "");
+    return null;
+  }
+  const g = config.giftId && gifts.find((x) => String(x.id) === config.giftId) || gifts.find((x) => /bear|медвед|мишк|teddy/i.test(String(x.name || ""))) || gifts[0];
+  cachedGift = { id: String(g.id), price: Number(g.star_count) || 0, title: String(g.name || "\u043F\u043E\u0434\u0430\u0440\u043E\u043A") };
+  resolvedAt = Date.now();
+  console.log(`[gifts] \u0432\u044B\u0431\u0440\u0430\u043D \u043F\u043E\u0434\u0430\u0440\u043E\u043A: ${cachedGift.title} (${cachedGift.id}) \u2014 ${cachedGift.price}\u2B50`);
+  return cachedGift;
+}
+function isExcluded(u) {
+  if (config.adminTgId > 0 && u.tgId === config.adminTgId) return true;
+  const uname = String(u.username || "").replace(/^@/, "").toLowerCase();
+  return !!uname && config.giftExclude.includes(uname);
+}
+async function sendGiftNow(st, p, gift) {
+  const caption = config.giftCaption.replace(/\{name\}/g, p.name || "\u0434\u0440\u0443\u0433");
+  const r = await tg("sendGift", { user_id: p.tgId, gift_id: gift.id, text: caption });
+  if (!r?.ok) throw new Error(r?.description || "sendGift failed");
+  st.balance -= gift.price;
+  st.sent.push(p.tgId);
+  await setState(st);
+  await notify(p.tgId, `\u{1F381} ${caption}`).catch(() => {
+  });
+  console.log(`[gifts] \u043F\u043E\u0434\u0430\u0440\u043E\u043A \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u0435\u043D: tgId=${p.tgId} (${gift.title}), \u043E\u0441\u0442\u0430\u0442\u043E\u043A ${st.balance}\u2B50`);
+}
+async function invoiceAdminStars(amount, payload, note) {
+  if (!config.botToken || config.adminTgId <= 0 || !Number.isFinite(amount) || amount <= 0) return false;
+  try {
+    const r = await tg("sendInvoice", {
+      chat_id: config.adminTgId,
+      title: payload === "gift_topup" ? "\u041F\u043E\u0434\u0430\u0440\u043E\u043A \u0437\u0430 \u043F\u043E\u0434\u043F\u0438\u0441\u043A\u0443" : "\u041F\u043E\u043F\u043E\u043B\u043D\u0435\u043D\u0438\u0435 \u0437\u0432\u0451\u0437\u0434 \u0431\u043E\u0442\u0430",
+      description: note.slice(0, 255),
+      payload,
+      currency: "XTR",
+      prices: [{ label: payload === "gift_topup" ? "\u041F\u043E\u0434\u0430\u0440\u043E\u043A \u043F\u043E\u0434\u043F\u0438\u0441\u0447\u0438\u043A\u0443" : "\u0411\u0430\u043B\u0430\u043D\u0441 \u043F\u043E\u0434\u0430\u0440\u043A\u043E\u0432 Fracs", amount }]
+    });
+    if (!r?.ok) console.warn("[gifts] sendInvoice:", r?.description || r);
+    return !!r?.ok;
+  } catch (e) {
+    console.error("[gifts] sendInvoice:", e?.message || e);
+    return false;
+  }
+}
+async function maybeSendGift(user) {
+  try {
+    if (!user?.tgId || !config.botToken) return "skipped";
+    if (isExcluded(user)) return "skipped";
+    const gift = await resolveGift();
+    if (!gift || gift.price <= 0) return "skipped";
+    const st = await getState();
+    if (st.sent.includes(user.tgId)) return "skipped";
+    const p = { tgId: user.tgId, userId: user.id, name: user.firstName || "" };
+    if (st.balance >= gift.price) {
+      await sendGiftNow(st, p, gift);
+      return "sent";
+    }
+    if (!st.pending.some((x) => x.tgId === p.tgId)) {
+      st.pending.push(p);
+      await setState(st);
+    }
+    await invoiceAdminStars(
+      gift.price,
+      "gift_topup",
+      `\u041D\u0435 \u0445\u0432\u0430\u0442\u0430\u0435\u0442 \u0437\u0432\u0451\u0437\u0434 \u043D\u0430 \u043F\u043E\u0434\u0430\u0440\u043E\u043A ${gift.title} (${gift.price}\u2B50) \u0434\u043B\u044F @${user.username || user.tgId}. \u0411\u0430\u043B\u0430\u043D\u0441 \u0431\u043E\u0442\u0430: ${st.balance}\u2B50.`
+    );
+    return "invoiced";
+  } catch (e) {
+    console.error("[gifts] maybeSendGift:", e?.message || e);
+    return "skipped";
+  }
+}
+async function onStarsPaid(amount) {
+  if (!Number.isFinite(amount) || amount <= 0) return;
+  const st = await getState();
+  st.balance += amount;
+  await setState(st);
+  await notify(config.adminTgId, `\u2B50\uFE0F \u0417\u0430\u0447\u0438\u0441\u043B\u0435\u043D\u043E +${amount}\u2B50 \u0432 \u0431\u0430\u043B\u0430\u043D\u0441 \u043F\u043E\u0434\u0430\u0440\u043A\u043E\u0432 \u0431\u043E\u0442\u0430. \u0411\u0430\u043B\u0430\u043D\u0441: ${st.balance}\u2B50.`).catch(() => {
+  });
+  const gift = await resolveGift();
+  if (!gift || gift.price <= 0) return;
+  while (st.pending.length && st.balance >= gift.price) {
+    const p = st.pending[0];
+    if (st.sent.includes(p.tgId)) {
+      st.pending.shift();
+      continue;
+    }
+    try {
+      await sendGiftNow(st, p, gift);
+    } catch (e) {
+      console.error("[gifts] \u043E\u0447\u0435\u0440\u0435\u0434\u044C \u043F\u043E\u0434\u0430\u0440\u043A\u043E\u0432, \u043F\u0440\u043E\u043F\u0443\u0441\u043A:", e?.message || e);
+      break;
+    }
+    st.pending.shift();
+    await setState(st);
+  }
+}
+async function adminTopUpStars(amount) {
+  return invoiceAdminStars(amount, "stars_topup", `\u041F\u043E\u043F\u043E\u043B\u043D\u0435\u043D\u0438\u0435 \u0431\u0430\u043B\u0430\u043D\u0441\u0430 \u043F\u043E\u0434\u0430\u0440\u043A\u043E\u0432 \u0431\u043E\u0442\u0430 \u043D\u0430 ${amount}\u2B50.`);
+}
+async function giftInfo() {
+  const st = await getState();
+  const gift = await resolveGift().catch(() => null);
+  return { balance: st.balance, pending: st.pending, sentCount: st.sent.length, gift };
 }
 
 // server/util.ts
@@ -1341,6 +1396,25 @@ import crypto3 from "node:crypto";
 function norm(s) {
   return s.toLowerCase().replace(/ё/g, "\u0435").replace(/[-–—_.,]/g, " ").replace(/\s+/g, " ").trim();
 }
+function hashStr(s) {
+  let h5 = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    h5 ^= s.charCodeAt(i);
+    h5 = Math.imul(h5, 16777619);
+  }
+  return h5 >>> 0;
+}
+function mulberry32(seed) {
+  let a = seed | 0;
+  return () => {
+    a = a + 1831565813 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+var rint = (r, min, max) => Math.floor(r() * (max - min + 1)) + min;
+var pick = (r, arr) => arr[Math.floor(r() * arr.length)];
 var randomToken = (bytes = 24) => crypto3.randomBytes(bytes).toString("base64url");
 function cleanText(v, max) {
   if (typeof v !== "string") return "";
@@ -1451,21 +1525,17 @@ async function getBotId() {
   if (me.ok) botIdCache = me.result.id;
   return botIdCache;
 }
-function tgChatId(ch) {
-  const s = String(ch || "").trim();
-  return /^-?\d+$/.test(s) ? s : "@" + s.replace(/^@/, "");
-}
 async function resolveChannel(ch) {
-  const id = String(ch || "").trim().replace(/^(https?:\/\/)?(www\.)?t\.me\//i, "").replace(/^@/, "").split(/[/?#]/)[0];
+  const id = String(ch || "").trim().replace(/^@/, "");
   if (!id) return { ok: false, error: "empty" };
   try {
-    const chat = await tg("getChat", { chat_id: tgChatId(id) });
+    const chat = await tg("getChat", { chat_id: id });
     if (!chat.ok) return { ok: false, id, error: chat.description || "\u043A\u0430\u043D\u0430\u043B \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D \u0438\u043B\u0438 \u0431\u043E\u0442 \u043D\u0435 \u0443\u0447\u0430\u0441\u0442\u043D\u0438\u043A" };
     const r = chat.result;
     const bid = await getBotId();
     let botIsAdmin = false;
     if (bid) {
-      const m = await tg("getChatMember", { chat_id: tgChatId(id), user_id: bid }).catch(() => null);
+      const m = await tg("getChatMember", { chat_id: id, user_id: bid }).catch(() => null);
       const st = m?.result?.status;
       botIsAdmin = st === "administrator" || st === "creator";
     }
@@ -1493,8 +1563,7 @@ async function checkChannelSubs(tgId) {
   let ok = true;
   try {
     for (const ch of channels) {
-      if (ch.startsWith("bot:")) continue;
-      const r = await tg("getChatMember", { chat_id: tgChatId(ch), user_id: tgId });
+      const r = await tg("getChatMember", { chat_id: ch, user_id: tgId });
       const st = r?.result?.status;
       if (!["creator", "administrator", "member", "restricted"].includes(st)) {
         ok = false;
@@ -1512,7 +1581,6 @@ var channelUrl = (ch) => ch.startsWith("-") ? null : `https://t.me/${ch}`;
 async function subsGateKb(intent, param) {
   const channels = await getRequiredChannels();
   const rows = channels.map((ch) => {
-    if (ch.startsWith("bot:")) return [{ text: `\u{1F916} Запустить @${ch.slice(4)}`, url: `https://t.me/${ch.slice(4)}` }];
     const url = channelUrl(ch);
     const text = ch.startsWith("-") ? `\u{1F4E2} \u041A\u0430\u043D\u0430\u043B ${ch}` : `\u{1F4E2} @${ch}`;
     return url ? [{ text, url }] : [{ text, callback_data: "sub:nop" }];
@@ -2005,7 +2073,7 @@ ${cmd} \u0417\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A
     }
     const u = await extendSubscription(user.id, days, planId);
     await notify(chatId, `\u2705 ${who(u)}: \u043F\u043E\u0434\u043F\u0438\u0441\u043A\u0430 \u0434\u043E ${fmt(u.subscriptionUntil)}` + (u.planId ? ` (\u0442\u0430\u0440\u0438\u0444 ${u.planId})` : ""));
-    await notify(u.tgId, `\u2705 \u041F\u043E\u0434\u043F\u0438\u0441\u043A\u0430 Fracs \u0430\u043A\u0442\u0438\u0432\u043D\u0430 \u0434\u043E ${fmt(u.subscriptionUntil)}. \u041A\u0430\u0431\u0438\u043D\u0435\u0442: ${publicUrl()}/app`);
+    await notify(u.tgId, `\u2705 \u041F\u043E\u0434\u043F\u0438\u0441\u043A\u0430 Fracs \u0430\u043A\u0442\u0438\u0432\u043D\u0430 \u0434\u043E ${fmt(u.subscriptionUntil)}. \u041A\u0430\u0431\u0438\u043D\u0435\u0442: ${config.appUrl}/app`);
   } else if (cmd === "/granttokens") {
     const arg = (args[1] || "").trim().toLowerCase();
     const pack = loadTokenPacks().find((p) => p.id.toLowerCase() === arg);
@@ -2034,7 +2102,7 @@ ${cmd} \u0417\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A
     });
     const bal = await aiTokensGet(user.id).catch(() => tokens);
     await notify(chatId, `\u26A1\uFE0F ${who(user)}: +${tokens.toLocaleString("ru-RU")} \u0442\u043E\u043A\u0435\u043D\u043E\u0432 Fracs AI (\u0431\u0430\u043B\u0430\u043D\u0441: ${bal.toLocaleString("ru-RU")})`);
-    await notify(user.tgId, `\u26A1\uFE0F \u041B\u0438\u043C\u0438\u0442\u044B Fracs AI \u043F\u043E\u043F\u043E\u043B\u043D\u0435\u043D\u044B: +${tokens.toLocaleString("ru-RU")} \u0442\u043E\u043A\u0435\u043D\u043E\u0432 (\u0431\u0430\u043B\u0430\u043D\u0441: ${bal.toLocaleString("ru-RU")}). \u041A\u0430\u0431\u0438\u043D\u0435\u0442: ${publicUrl()}/app`);
+    await notify(user.tgId, `\u26A1\uFE0F \u041B\u0438\u043C\u0438\u0442\u044B Fracs AI \u043F\u043E\u043F\u043E\u043B\u043D\u0435\u043D\u044B: +${tokens.toLocaleString("ru-RU")} \u0442\u043E\u043A\u0435\u043D\u043E\u0432 (\u0431\u0430\u043B\u0430\u043D\u0441: ${bal.toLocaleString("ru-RU")}). \u041A\u0430\u0431\u0438\u043D\u0435\u0442: ${config.appUrl}/app`);
   } else if (cmd === "/revoke") {
     const u = await setSubscription(user.id, null);
     await notify(chatId, `\u{1F6AB} ${who(u)}: \u043F\u043E\u0434\u043F\u0438\u0441\u043A\u0430 \u0441\u043D\u044F\u0442\u0430`);
@@ -2126,6 +2194,28 @@ async function handleUpdate(update) {
       }
     } catch (e) {
       console.error("[bot] business_connection", e);
+    }
+    return;
+  }
+  const pcq = update?.pre_checkout_query;
+  if (pcq) {
+    await tg("answerPreCheckoutQuery", { pre_checkout_query_id: pcq.id, ok: true }).catch(() => {
+    });
+    return;
+  }
+  const sp = update?.message?.successful_payment;
+  if (sp) {
+    const payer = update.message.from;
+    if (config.adminTgId > 0 && payer?.id === config.adminTgId && sp.currency === "XTR") {
+      try {
+        await onStarsPaid(Number(sp.total_amount));
+      } catch (e) {
+        console.error("[bot] stars paid", e);
+        await notify(config.adminTgId, `\u041E\u0448\u0438\u0431\u043A\u0430 \u043D\u0430\u0447\u0438\u0441\u043B\u0435\u043D\u0438\u044F \u0437\u0432\u0451\u0437\u0434: ${e?.message || e}`).catch(() => {
+        });
+      }
+    } else {
+      console.warn("[bot] successful_payment \u043F\u0440\u043E\u043F\u0443\u0449\u0435\u043D (\u043D\u0435 \u0430\u0434\u043C\u0438\u043D \u0438\u043B\u0438 \u043D\u0435 XTR):", sp.currency, sp.total_amount, payer?.id);
     }
     return;
   }
@@ -2267,7 +2357,7 @@ async function poll() {
   let offset = 0;
   for (; ; ) {
     try {
-      const r = await tg("getUpdates", { offset, timeout: 30, allowed_updates: ["message", "callback_query", "business_connection"] }, 4e4);
+      const r = await tg("getUpdates", { offset, timeout: 30, allowed_updates: ["message", "callback_query", "pre_checkout_query", "business_connection"] }, 4e4);
       if (!r.ok) {
         await sleep(5e3);
         continue;
@@ -2306,7 +2396,7 @@ async function ensureWebhook() {
     const r = await tg("setWebhook", {
       url: `${config.appUrl}/api/bot/webhook`,
       secret_token: config.webhookSecret,
-      allowed_updates: ["message", "callback_query", "business_connection"]
+      allowed_updates: ["message", "callback_query", "pre_checkout_query", "business_connection"]
     });
     if (!r.ok) throw new Error(`setWebhook: ${r.description}`);
     await setupMenuButtons();
@@ -2343,7 +2433,7 @@ async function startBot() {
   await setupMenuButtons();
   if (config.botMode === "webhook") {
     if (!config.webhookSecret) throw new Error("\u0414\u043B\u044F webhook-\u0440\u0435\u0436\u0438\u043C\u0430 \u0437\u0430\u0434\u0430\u0439\u0442\u0435 TELEGRAM_WEBHOOK_SECRET");
-    const r = await tg("setWebhook", { url: `${config.appUrl}/api/bot/webhook`, secret_token: config.webhookSecret, allowed_updates: ["message", "callback_query", "business_connection"] });
+    const r = await tg("setWebhook", { url: `${config.appUrl}/api/bot/webhook`, secret_token: config.webhookSecret, allowed_updates: ["message", "callback_query", "pre_checkout_query", "business_connection"] });
     if (!r.ok) throw new Error(`setWebhook: ${r.description}`);
     webhookEnsured = true;
   } else {
@@ -2356,11 +2446,50 @@ async function startBot() {
 import express from "express";
 
 // server/auth.ts
-import crypto4 from "node:crypto";
+import crypto5 from "node:crypto";
 import { Router } from "express";
+
+// server/webapp.ts
+import crypto4 from "node:crypto";
+function verifyInitData(initData) {
+  if (!config.botToken || typeof initData !== "string" || !initData.trim()) {
+    return { ok: false, error: "no_init_data" };
+  }
+  const params = new URLSearchParams(initData);
+  const hash = params.get("hash");
+  const authDate = Number(params.get("auth_date") || 0);
+  if (!hash || hash.length !== 64 || !authDate) {
+    return { ok: false, error: "bad_init_data" };
+  }
+  if (Date.now() / 1e3 - authDate > 3600) {
+    return { ok: false, error: "expired" };
+  }
+  params.delete("hash");
+  const dataCheckString = [...params.entries()].sort(([a2], [b2]) => a2 < b2 ? -1 : a2 > b2 ? 1 : 0).map(([k, v]) => `${k}=${v}`).join("\n");
+  const secret = crypto4.createHmac("sha256", "WebAppData").update(config.botToken).digest();
+  const calc = crypto4.createHmac("sha256", secret).update(dataCheckString).digest("hex");
+  const a = Buffer.from(calc);
+  const b = Buffer.from(hash);
+  if (a.length !== b.length || !crypto4.timingSafeEqual(a, b)) {
+    return { ok: false, error: "bad_hash" };
+  }
+  const userRaw = params.get("user");
+  let user;
+  try {
+    user = userRaw ? JSON.parse(userRaw) : void 0;
+  } catch {
+  }
+  return { ok: true, user };
+}
+function isAdminInitData(initData) {
+  const v = verifyInitData(initData);
+  return !!v.ok && !!v.user && v.user.id === config.adminTgId;
+}
+
+// server/auth.ts
 var COOKIE = "fracs_session";
 var SESSION_MS = 30 * 864e5;
-var sign = (p) => crypto4.createHmac("sha256", config.sessionSecret).update("session:" + p).digest("base64url");
+var sign = (p) => crypto5.createHmac("sha256", config.sessionSecret).update("session:" + p).digest("base64url");
 function makeSession(uid) {
   const payload = Buffer.from(JSON.stringify({ u: uid, e: Date.now() + SESSION_MS })).toString("base64url");
   return `${payload}.${sign(payload)}`;
@@ -2370,7 +2499,7 @@ function readSession(raw) {
   const [payload, sig] = raw.split(".");
   if (!payload || !sig) return null;
   const expected = sign(payload);
-  if (sig.length !== expected.length || !crypto4.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
+  if (sig.length !== expected.length || !crypto5.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
   try {
     const { u, e } = JSON.parse(Buffer.from(payload, "base64url").toString());
     return e > Date.now() ? u : null;
@@ -2446,6 +2575,17 @@ authRouter.get("/status", h(async (req, res) => {
   setSession(req, res, uid);
   res.json({ status: "ok" });
 }));
+authRouter.post("/tg", h(async (req, res) => {
+  const initData = String(req.get("x-tg-initdata") || (req.body && typeof req.body === "object" ? req.body.initData : "") || "");
+  if (!await rateLimit(`authtg:${req.ip}`, 30, 10 * 6e4, true)) return void res.status(429).json({ error: "rate_limited" });
+  const v = verifyInitData(initData);
+  if (!v.ok || !v.user?.id) {
+    return void res.status(401).json({ error: "bad_init_data", message: "\u041E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u043A\u0430\u0431\u0438\u043D\u0435\u0442 \u0447\u0435\u0440\u0435\u0437 \u043C\u0435\u043D\u044E \u0431\u043E\u0442\u0430 (\u043A\u043D\u043E\u043F\u043A\u0430 \xAB\u041A\u0430\u0431\u0438\u043D\u0435\u0442\xBB)" });
+  }
+  const user = await upsertTgUser({ id: v.user.id, username: v.user.username, first_name: v.user.first_name });
+  setSession(req, res, user.id);
+  res.json({ ok: true });
+}));
 authRouter.post("/logout", (req, res) => {
   const { secure, sameSite } = cookieOpts(req);
   res.append("Set-Cookie", `${COOKIE}=; Path=/; HttpOnly; SameSite=${sameSite}; Max-Age=0${secure ? "; Secure" : ""}`);
@@ -2454,57 +2594,30 @@ authRouter.post("/logout", (req, res) => {
 var EMAIL_RE = /^[^\s@]{1,64}@[^\s@]+\.[^\s@]{2,}$/;
 var CODE_RE = /^\d{6,8}$/;
 var normalizeEmail = (raw) => raw.trim().toLowerCase();
-var OTP_COOKIE = "fracs_email_otp";
 var OTP_TTL_MS = 10 * 6e4;
-var signOtpToken = (p) => crypto4.createHmac("sha256", config.sessionSecret).update("email-otp-cookie:" + p).digest("base64url");
-var hashOtp = (email, code, jti) => crypto4.createHmac("sha256", config.sessionSecret).update(`email-otp:${jti}:${email}:${code}`).digest("hex");
-function issueEmailOtpChallenge(email) {
-  const code = String(crypto4.randomInt(1e5, 1e6));
-  const jti = randomToken(16);
-  const exp = Date.now() + OTP_TTL_MS;
-  const payload = Buffer.from(JSON.stringify({ e: email, h: hashOtp(email, code, jti), j: jti, x: exp })).toString("base64url");
-  return { code, cookieVal: `${payload}.${signOtpToken(payload)}` };
+var localOtps = /* @__PURE__ */ new Map();
+var hashOtp = (email, code) => crypto5.createHmac("sha256", config.sessionSecret).update(`email-otp:${email}:${code}`).digest("hex");
+function issueLocalOtp(email) {
+  const now = Date.now();
+  for (const [k, v] of localOtps) if (v.expiresAt < now) localOtps.delete(k);
+  const code = String(crypto5.randomInt(1e5, 1e6));
+  localOtps.set(email, { hash: hashOtp(email, code), expiresAt: now + OTP_TTL_MS, attempts: 0 });
+  return code;
 }
-function setOtpCookie(req, res, val) {
-  const { secure, sameSite } = cookieOpts(req);
-  res.append("Set-Cookie", `${OTP_COOKIE}=${val}; Path=/api/auth/email; HttpOnly; SameSite=${sameSite}; Max-Age=${OTP_TTL_MS / 1e3}${secure ? "; Secure" : ""}`);
-}
-function clearOtpCookie(req, res) {
-  const { secure, sameSite } = cookieOpts(req);
-  res.append("Set-Cookie", `${OTP_COOKIE}=; Path=/api/auth/email; HttpOnly; SameSite=${sameSite}; Max-Age=0${secure ? "; Secure" : ""}`);
-}
-async function verifySignedOtpCookie(req, res, email, code) {
-  const raw = cookies(req.headers.cookie)[OTP_COOKIE];
-  if (!raw) return false;
-  const parts = raw.split(".");
-  if (parts.length !== 2 || !parts[0] || !parts[1]) return false;
-  const [payload, sig] = parts;
-  const expectedSig = signOtpToken(payload);
-  const sa = Buffer.from(sig);
-  const sb2 = Buffer.from(expectedSig);
-  if (sa.length !== sb2.length || !crypto4.timingSafeEqual(sa, sb2)) return false;
-  let parsed;
-  try {
-    parsed = JSON.parse(Buffer.from(payload, "base64url").toString());
-  } catch {
+function verifyLocalOtp(email, code) {
+  const entry = localOtps.get(email);
+  if (!entry) return false;
+  if (Date.now() > entry.expiresAt || entry.attempts >= 5) {
+    localOtps.delete(email);
     return false;
   }
-  const { e, h: otpHash, j: jti, x: exp } = parsed || {};
-  if (typeof e !== "string" || typeof otpHash !== "string" || typeof jti !== "string" || typeof exp !== "number" || !/^[A-Za-z0-9_-]{8,64}$/.test(jti)) {
-    return false;
-  }
-  if (Date.now() > exp) {
-    clearOtpCookie(req, res);
-    return false;
-  }
-  if (e !== email) return false;
-  const expectedHash = hashOtp(email, code, jti);
-  const ha = Buffer.from(otpHash);
-  const hb = Buffer.from(expectedHash);
-  if (ha.length !== hb.length || !crypto4.timingSafeEqual(ha, hb)) return false;
-  const unused = await rateLimit(`otp-used:${jti}`, 1, OTP_TTL_MS, true);
-  clearOtpCookie(req, res);
-  return unused;
+  entry.attempts++;
+  const expected = hashOtp(email, code);
+  const a = Buffer.from(entry.hash);
+  const b = Buffer.from(expected);
+  const ok = a.length === b.length && crypto5.timingSafeEqual(a, b);
+  if (ok || entry.attempts >= 5) localOtps.delete(email);
+  return ok;
 }
 var supabaseEmailReady = () => Boolean(config.supabaseUrl && config.supabaseKey);
 function supabaseAuthHeaders() {
@@ -2567,13 +2680,12 @@ authRouter.post("/email/start", h(async (req, res) => {
   if (!await rateLimit(`auth-email-ip:${req.ip}`, 10, 10 * 6e4, true)) return void res.status(429).json({ error: "rate_limited" });
   if (!await rateLimit(`auth-email-addr:${email}`, 5, 30 * 6e4, true)) return void res.status(429).json({ error: "rate_limited", message: "\u0421\u043B\u0438\u0448\u043A\u043E\u043C \u0447\u0430\u0441\u0442\u043E. \u041F\u043E\u0434\u043E\u0436\u0434\u0438\u0442\u0435 \u043D\u0435\u043C\u043D\u043E\u0433\u043E \u2014 \u043A\u043E\u0434 \u0443\u0436\u0435 \u043B\u0435\u0442\u0438\u0442." });
   if (config.resendApiKey) {
-    const { code, cookieVal } = issueEmailOtpChallenge(email);
+    const code = issueLocalOtp(email);
     try {
       await resendSendOtp(email, code);
-      setOtpCookie(req, res, cookieVal);
       return void res.json({ ok: true, email });
     } catch (e) {
-      clearOtpCookie(req, res);
+      localOtps.delete(email);
       console.warn("[auth] email/start resend:", e?.message);
       return void res.status(502).json({ error: "email_start_failed", message: "\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u044C \u043A\u043E\u0434. \u041F\u043E\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u043F\u043E\u0437\u0436\u0435." });
     }
@@ -2596,11 +2708,8 @@ authRouter.post("/email/verify", h(async (req, res) => {
   if (!EMAIL_RE.test(email)) return void res.status(400).json({ error: "bad_email", message: "\u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u043A\u043E\u0440\u0440\u0435\u043A\u0442\u043D\u044B\u0439 \u0430\u0434\u0440\u0435\u0441 \u044D\u043B. \u043F\u043E\u0447\u0442\u044B" });
   if (!CODE_RE.test(code)) return void res.status(400).json({ error: "bad_code", message: "\u041A\u043E\u0434 \u2014 6\u20138 \u0446\u0438\u0444\u0440 \u0438\u0437 \u043F\u0438\u0441\u044C\u043C\u0430" });
   if (!await rateLimit(`auth-email-verify:${req.ip}:${email}`, 8, 10 * 6e4, true)) return void res.status(429).json({ error: "rate_limited", message: "\u0421\u043B\u0438\u0448\u043A\u043E\u043C \u043C\u043D\u043E\u0433\u043E \u043F\u043E\u043F\u044B\u0442\u043E\u043A. \u041F\u043E\u0434\u043E\u0436\u0434\u0438\u0442\u0435 10 \u043C\u0438\u043D\u0443\u0442." });
-  if (!await rateLimit(`auth-email-addr-verify:${email}`, 12, 10 * 6e4, true)) return void res.status(429).json({ error: "rate_limited", message: "\u0421\u043B\u0438\u0448\u043A\u043E\u043C \u043C\u043D\u043E\u0433\u043E \u043F\u043E\u043F\u044B\u0442\u043E\u043A. \u041F\u043E\u0434\u043E\u0436\u0434\u0438\u0442\u0435 10 \u043C\u0438\u043D\u0443\u0442." });
-  let ok = false;
-  if (config.resendApiKey) {
-    ok = await verifySignedOtpCookie(req, res, email, code);
-  } else if (supabaseEmailReady()) {
+  let ok = verifyLocalOtp(email, code);
+  if (!ok && supabaseEmailReady()) {
     try {
       ok = await supabaseOtpVerify(email, code);
     } catch (e) {
@@ -2614,10 +2723,279 @@ authRouter.post("/email/verify", h(async (req, res) => {
 }));
 
 // server/appRoutes.ts
-import crypto6 from "node:crypto";
+import crypto7 from "node:crypto";
 import { Router as Router2 } from "express";
 
+// server/cityData.ts
+var CITIES_BY_REGION = {
+  "\u041C\u043E\u0441\u043A\u0432\u0430": ["\u041C\u043E\u0441\u043A\u0432\u0430"],
+  "\u0421\u0430\u043D\u043A\u0442-\u041F\u0435\u0442\u0435\u0440\u0431\u0443\u0440\u0433": ["\u0421\u0430\u043D\u043A\u0442-\u041F\u0435\u0442\u0435\u0440\u0431\u0443\u0440\u0433"],
+  "\u0421\u0435\u0432\u0430\u0441\u0442\u043E\u043F\u043E\u043B\u044C": ["\u0421\u0435\u0432\u0430\u0441\u0442\u043E\u043F\u043E\u043B\u044C"],
+  "\u041C\u043E\u0441\u043A\u043E\u0432\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0411\u0430\u043B\u0430\u0448\u0438\u0445\u0430", "\u041F\u043E\u0434\u043E\u043B\u044C\u0441\u043A", "\u0425\u0438\u043C\u043A\u0438", "\u041A\u043E\u0440\u043E\u043B\u0451\u0432", "\u041C\u044B\u0442\u0438\u0449\u0438", "\u041B\u044E\u0431\u0435\u0440\u0446\u044B", "\u041A\u0440\u0430\u0441\u043D\u043E\u0433\u043E\u0440\u0441\u043A", "\u042D\u043B\u0435\u043A\u0442\u0440\u043E\u0441\u0442\u0430\u043B\u044C", "\u041A\u043E\u043B\u043E\u043C\u043D\u0430", "\u041E\u0434\u0438\u043D\u0446\u043E\u0432\u043E", "\u0414\u043E\u043C\u043E\u0434\u0435\u0434\u043E\u0432\u043E", "\u0421\u0435\u0440\u043F\u0443\u0445\u043E\u0432", "\u0429\u0451\u043B\u043A\u043E\u0432\u043E", "\u041E\u0440\u0435\u0445\u043E\u0432\u043E-\u0417\u0443\u0435\u0432\u043E", "\u0420\u0430\u043C\u0435\u043D\u0441\u043A\u043E\u0435", "\u0416\u0443\u043A\u043E\u0432\u0441\u043A\u0438\u0439", "\u041F\u0443\u0448\u043A\u0438\u043D\u043E", "\u0420\u0435\u0443\u0442\u043E\u0432", "\u0421\u0435\u0440\u0433\u0438\u0435\u0432 \u041F\u043E\u0441\u0430\u0434", "\u041D\u043E\u0433\u0438\u043D\u0441\u043A", "\u0414\u043E\u043B\u0433\u043E\u043F\u0440\u0443\u0434\u043D\u044B\u0439", "\u0412\u0438\u0434\u043D\u043E\u0435", "\u0412\u043E\u0441\u043A\u0440\u0435\u0441\u0435\u043D\u0441\u043A", "\u041A\u043B\u0438\u043D", "\u041B\u043E\u0431\u043D\u044F", "\u0414\u043C\u0438\u0442\u0440\u043E\u0432", "\u0415\u0433\u043E\u0440\u044C\u0435\u0432\u0441\u043A", "\u041D\u0430\u0440\u043E-\u0424\u043E\u043C\u0438\u043D\u0441\u043A", "\u0424\u0440\u044F\u0437\u0438\u043D\u043E", "\u0421\u0442\u0443\u043F\u0438\u043D\u043E", "\u0427\u0435\u0445\u043E\u0432", "\u0421\u043E\u043B\u043D\u0435\u0447\u043D\u043E\u0433\u043E\u0440\u0441\u043A", "\u0414\u0443\u0431\u043D\u0430", "\u041A\u0430\u0448\u0438\u0440\u0430", "\u0418\u0441\u0442\u0440\u0430", "\u0417\u0432\u0435\u043D\u0438\u0433\u043E\u0440\u043E\u0434", "\u0418\u0432\u0430\u043D\u0442\u0435\u0435\u0432\u043A\u0430", "\u0428\u0430\u0442\u0443\u0440\u0430", "\u041F\u0430\u0432\u043B\u043E\u0432\u0441\u043A\u0438\u0439 \u041F\u043E\u0441\u0430\u0434", "\u0420\u0443\u0437\u0430", "\u041B\u043E\u0441\u0438\u043D\u043E-\u041F\u0435\u0442\u0440\u043E\u0432\u0441\u043A\u0438\u0439", "\u0414\u0437\u0435\u0440\u0436\u0438\u043D\u0441\u043A\u0438\u0439", "\u041A\u043E\u0442\u0435\u043B\u044C\u043D\u0438\u043A\u0438", "\u041A\u0440\u0430\u0441\u043D\u043E\u0430\u0440\u043C\u0435\u0439\u0441\u043A", "\u042D\u043B\u0435\u043A\u0442\u0440\u043E\u0433\u043E\u0440\u0441\u043A", "\u041F\u0440\u043E\u0442\u0432\u0438\u043D\u043E", "\u041B\u0443\u0445\u043E\u0432\u0438\u0446\u044B", "\u0412\u0435\u0440\u0435\u044F", "\u041C\u043E\u0436\u0430\u0439\u0441\u043A", "\u0412\u043E\u043B\u043E\u043A\u043E\u043B\u0430\u043C\u0441\u043A", "\u041E\u0437\u0451\u0440\u044B", "\u0417\u0430\u0440\u0430\u0439\u0441\u043A", "\u0422\u0430\u043B\u0434\u043E\u043C", "\u042F\u0445\u0440\u043E\u043C\u0430"],
+  "\u041B\u0435\u043D\u0438\u043D\u0433\u0440\u0430\u0434\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0413\u0430\u0442\u0447\u0438\u043D\u0430", "\u0412\u0441\u0435\u0432\u043E\u043B\u043E\u0436\u0441\u043A", "\u0412\u044B\u0431\u043E\u0440\u0433", "\u0422\u043E\u0441\u043D\u043E", "\u0421\u043E\u0441\u043D\u043E\u0432\u044B\u0439 \u0411\u043E\u0440", "\u041A\u0438\u0440\u0438\u0448\u0438", "\u0421\u0435\u0440\u0442\u043E\u043B\u043E\u0432\u043E", "\u041A\u0438\u043D\u0433\u0438\u0441\u0435\u043F\u043F", "\u0412\u043E\u043B\u0445\u043E\u0432", "\u0422\u0438\u0445\u0432\u0438\u043D", "\u041B\u0443\u0433\u0430", "\u041F\u043E\u0434\u043F\u043E\u0440\u043E\u0436\u044C\u0435", "\u041A\u0438\u0440\u043E\u0432\u0441\u043A", "\u041B\u043E\u0434\u0435\u0439\u043D\u043E\u0435 \u041F\u043E\u043B\u0435", "\u041F\u0440\u0438\u043E\u0437\u0435\u0440\u0441\u043A", "\u0421\u043B\u0430\u043D\u0446\u044B", "\u0418\u0432\u0430\u043D\u0433\u043E\u0440\u043E\u0434", "\u0428\u043B\u0438\u0441\u0441\u0435\u043B\u044C\u0431\u0443\u0440\u0433", "\u0411\u043E\u043A\u0441\u0438\u0442\u043E\u0433\u043E\u0440\u0441\u043A"],
+  "\u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u0410\u0434\u044B\u0433\u0435\u044F": ["\u041C\u0430\u0439\u043A\u043E\u043F", "\u0410\u0434\u044B\u0433\u0435\u0439\u0441\u043A"],
+  "\u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u0410\u043B\u0442\u0430\u0439": ["\u0413\u043E\u0440\u043D\u043E-\u0410\u043B\u0442\u0430\u0439\u0441\u043A"],
+  "\u0410\u043B\u0442\u0430\u0439\u0441\u043A\u0438\u0439 \u043A\u0440\u0430\u0439": ["\u0411\u0430\u0440\u043D\u0430\u0443\u043B", "\u0411\u0438\u0439\u0441\u043A", "\u0420\u0443\u0431\u0446\u043E\u0432\u0441\u043A", "\u041D\u043E\u0432\u043E\u0430\u043B\u0442\u0430\u0439\u0441\u043A", "\u0417\u0430\u0440\u0438\u043D\u0441\u043A", "\u041A\u0430\u043C\u0435\u043D\u044C-\u043D\u0430-\u041E\u0431\u0438", "\u0421\u043B\u0430\u0432\u0433\u043E\u0440\u043E\u0434", "\u0411\u0435\u043B\u043E\u043A\u0443\u0440\u0438\u0445\u0430", "\u0410\u043B\u0435\u0439\u0441\u043A", "\u042F\u0440\u043E\u0432\u043E\u0435"],
+  "\u0410\u043C\u0443\u0440\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0411\u043B\u0430\u0433\u043E\u0432\u0435\u0449\u0435\u043D\u0441\u043A", "\u0421\u0432\u043E\u0431\u043E\u0434\u043D\u044B\u0439", "\u0411\u0435\u043B\u043E\u0433\u043E\u0440\u0441\u043A", "\u0422\u044B\u043D\u0434\u0430", "\u0428\u0438\u043C\u0430\u043D\u043E\u0432\u0441\u043A", "\u0417\u0435\u044F"],
+  "\u0410\u0440\u0445\u0430\u043D\u0433\u0435\u043B\u044C\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0410\u0440\u0445\u0430\u043D\u0433\u0435\u043B\u044C\u0441\u043A", "\u0421\u0435\u0432\u0435\u0440\u043E\u0434\u0432\u0438\u043D\u0441\u043A", "\u041A\u043E\u0442\u043B\u0430\u0441", "\u041D\u043E\u0432\u043E\u0434\u0432\u0438\u043D\u0441\u043A", "\u041C\u0438\u0440\u043D\u044B\u0439", "\u041A\u043E\u0440\u044F\u0436\u043C\u0430", "\u041D\u044F\u043D\u0434\u043E\u043C\u0430", "\u0412\u0435\u043B\u044C\u0441\u043A"],
+  "\u0410\u0441\u0442\u0440\u0430\u0445\u0430\u043D\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0410\u0441\u0442\u0440\u0430\u0445\u0430\u043D\u044C", "\u0410\u0445\u0442\u0443\u0431\u0438\u043D\u0441\u043A", "\u0417\u043D\u0430\u043C\u0435\u043D\u0441\u043A", "\u0425\u0430\u0440\u0430\u0431\u0430\u043B\u0438"],
+  "\u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u0411\u0430\u0448\u043A\u043E\u0440\u0442\u043E\u0441\u0442\u0430\u043D": ["\u0423\u0444\u0430", "\u0421\u0442\u0435\u0440\u043B\u0438\u0442\u0430\u043C\u0430\u043A", "\u0421\u0430\u043B\u0430\u0432\u0430\u0442", "\u041D\u0435\u0444\u0442\u0435\u043A\u0430\u043C\u0441\u043A", "\u041E\u043A\u0442\u044F\u0431\u0440\u044C\u0441\u043A\u0438\u0439", "\u0411\u0435\u043B\u043E\u0440\u0435\u0446\u043A", "\u0422\u0443\u0439\u043C\u0430\u0437\u044B", "\u0418\u0448\u0438\u043C\u0431\u0430\u0439", "\u041C\u0435\u043B\u0435\u0443\u0437", "\u0421\u0438\u0431\u0430\u0439", "\u041A\u0443\u043C\u0435\u0440\u0442\u0430\u0443", "\u0411\u0435\u043B\u0435\u0431\u0435\u0439", "\u0411\u0438\u0440\u0441\u043A", "\u0414\u0430\u0432\u043B\u0435\u043A\u0430\u043D\u043E\u0432\u043E", "\u0423\u0447\u0430\u043B\u044B", "\u0411\u043B\u0430\u0433\u043E\u0432\u0435\u0449\u0435\u043D\u0441\u043A", "\u0411\u0430\u0439\u043C\u0430\u043A"],
+  "\u0411\u0435\u043B\u0433\u043E\u0440\u043E\u0434\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0411\u0435\u043B\u0433\u043E\u0440\u043E\u0434", "\u0421\u0442\u0430\u0440\u044B\u0439 \u041E\u0441\u043A\u043E\u043B", "\u0413\u0443\u0431\u043A\u0438\u043D", "\u0428\u0435\u0431\u0435\u043A\u0438\u043D\u043E", "\u0412\u0430\u043B\u0443\u0439\u043A\u0438", "\u0410\u043B\u0435\u043A\u0441\u0435\u0435\u0432\u043A\u0430", "\u041D\u043E\u0432\u044B\u0439 \u041E\u0441\u043A\u043E\u043B", "\u0421\u0442\u0440\u043E\u0438\u0442\u0435\u043B\u044C"],
+  "\u0411\u0440\u044F\u043D\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0411\u0440\u044F\u043D\u0441\u043A", "\u041A\u043B\u0438\u043D\u0446\u044B", "\u041D\u043E\u0432\u043E\u0437\u044B\u0431\u043A\u043E\u0432", "\u0414\u044F\u0442\u044C\u043A\u043E\u0432\u043E", "\u0421\u0435\u043B\u044C\u0446\u043E", "\u0423\u043D\u0435\u0447\u0430", "\u041F\u043E\u0447\u0435\u043F", "\u0424\u043E\u043A\u0438\u043D\u043E"],
+  "\u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u0411\u0443\u0440\u044F\u0442\u0438\u044F": ["\u0423\u043B\u0430\u043D-\u0423\u0434\u044D", "\u0421\u0435\u0432\u0435\u0440\u043E\u0431\u0430\u0439\u043A\u0430\u043B\u044C\u0441\u043A", "\u0413\u0443\u0441\u0438\u043D\u043E\u043E\u0437\u0451\u0440\u0441\u043A", "\u0417\u0430\u043A\u0430\u043C\u0435\u043D\u0441\u043A"],
+  "\u0412\u043B\u0430\u0434\u0438\u043C\u0438\u0440\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0412\u043B\u0430\u0434\u0438\u043C\u0438\u0440", "\u041A\u043E\u0432\u0440\u043E\u0432", "\u041C\u0443\u0440\u043E\u043C", "\u0410\u043B\u0435\u043A\u0441\u0430\u043D\u0434\u0440\u043E\u0432", "\u0413\u0443\u0441\u044C-\u0425\u0440\u0443\u0441\u0442\u0430\u043B\u044C\u043D\u044B\u0439", "\u0421\u043E\u0431\u0438\u043D\u043A\u0430", "\u0412\u044F\u0437\u043D\u0438\u043A\u0438", "\u041A\u0438\u0440\u0436\u0430\u0447", "\u0421\u0442\u0440\u0443\u043D\u0438\u043D\u043E", "\u0421\u0443\u0434\u043E\u0433\u0434\u0430", "\u042E\u0440\u044C\u0435\u0432-\u041F\u043E\u043B\u044C\u0441\u043A\u043E\u0439", "\u041F\u0435\u0442\u0443\u0448\u043A\u0438", "\u041A\u0430\u043C\u0435\u0448\u043A\u043E\u0432\u043E"],
+  "\u0412\u043E\u043B\u0433\u043E\u0433\u0440\u0430\u0434\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0412\u043E\u043B\u0433\u043E\u0433\u0440\u0430\u0434", "\u0412\u043E\u043B\u0436\u0441\u043A\u0438\u0439", "\u041A\u0430\u043C\u044B\u0448\u0438\u043D", "\u041C\u0438\u0445\u0430\u0439\u043B\u043E\u0432\u043A\u0430", "\u0423\u0440\u044E\u043F\u0438\u043D\u0441\u043A", "\u0424\u0440\u043E\u043B\u043E\u0432\u043E", "\u041A\u0430\u043B\u0430\u0447-\u043D\u0430-\u0414\u043E\u043D\u0443", "\u041A\u043E\u0442\u043E\u0432\u043E", "\u041D\u0438\u043A\u043E\u043B\u0430\u0435\u0432\u0441\u043A", "\u0416\u0438\u0440\u043D\u043E\u0432\u0441\u043A", "\u0421\u0443\u0440\u043E\u0432\u0438\u043A\u0438\u043D\u043E"],
+  "\u0412\u043E\u043B\u043E\u0433\u043E\u0434\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0412\u043E\u043B\u043E\u0433\u0434\u0430", "\u0427\u0435\u0440\u0435\u043F\u043E\u0432\u0435\u0446", "\u0421\u043E\u043A\u043E\u043B", "\u0412\u0435\u043B\u0438\u043A\u0438\u0439 \u0423\u0441\u0442\u044E\u0433", "\u0413\u0440\u044F\u0437\u043E\u0432\u0435\u0446", "\u0411\u0435\u043B\u043E\u0437\u0435\u0440\u0441\u043A", "\u0422\u043E\u0442\u044C\u043C\u0430", "\u0423\u0441\u0442\u044E\u0436\u043D\u0430"],
+  "\u0412\u043E\u0440\u043E\u043D\u0435\u0436\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0412\u043E\u0440\u043E\u043D\u0435\u0436", "\u0411\u043E\u0440\u0438\u0441\u043E\u0433\u043B\u0435\u0431\u0441\u043A", "\u0420\u043E\u0441\u0441\u043E\u0448\u044C", "\u041D\u043E\u0432\u043E\u0432\u043E\u0440\u043E\u043D\u0435\u0436", "\u041B\u0438\u0441\u043A\u0438", "\u041E\u0441\u0442\u0440\u043E\u0433\u043E\u0436\u0441\u043A", "\u0411\u0443\u0442\u0443\u0440\u043B\u0438\u043D\u043E\u0432\u043A\u0430", "\u041A\u0430\u043B\u0430\u0447", "\u0421\u0435\u043C\u0438\u043B\u0443\u043A\u0438", "\u041F\u0430\u0432\u043B\u043E\u0432\u0441\u043A", "\u0411\u043E\u0433\u0443\u0447\u0430\u0440", "\u042D\u0440\u0442\u0438\u043B\u044C"],
+  "\u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u0414\u0430\u0433\u0435\u0441\u0442\u0430\u043D": ["\u041C\u0430\u0445\u0430\u0447\u043A\u0430\u043B\u0430", "\u0425\u0430\u0441\u0430\u0432\u044E\u0440\u0442", "\u0414\u0435\u0440\u0431\u0435\u043D\u0442", "\u041A\u0430\u0441\u043F\u0438\u0439\u0441\u043A", "\u0411\u0443\u0439\u043D\u0430\u043A\u0441\u043A", "\u0418\u0437\u0431\u0435\u0440\u0431\u0430\u0448", "\u041A\u0438\u0437\u043B\u044F\u0440", "\u041A\u0438\u0437\u0438\u043B\u044E\u0440\u0442", "\u0414\u0430\u0433\u0435\u0441\u0442\u0430\u043D\u0441\u043A\u0438\u0435 \u041E\u0433\u043D\u0438", "\u042E\u0436\u043D\u043E-\u0421\u0443\u0445\u043E\u043A\u0443\u043C\u0441\u043A"],
+  "\u0415\u0432\u0440\u0435\u0439\u0441\u043A\u0430\u044F \u0430\u0432\u0442\u043E\u043D\u043E\u043C\u043D\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0411\u0438\u0440\u043E\u0431\u0438\u0434\u0436\u0430\u043D", "\u041E\u0431\u043B\u0443\u0447\u044C\u0435"],
+  "\u0417\u0430\u0431\u0430\u0439\u043A\u0430\u043B\u044C\u0441\u043A\u0438\u0439 \u043A\u0440\u0430\u0439": ["\u0427\u0438\u0442\u0430", "\u041A\u0440\u0430\u0441\u043D\u043E\u043A\u0430\u043C\u0435\u043D\u0441\u043A", "\u0411\u043E\u0440\u0437\u044F", "\u041F\u0435\u0442\u0440\u043E\u0432\u0441\u043A-\u0417\u0430\u0431\u0430\u0439\u043A\u0430\u043B\u044C\u0441\u043A\u0438\u0439", "\u0425\u0438\u043B\u043E\u043A", "\u041D\u0435\u0440\u0447\u0438\u043D\u0441\u043A"],
+  "\u0418\u0432\u0430\u043D\u043E\u0432\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0418\u0432\u0430\u043D\u043E\u0432\u043E", "\u041A\u0438\u043D\u0435\u0448\u043C\u0430", "\u0428\u0443\u044F", "\u0412\u0438\u0447\u0443\u0433\u0430", "\u0422\u0435\u0439\u043A\u043E\u0432\u043E", "\u0424\u0443\u0440\u043C\u0430\u043D\u043E\u0432", "\u0420\u043E\u0434\u043D\u0438\u043A\u0438", "\u041F\u0440\u0438\u0432\u043E\u043B\u0436\u0441\u043A"],
+  "\u0418\u0440\u043A\u0443\u0442\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0418\u0440\u043A\u0443\u0442\u0441\u043A", "\u0411\u0440\u0430\u0442\u0441\u043A", "\u0410\u043D\u0433\u0430\u0440\u0441\u043A", "\u0423\u0441\u0442\u044C-\u0418\u043B\u0438\u043C\u0441\u043A", "\u0423\u0441\u043E\u043B\u044C\u0435-\u0421\u0438\u0431\u0438\u0440\u0441\u043A\u043E\u0435", "\u0428\u0435\u043B\u0435\u0445\u043E\u0432", "\u0427\u0435\u0440\u0435\u043C\u0445\u043E\u0432\u043E", "\u0421\u0430\u044F\u043D\u0441\u043A", "\u0422\u0443\u043B\u0443\u043D", "\u041D\u0438\u0436\u043D\u0435\u0443\u0434\u0438\u043D\u0441\u043A", "\u0423\u0441\u0442\u044C-\u041A\u0443\u0442", "\u0417\u0438\u043C\u0430", "\u0416\u0435\u043B\u0435\u0437\u043D\u043E\u0433\u043E\u0440\u0441\u043A-\u0418\u043B\u0438\u043C\u0441\u043A\u0438\u0439", "\u0411\u043E\u0434\u0430\u0439\u0431\u043E"],
+  "\u041A\u0430\u0431\u0430\u0440\u0434\u0438\u043D\u043E-\u0411\u0430\u043B\u043A\u0430\u0440\u0441\u043A\u0430\u044F \u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430": ["\u041D\u0430\u043B\u044C\u0447\u0438\u043A", "\u041F\u0440\u043E\u0445\u043B\u0430\u0434\u043D\u044B\u0439", "\u0411\u0430\u043A\u0441\u0430\u043D", "\u041D\u0430\u0440\u0442\u043A\u0430\u043B\u0430", "\u0422\u0435\u0440\u0435\u043A", "\u041C\u0430\u0439\u0441\u043A\u0438\u0439"],
+  "\u041A\u0430\u043B\u0438\u043D\u0438\u043D\u0433\u0440\u0430\u0434\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u041A\u0430\u043B\u0438\u043D\u0438\u043D\u0433\u0440\u0430\u0434", "\u0421\u043E\u0432\u0435\u0442\u0441\u043A", "\u0427\u0435\u0440\u043D\u044F\u0445\u043E\u0432\u0441\u043A", "\u0411\u0430\u043B\u0442\u0438\u0439\u0441\u043A", "\u0413\u0443\u0441\u0435\u0432", "\u0421\u0432\u0435\u0442\u043B\u043E\u0433\u043E\u0440\u0441\u043A", "\u0417\u0435\u043B\u0435\u043D\u043E\u0433\u0440\u0430\u0434\u0441\u043A", "\u0413\u0432\u0430\u0440\u0434\u0435\u0439\u0441\u043A", "\u0421\u0432\u0435\u0442\u043B\u044B\u0439", "\u041D\u0435\u043C\u0430\u043D", "\u041F\u0440\u0430\u0432\u0434\u0438\u043D\u0441\u043A"],
+  "\u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u041A\u0430\u043B\u043C\u044B\u043A\u0438\u044F": ["\u042D\u043B\u0438\u0441\u0442\u0430", "\u0413\u043E\u0440\u043E\u0434\u043E\u0432\u0438\u043A\u043E\u0432\u0441\u043A", "\u041B\u0430\u0433\u0430\u043D\u044C"],
+  "\u041A\u0430\u043B\u0443\u0436\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u041A\u0430\u043B\u0443\u0433\u0430", "\u041E\u0431\u043D\u0438\u043D\u0441\u043A", "\u041B\u044E\u0434\u0438\u043D\u043E\u0432\u043E", "\u041A\u0438\u0440\u043E\u0432", "\u041C\u0430\u043B\u043E\u044F\u0440\u043E\u0441\u043B\u0430\u0432\u0435\u0446", "\u0411\u043E\u0440\u043E\u0432\u0441\u043A", "\u0411\u0430\u043B\u0430\u0431\u0430\u043D\u043E\u0432\u043E", "\u041A\u043E\u0437\u0435\u043B\u044C\u0441\u043A", "\u0416\u0443\u043A\u043E\u0432", "\u0421\u0443\u0445\u0438\u043D\u0438\u0447\u0438", "\u041C\u0435\u0449\u043E\u0432\u0441\u043A"],
+  "\u041A\u0430\u043C\u0447\u0430\u0442\u0441\u043A\u0438\u0439 \u043A\u0440\u0430\u0439": ["\u041F\u0435\u0442\u0440\u043E\u043F\u0430\u0432\u043B\u043E\u0432\u0441\u043A-\u041A\u0430\u043C\u0447\u0430\u0442\u0441\u043A\u0438\u0439", "\u0415\u043B\u0438\u0437\u043E\u0432\u043E", "\u0412\u0438\u043B\u044E\u0447\u0438\u043D\u0441\u043A"],
+  "\u041A\u0430\u0440\u0430\u0447\u0430\u0435\u0432\u043E-\u0427\u0435\u0440\u043A\u0435\u0441\u0441\u043A\u0430\u044F \u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430": ["\u0427\u0435\u0440\u043A\u0435\u0441\u0441\u043A", "\u041A\u0430\u0440\u0430\u0447\u0430\u0435\u0432\u0441\u043A", "\u0423\u0441\u0442\u044C-\u0414\u0436\u0435\u0433\u0443\u0442\u0430", "\u0422\u0435\u0431\u0435\u0440\u0434\u0430"],
+  "\u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u041A\u0430\u0440\u0435\u043B\u0438\u044F": ["\u041F\u0435\u0442\u0440\u043E\u0437\u0430\u0432\u043E\u0434\u0441\u043A", "\u041A\u043E\u0441\u0442\u043E\u043C\u0443\u043A\u0448\u0430", "\u041A\u043E\u043D\u0434\u043E\u043F\u043E\u0433\u0430", "\u0421\u0435\u0433\u0435\u0436\u0430", "\u0421\u043E\u0440\u0442\u0430\u0432\u0430\u043B\u0430", "\u041A\u0435\u043C\u044C", "\u041C\u0435\u0434\u0432\u0435\u0436\u044C\u0435\u0433\u043E\u0440\u0441\u043A", "\u041F\u0438\u0442\u043A\u044F\u0440\u0430\u043D\u0442\u0430", "\u0411\u0435\u043B\u043E\u043C\u043E\u0440\u0441\u043A", "\u041E\u043B\u043E\u043D\u0435\u0446"],
+  "\u041A\u0435\u043C\u0435\u0440\u043E\u0432\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u041A\u0435\u043C\u0435\u0440\u043E\u0432\u043E", "\u041D\u043E\u0432\u043E\u043A\u0443\u0437\u043D\u0435\u0446\u043A", "\u041F\u0440\u043E\u043A\u043E\u043F\u044C\u0435\u0432\u0441\u043A", "\u041B\u0435\u043D\u0438\u043D\u0441\u043A-\u041A\u0443\u0437\u043D\u0435\u0446\u043A\u0438\u0439", "\u041C\u0435\u0436\u0434\u0443\u0440\u0435\u0447\u0435\u043D\u0441\u043A", "\u041A\u0438\u0441\u0435\u043B\u0451\u0432\u0441\u043A", "\u041C\u044B\u0441\u043A\u0438", "\u0411\u0435\u043B\u043E\u0432\u043E", "\u0410\u043D\u0436\u0435\u0440\u043E-\u0421\u0443\u0434\u0436\u0435\u043D\u0441\u043A", "\u042E\u0440\u0433\u0430", "\u0411\u0435\u0440\u0435\u0437\u043E\u0432\u0441\u043A\u0438\u0439", "\u041E\u0441\u0438\u043D\u043D\u0438\u043A\u0438", "\u0422\u0430\u0448\u0442\u0430\u0433\u043E\u043B", "\u041A\u0430\u043B\u0442\u0430\u043D", "\u041F\u043E\u043B\u044B\u0441\u0430\u0435\u0432\u043E", "\u0413\u0443\u0440\u044C\u0435\u0432\u0441\u043A", "\u0422\u043E\u043F\u043A\u0438", "\u041C\u0430\u0440\u0438\u0438\u043D\u0441\u043A"],
+  "\u041A\u0438\u0440\u043E\u0432\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u041A\u0438\u0440\u043E\u0432", "\u041A\u0438\u0440\u043E\u0432\u043E-\u0427\u0435\u043F\u0435\u0446\u043A", "\u0421\u043B\u043E\u0431\u043E\u0434\u0441\u043A\u043E\u0439", "\u0412\u044F\u0442\u0441\u043A\u0438\u0435 \u041F\u043E\u043B\u044F\u043D\u044B", "\u041A\u043E\u0442\u0435\u043B\u044C\u043D\u0438\u0447", "\u041E\u043C\u0443\u0442\u043D\u0438\u043D\u0441\u043A", "\u042F\u0440\u0430\u043D\u0441\u043A", "\u041C\u0430\u043B\u043C\u044B\u0436", "\u041D\u043E\u043B\u0438\u043D\u0441\u043A"],
+  "\u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u041A\u043E\u043C\u0438": ["\u0421\u044B\u043A\u0442\u044B\u0432\u043A\u0430\u0440", "\u0423\u0445\u0442\u0430", "\u0412\u043E\u0440\u043A\u0443\u0442\u0430", "\u041F\u0435\u0447\u043E\u0440\u0430", "\u0423\u0441\u0438\u043D\u0441\u043A", "\u0418\u043D\u0442\u0430", "\u0421\u043E\u0441\u043D\u043E\u0433\u043E\u0440\u0441\u043A", "\u0412\u0443\u043A\u0442\u044B\u043B", "\u0415\u043C\u0432\u0430"],
+  "\u041A\u043E\u0441\u0442\u0440\u043E\u043C\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u041A\u043E\u0441\u0442\u0440\u043E\u043C\u0430", "\u0411\u0443\u0439", "\u0428\u0430\u0440\u044C\u044F", "\u041D\u0435\u0440\u0435\u0445\u0442\u0430", "\u0413\u0430\u043B\u0438\u0447", "\u041C\u0430\u043D\u0442\u0443\u0440\u043E\u0432\u043E", "\u0412\u043E\u043B\u0433\u043E\u0440\u0435\u0447\u0435\u043D\u0441\u043A"],
+  "\u041A\u0440\u0430\u0441\u043D\u043E\u0434\u0430\u0440\u0441\u043A\u0438\u0439 \u043A\u0440\u0430\u0439": ["\u041A\u0440\u0430\u0441\u043D\u043E\u0434\u0430\u0440", "\u0421\u043E\u0447\u0438", "\u041D\u043E\u0432\u043E\u0440\u043E\u0441\u0441\u0438\u0439\u0441\u043A", "\u0410\u0440\u043C\u0430\u0432\u0438\u0440", "\u0415\u0439\u0441\u043A", "\u041A\u0440\u043E\u043F\u043E\u0442\u043A\u0438\u043D", "\u0422\u0443\u0430\u043F\u0441\u0435", "\u0410\u043D\u0430\u043F\u0430", "\u0413\u0435\u043B\u0435\u043D\u0434\u0436\u0438\u043A", "\u0421\u043B\u0430\u0432\u044F\u043D\u0441\u043A-\u043D\u0430-\u041A\u0443\u0431\u0430\u043D\u0438", "\u0411\u0435\u043B\u043E\u0440\u0435\u0447\u0435\u043D\u0441\u043A", "\u0422\u0438\u043C\u0430\u0448\u0451\u0432\u0441\u043A", "\u0422\u0438\u0445\u043E\u0440\u0435\u0446\u043A", "\u041A\u0443\u0440\u0433\u0430\u043D\u0438\u043D\u0441\u043A", "\u041B\u0430\u0431\u0438\u043D\u0441\u043A", "\u0423\u0441\u0442\u044C-\u041B\u0430\u0431\u0438\u043D\u0441\u043A", "\u0422\u0435\u043C\u0440\u044E\u043A", "\u0413\u043E\u0440\u044F\u0447\u0438\u0439 \u041A\u043B\u044E\u0447", "\u041A\u0440\u044B\u043C\u0441\u043A", "\u0410\u043F\u0448\u0435\u0440\u043E\u043D\u0441\u043A", "\u041F\u0440\u0438\u043C\u043E\u0440\u0441\u043A\u043E-\u0410\u0445\u0442\u0430\u0440\u0441\u043A", "\u0410\u0431\u0438\u043D\u0441\u043A", "\u041A\u043E\u0440\u0435\u043D\u043E\u0432\u0441\u043A", "\u0413\u0443\u043B\u044C\u043A\u0435\u0432\u0438\u0447\u0438", "\u041A\u0440\u044B\u043B\u043E\u0432\u0441\u043A\u0430\u044F", "\u041D\u043E\u0432\u043E\u043A\u0443\u0431\u0430\u043D\u0441\u043A", "\u0411\u0440\u044E\u0445\u043E\u0432\u0435\u0446\u043A\u0430\u044F"],
+  "\u041A\u0440\u0430\u0441\u043D\u043E\u044F\u0440\u0441\u043A\u0438\u0439 \u043A\u0440\u0430\u0439": ["\u041A\u0440\u0430\u0441\u043D\u043E\u044F\u0440\u0441\u043A", "\u041D\u043E\u0440\u0438\u043B\u044C\u0441\u043A", "\u0410\u0447\u0438\u043D\u0441\u043A", "\u041A\u0430\u043D\u0441\u043A", "\u041C\u0438\u043D\u0443\u0441\u0438\u043D\u0441\u043A", "\u0416\u0435\u043B\u0435\u0437\u043D\u043E\u0433\u043E\u0440\u0441\u043A", "\u041B\u0435\u0441\u043E\u0441\u0438\u0431\u0438\u0440\u0441\u043A", "\u041D\u0430\u0437\u0430\u0440\u043E\u0432\u043E", "\u0421\u043E\u0441\u043D\u043E\u0432\u043E\u0431\u043E\u0440\u0441\u043A", "\u0417\u0435\u043B\u0435\u043D\u043E\u0433\u043E\u0440\u0441\u043A", "\u0414\u0438\u0432\u043D\u043E\u0433\u043E\u0440\u0441\u043A", "\u0428\u0430\u0440\u044B\u043F\u043E\u0432\u043E", "\u0411\u043E\u0433\u043E\u0442\u043E\u043B", "\u0423\u044F\u0440", "\u0411\u043E\u0440\u043E\u0434\u0438\u043D\u043E", "\u0415\u043D\u0438\u0441\u0435\u0439\u0441\u043A", "\u0418\u0433\u0430\u0440\u043A\u0430"],
+  "\u041A\u0443\u0440\u0433\u0430\u043D\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u041A\u0443\u0440\u0433\u0430\u043D", "\u0428\u0430\u0434\u0440\u0438\u043D\u0441\u043A", "\u0428\u0443\u043C\u0438\u0445\u0430", "\u041A\u0430\u0442\u0430\u0439\u0441\u043A", "\u0414\u0430\u043B\u043C\u0430\u0442\u043E\u0432\u043E", "\u041A\u0443\u0440\u0442\u0430\u043C\u044B\u0448"],
+  "\u041A\u0443\u0440\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u041A\u0443\u0440\u0441\u043A", "\u0416\u0435\u043B\u0435\u0437\u043D\u043E\u0433\u043E\u0440\u0441\u043A", "\u041A\u0443\u0440\u0447\u0430\u0442\u043E\u0432", "\u041B\u044C\u0433\u043E\u0432", "\u0429\u0438\u0433\u0440\u044B", "\u0414\u043C\u0438\u0442\u0440\u0438\u0435\u0432", "\u041E\u0431\u043E\u044F\u043D\u044C", "\u0420\u044B\u043B\u044C\u0441\u043A", "\u0421\u0443\u0434\u0436\u0430"],
+  "\u041B\u0438\u043F\u0435\u0446\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u041B\u0438\u043F\u0435\u0446\u043A", "\u0415\u043B\u0435\u0446", "\u0413\u0440\u044F\u0437\u0438", "\u0414\u0430\u043D\u043A\u043E\u0432", "\u041B\u0435\u0431\u0435\u0434\u044F\u043D\u044C", "\u0417\u0430\u0434\u043E\u043D\u0441\u043A", "\u0423\u0441\u043C\u0430\u043D\u044C", "\u0427\u0430\u043F\u043B\u044B\u0433\u0438\u043D"],
+  "\u041C\u0430\u0433\u0430\u0434\u0430\u043D\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u041C\u0430\u0433\u0430\u0434\u0430\u043D", "\u0421\u0443\u0441\u0443\u043C\u0430\u043D"],
+  "\u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u041C\u0430\u0440\u0438\u0439 \u042D\u043B": ["\u0419\u043E\u0448\u043A\u0430\u0440-\u041E\u043B\u0430", "\u0412\u043E\u043B\u0436\u0441\u043A", "\u041A\u043E\u0437\u044C\u043C\u043E\u0434\u0435\u043C\u044C\u044F\u043D\u0441\u043A"],
+  "\u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u041C\u043E\u0440\u0434\u043E\u0432\u0438\u044F": ["\u0421\u0430\u0440\u0430\u043D\u0441\u043A", "\u0420\u0443\u0437\u0430\u0435\u0432\u043A\u0430", "\u041A\u043E\u0432\u044B\u043B\u043A\u0438\u043D\u043E", "\u0410\u0440\u0434\u0430\u0442\u043E\u0432"],
+  "\u041C\u0443\u0440\u043C\u0430\u043D\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u041C\u0443\u0440\u043C\u0430\u043D\u0441\u043A", "\u0410\u043F\u0430\u0442\u0438\u0442\u044B", "\u0421\u0435\u0432\u0435\u0440\u043E\u043C\u043E\u0440\u0441\u043A", "\u041C\u043E\u043D\u0447\u0435\u0433\u043E\u0440\u0441\u043A", "\u041A\u0430\u043D\u0434\u0430\u043B\u0430\u043A\u0448\u0430", "\u041E\u043B\u0435\u043D\u0435\u0433\u043E\u0440\u0441\u043A", "\u041F\u043E\u043B\u044F\u0440\u043D\u044B\u0435 \u0417\u043E\u0440\u0438", "\u041A\u043E\u043B\u0430", "\u0417\u0430\u043F\u043E\u043B\u044F\u0440\u043D\u044B\u0439", "\u041A\u0438\u0440\u043E\u0432\u0441\u043A"],
+  "\u041D\u0435\u043D\u0435\u0446\u043A\u0438\u0439 \u0430\u0432\u0442\u043E\u043D\u043E\u043C\u043D\u044B\u0439 \u043E\u043A\u0440\u0443\u0433": ["\u041D\u0430\u0440\u044C\u044F\u043D-\u041C\u0430\u0440"],
+  "\u041D\u0438\u0436\u0435\u0433\u043E\u0440\u043E\u0434\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u041D\u0438\u0436\u043D\u0438\u0439 \u041D\u043E\u0432\u0433\u043E\u0440\u043E\u0434", "\u0414\u0437\u0435\u0440\u0436\u0438\u043D\u0441\u043A", "\u0410\u0440\u0437\u0430\u043C\u0430\u0441", "\u0421\u0430\u0440\u043E\u0432", "\u041A\u0441\u0442\u043E\u0432\u043E", "\u041F\u0430\u0432\u043B\u043E\u0432\u043E", "\u0412\u044B\u043A\u0441\u0430", "\u0411\u0430\u043B\u0430\u0445\u043D\u0430", "\u0411\u043E\u0440", "\u0417\u0430\u0432\u043E\u043B\u0436\u044C\u0435", "\u0413\u043E\u0440\u043E\u0434\u0435\u0446", "\u0421\u0435\u043C\u0451\u043D\u043E\u0432", "\u0411\u043E\u0433\u043E\u0440\u043E\u0434\u0441\u043A", "\u041A\u0443\u043B\u0435\u0431\u0430\u043A\u0438", "\u041B\u044B\u0441\u043A\u043E\u0432\u043E", "\u0412\u043E\u043B\u043E\u0434\u0430\u0440\u0441\u043A", "\u0427\u043A\u0430\u043B\u043E\u0432\u0441\u043A", "\u041A\u043D\u044F\u0433\u0438\u043D\u0438\u043D\u043E"],
+  "\u041D\u043E\u0432\u0433\u043E\u0440\u043E\u0434\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0412\u0435\u043B\u0438\u043A\u0438\u0439 \u041D\u043E\u0432\u0433\u043E\u0440\u043E\u0434", "\u0421\u0442\u0430\u0440\u0430\u044F \u0420\u0443\u0441\u0441\u0430", "\u0411\u043E\u0440\u043E\u0432\u0438\u0447\u0438", "\u0412\u0430\u043B\u0434\u0430\u0439", "\u041F\u0435\u0441\u0442\u043E\u0432\u043E", "\u0427\u0443\u0434\u043E\u0432\u043E"],
+  "\u041D\u043E\u0432\u043E\u0441\u0438\u0431\u0438\u0440\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u041D\u043E\u0432\u043E\u0441\u0438\u0431\u0438\u0440\u0441\u043A", "\u0411\u0435\u0440\u0434\u0441\u043A", "\u0418\u0441\u043A\u0438\u0442\u0438\u043C", "\u041E\u0431\u044C", "\u041A\u0443\u0439\u0431\u044B\u0448\u0435\u0432", "\u0411\u0430\u0440\u0430\u0431\u0438\u043D\u0441\u043A", "\u0422\u0430\u0442\u0430\u0440\u0441\u043A", "\u041A\u0430\u0440\u0433\u0430\u0442", "\u0422\u043E\u0433\u0443\u0447\u0438\u043D", "\u041A\u0430\u0440\u0430\u0441\u0443\u043A", "\u041A\u043E\u043B\u044C\u0446\u043E\u0432\u043E"],
+  "\u041E\u043C\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u041E\u043C\u0441\u043A", "\u0422\u0430\u0440\u0430", "\u0418\u0441\u0438\u043B\u044C\u043A\u0443\u043B\u044C", "\u041A\u0430\u043B\u0430\u0447\u0438\u043D\u0441\u043A", "\u041D\u0430\u0437\u044B\u0432\u0430\u0435\u0432\u0441\u043A"],
+  "\u041E\u0440\u0435\u043D\u0431\u0443\u0440\u0433\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u041E\u0440\u0435\u043D\u0431\u0443\u0440\u0433", "\u041E\u0440\u0441\u043A", "\u041D\u043E\u0432\u043E\u0442\u0440\u043E\u0438\u0446\u043A", "\u0411\u0443\u0437\u0443\u043B\u0443\u043A", "\u0411\u0443\u0433\u0443\u0440\u0443\u0441\u043B\u0430\u043D", "\u041C\u0435\u0434\u043D\u043E\u0433\u043E\u0440\u0441\u043A", "\u0421\u043E\u0440\u043E\u0447\u0438\u043D\u0441\u043A", "\u0413\u0430\u0439", "\u0410\u0431\u0434\u0443\u043B\u0438\u043D\u043E", "\u041A\u0443\u0432\u0430\u043D\u0434\u044B\u043A", "\u042F\u0441\u043D\u044B\u0439"],
+  "\u041E\u0440\u043B\u043E\u0432\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u041E\u0440\u0451\u043B", "\u041B\u0438\u0432\u043D\u044B", "\u041C\u0446\u0435\u043D\u0441\u043A"],
+  "\u041F\u0435\u043D\u0437\u0435\u043D\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u041F\u0435\u043D\u0437\u0430", "\u041A\u0443\u0437\u043D\u0435\u0446\u043A", "\u0417\u0430\u0440\u0435\u0447\u043D\u044B\u0439", "\u0421\u0435\u0440\u0434\u043E\u0431\u0441\u043A", "\u041A\u0430\u043C\u0435\u043D\u043A\u0430", "\u041D\u0438\u0436\u043D\u0438\u0439 \u041B\u043E\u043C\u043E\u0432", "\u0411\u0435\u043B\u0438\u043D\u0441\u043A\u0438\u0439"],
+  "\u041F\u0435\u0440\u043C\u0441\u043A\u0438\u0439 \u043A\u0440\u0430\u0439": ["\u041F\u0435\u0440\u043C\u044C", "\u0411\u0435\u0440\u0435\u0437\u043D\u0438\u043A\u0438", "\u0421\u043E\u043B\u0438\u043A\u0430\u043C\u0441\u043A", "\u0427\u0430\u0439\u043A\u043E\u0432\u0441\u043A\u0438\u0439", "\u041A\u0443\u043D\u0433\u0443\u0440", "\u041B\u044B\u0441\u044C\u0432\u0430", "\u0427\u0443\u0441\u043E\u0432\u043E\u0439", "\u041A\u0440\u0430\u0441\u043D\u043E\u043A\u0430\u043C\u0441\u043A", "\u0413\u0443\u0431\u0430\u0445\u0430", "\u0427\u0435\u0440\u043D\u0443\u0448\u043A\u0430", "\u0414\u043E\u0431\u0440\u044F\u043D\u043A\u0430", "\u041E\u0441\u0430", "\u0412\u0435\u0440\u0435\u0449\u0430\u0433\u0438\u043D\u043E", "\u041A\u0438\u0437\u0435\u043B", "\u0410\u043B\u0435\u043A\u0441\u0430\u043D\u0434\u0440\u043E\u0432\u0441\u043A", "\u041D\u044B\u0442\u0432\u0430"],
+  "\u041F\u0440\u0438\u043C\u043E\u0440\u0441\u043A\u0438\u0439 \u043A\u0440\u0430\u0439": ["\u0412\u043B\u0430\u0434\u0438\u0432\u043E\u0441\u0442\u043E\u043A", "\u0423\u0441\u0441\u0443\u0440\u0438\u0439\u0441\u043A", "\u041D\u0430\u0445\u043E\u0434\u043A\u0430", "\u0410\u0440\u0442\u0451\u043C", "\u0411\u043E\u043B\u044C\u0448\u043E\u0439 \u041A\u0430\u043C\u0435\u043D\u044C", "\u0421\u043F\u0430\u0441\u0441\u043A-\u0414\u0430\u043B\u044C\u043D\u0438\u0439", "\u0410\u0440\u0441\u0435\u043D\u044C\u0435\u0432", "\u041F\u0430\u0440\u0442\u0438\u0437\u0430\u043D\u0441\u043A", "\u041B\u0435\u0441\u043E\u0437\u0430\u0432\u043E\u0434\u0441\u043A", "\u0414\u0430\u043B\u044C\u043D\u0435\u0433\u043E\u0440\u0441\u043A", "\u0414\u0430\u043B\u044C\u043D\u0435\u0440\u0435\u0447\u0435\u043D\u0441\u043A", "\u0424\u043E\u043A\u0438\u043D\u043E"],
+  "\u041F\u0441\u043A\u043E\u0432\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u041F\u0441\u043A\u043E\u0432", "\u0412\u0435\u043B\u0438\u043A\u0438\u0435 \u041B\u0443\u043A\u0438", "\u041E\u0441\u0442\u0440\u043E\u0432", "\u041F\u0435\u0447\u043E\u0440\u044B", "\u041D\u0435\u0432\u0435\u043B\u044C", "\u041E\u043F\u043E\u0447\u043A\u0430"],
+  "\u0420\u043E\u0441\u0442\u043E\u0432\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0420\u043E\u0441\u0442\u043E\u0432-\u043D\u0430-\u0414\u043E\u043D\u0443", "\u0422\u0430\u0433\u0430\u043D\u0440\u043E\u0433", "\u0428\u0430\u0445\u0442\u044B", "\u041D\u043E\u0432\u043E\u0447\u0435\u0440\u043A\u0430\u0441\u0441\u043A", "\u0412\u043E\u043B\u0433\u043E\u0434\u043E\u043D\u0441\u043A", "\u0411\u0430\u0442\u0430\u0439\u0441\u043A", "\u041D\u043E\u0432\u043E\u0448\u0430\u0445\u0442\u0438\u043D\u0441\u043A", "\u041A\u0430\u043C\u0435\u043D\u0441\u043A-\u0428\u0430\u0445\u0442\u0438\u043D\u0441\u043A\u0438\u0439", "\u0410\u0437\u043E\u0432", "\u0411\u0435\u043B\u0430\u044F \u041A\u0430\u043B\u0438\u0442\u0432\u0430", "\u0413\u0443\u043A\u043E\u0432\u043E", "\u0421\u0430\u043B\u044C\u0441\u043A", "\u0410\u043A\u0441\u0430\u0439", "\u041C\u0438\u043B\u043B\u0435\u0440\u043E\u0432\u043E", "\u0417\u0435\u0440\u043D\u043E\u0433\u0440\u0430\u0434", "\u041A\u0440\u0430\u0441\u043D\u044B\u0439 \u0421\u0443\u043B\u0438\u043D", "\u0426\u0438\u043C\u043B\u044F\u043D\u0441\u043A", "\u041C\u043E\u0440\u043E\u0437\u043E\u0432\u0441\u043A", "\u0421\u0435\u043C\u0438\u043A\u0430\u0440\u0430\u043A\u043E\u0440\u0441\u043A", "\u041A\u043E\u043D\u0441\u0442\u0430\u043D\u0442\u0438\u043D\u043E\u0432\u0441\u043A", "\u041F\u0440\u043E\u043B\u0435\u0442\u0430\u0440\u0441\u043A", "\u0417\u0432\u0435\u0440\u0435\u0432\u043E"],
+  "\u0420\u044F\u0437\u0430\u043D\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0420\u044F\u0437\u0430\u043D\u044C", "\u041A\u0430\u0441\u0438\u043C\u043E\u0432", "\u0421\u043A\u043E\u043F\u0438\u043D", "\u0421\u0430\u0441\u043E\u0432\u043E", "\u041C\u0438\u0445\u0430\u0439\u043B\u043E\u0432", "\u0428\u0430\u0446\u043A", "\u0420\u044F\u0436\u0441\u043A", "\u0421\u043F\u0430\u0441-\u041A\u043B\u0435\u043F\u0438\u043A\u0438", "\u041A\u043E\u0440\u0430\u0431\u043B\u0438\u043D\u043E"],
+  "\u0421\u0430\u043C\u0430\u0440\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0421\u0430\u043C\u0430\u0440\u0430", "\u0422\u043E\u043B\u044C\u044F\u0442\u0442\u0438", "\u0421\u044B\u0437\u0440\u0430\u043D\u044C", "\u041D\u043E\u0432\u043E\u043A\u0443\u0439\u0431\u044B\u0448\u0435\u0432\u0441\u043A", "\u0427\u0430\u043F\u0430\u0435\u0432\u0441\u043A", "\u041E\u0442\u0440\u0430\u0434\u043D\u044B\u0439", "\u0416\u0438\u0433\u0443\u043B\u0451\u0432\u0441\u043A", "\u041F\u043E\u0445\u0432\u0438\u0441\u0442\u043D\u0435\u0432\u043E", "\u041A\u0438\u043D\u0435\u043B\u044C", "\u041E\u043A\u0442\u044F\u0431\u0440\u044C\u0441\u043A", "\u041D\u0435\u0444\u0442\u0435\u0433\u043E\u0440\u0441\u043A", "\u0411\u0435\u0437\u0435\u043D\u0447\u0443\u043A", "\u0411\u043E\u0433\u0430\u0442\u043E\u0435"],
+  "\u0421\u0430\u0440\u0430\u0442\u043E\u0432\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0421\u0430\u0440\u0430\u0442\u043E\u0432", "\u042D\u043D\u0433\u0435\u043B\u044C\u0441", "\u0411\u0430\u043B\u0430\u043A\u043E\u0432\u043E", "\u0411\u0430\u043B\u0430\u0448\u043E\u0432", "\u0412\u043E\u043B\u044C\u0441\u043A", "\u041F\u0443\u0433\u0430\u0447\u0451\u0432", "\u0420\u0442\u0438\u0449\u0435\u0432\u043E", "\u041C\u0430\u0440\u043A\u0441", "\u041A\u0440\u0430\u0441\u043D\u043E\u0430\u0440\u043C\u0435\u0439\u0441\u043A", "\u0410\u0442\u043A\u0430\u0440\u0441\u043A", "\u041F\u0435\u0442\u0440\u043E\u0432\u0441\u043A", "\u0425\u0432\u0430\u043B\u044B\u043D\u0441\u043A", "\u0410\u0440\u043A\u0430\u0434\u0430\u043A", "\u041A\u0430\u043B\u0438\u043D\u0438\u043D\u0441\u043A"],
+  "\u0421\u0430\u0445\u0430\u043B\u0438\u043D\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u042E\u0436\u043D\u043E-\u0421\u0430\u0445\u0430\u043B\u0438\u043D\u0441\u043A", "\u0425\u043E\u043B\u043C\u0441\u043A", "\u041A\u043E\u0440\u0441\u0430\u043A\u043E\u0432", "\u041E\u0445\u0430", "\u0410\u043B\u0435\u043A\u0441\u0430\u043D\u0434\u0440\u043E\u0432\u0441\u043A-\u0421\u0430\u0445\u0430\u043B\u0438\u043D\u0441\u043A\u0438\u0439", "\u041F\u043E\u0440\u043E\u043D\u0430\u0439\u0441\u043A", "\u0414\u043E\u043B\u0438\u043D\u0441\u043A", "\u041D\u0435\u0432\u0435\u043B\u044C\u0441\u043A", "\u0410\u043D\u0438\u0432\u0430"],
+  "\u0421\u0432\u0435\u0440\u0434\u043B\u043E\u0432\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0415\u043A\u0430\u0442\u0435\u0440\u0438\u043D\u0431\u0443\u0440\u0433", "\u041D\u0438\u0436\u043D\u0438\u0439 \u0422\u0430\u0433\u0438\u043B", "\u041A\u0430\u043C\u0435\u043D\u0441\u043A-\u0423\u0440\u0430\u043B\u044C\u0441\u043A\u0438\u0439", "\u041F\u0435\u0440\u0432\u043E\u0443\u0440\u0430\u043B\u044C\u0441\u043A", "\u0421\u0435\u0440\u043E\u0432", "\u041D\u043E\u0432\u043E\u0443\u0440\u0430\u043B\u044C\u0441\u043A", "\u0420\u0435\u0432\u0434\u0430", "\u0410\u0441\u0431\u0435\u0441\u0442", "\u0411\u0435\u0440\u0435\u0437\u043E\u0432\u0441\u043A\u0438\u0439", "\u0412\u0435\u0440\u0445\u043D\u044F\u044F \u041F\u044B\u0448\u043C\u0430", "\u041A\u0440\u0430\u0441\u043D\u043E\u0442\u0443\u0440\u044C\u0438\u043D\u0441\u043A", "\u041B\u0435\u0441\u043D\u043E\u0439", "\u041D\u0435\u0432\u044C\u044F\u043D\u0441\u043A", "\u0410\u0440\u0442\u0451\u043C\u043E\u0432\u0441\u043A\u0438\u0439", "\u0418\u0440\u0431\u0438\u0442", "\u041A\u0430\u0447\u043A\u0430\u043D\u0430\u0440", "\u041A\u0443\u0448\u0432\u0430", "\u041F\u043E\u043B\u0435\u0432\u0441\u043A\u043E\u0439", "\u0411\u043E\u0433\u0434\u0430\u043D\u043E\u0432\u0438\u0447", "\u041A\u0440\u0430\u0441\u043D\u043E\u0443\u0444\u0438\u043C\u0441\u043A", "\u0410\u043B\u0430\u043F\u0430\u0435\u0432\u0441\u043A", "\u0421\u0440\u0435\u0434\u043D\u0435\u0443\u0440\u0430\u043B\u044C\u0441\u043A", "\u0420\u0435\u0436", "\u0417\u0430\u0440\u0435\u0447\u043D\u044B\u0439", "\u0412\u0435\u0440\u0445\u043D\u044F\u044F \u0421\u0430\u043B\u0434\u0430", "\u041A\u0430\u043C\u044B\u0448\u043B\u043E\u0432", "\u041A\u0438\u0440\u043E\u0432\u0433\u0440\u0430\u0434", "\u0422\u0430\u0432\u0434\u0430", "\u0421\u0435\u0432\u0435\u0440\u043E\u0443\u0440\u0430\u043B\u044C\u0441\u043A", "\u0421\u0443\u0445\u043E\u0439 \u041B\u043E\u0433", "\u0410\u0440\u0430\u043C\u0438\u043B\u044C", "\u0414\u0435\u0433\u0442\u044F\u0440\u0441\u043A", "\u0412\u043E\u043B\u0447\u0430\u043D\u0441\u043A"],
+  "\u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u0421\u0435\u0432\u0435\u0440\u043D\u0430\u044F \u041E\u0441\u0435\u0442\u0438\u044F \u2014 \u0410\u043B\u0430\u043D\u0438\u044F": ["\u0412\u043B\u0430\u0434\u0438\u043A\u0430\u0432\u043A\u0430\u0437", "\u041C\u043E\u0437\u0434\u043E\u043A", "\u0411\u0435\u0441\u043B\u0430\u043D", "\u0410\u043B\u0430\u0433\u0438\u0440", "\u0410\u0440\u0434\u043E\u043D", "\u0414\u0438\u0433\u043E\u0440\u0430"],
+  "\u0421\u043C\u043E\u043B\u0435\u043D\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0421\u043C\u043E\u043B\u0435\u043D\u0441\u043A", "\u0412\u044F\u0437\u044C\u043C\u0430", "\u0420\u043E\u0441\u043B\u0430\u0432\u043B\u044C", "\u042F\u0440\u0446\u0435\u0432\u043E", "\u0414\u043E\u0440\u043E\u0433\u043E\u0431\u0443\u0436", "\u0421\u0430\u0444\u043E\u043D\u043E\u0432\u043E", "\u0414\u0435\u0441\u043D\u043E\u0433\u043E\u0440\u0441\u043A", "\u0413\u0430\u0433\u0430\u0440\u0438\u043D", "\u041F\u043E\u0447\u0438\u043D\u043E\u043A", "\u0414\u0435\u043C\u0438\u0434\u043E\u0432"],
+  "\u0421\u0442\u0430\u0432\u0440\u043E\u043F\u043E\u043B\u044C\u0441\u043A\u0438\u0439 \u043A\u0440\u0430\u0439": ["\u0421\u0442\u0430\u0432\u0440\u043E\u043F\u043E\u043B\u044C", "\u041F\u044F\u0442\u0438\u0433\u043E\u0440\u0441\u043A", "\u041A\u0438\u0441\u043B\u043E\u0432\u043E\u0434\u0441\u043A", "\u041D\u0435\u0432\u0438\u043D\u043D\u043E\u043C\u044B\u0441\u0441\u043A", "\u0415\u0441\u0441\u0435\u043D\u0442\u0443\u043A\u0438", "\u041C\u0438\u043D\u0435\u0440\u0430\u043B\u044C\u043D\u044B\u0435 \u0412\u043E\u0434\u044B", "\u0413\u0435\u043E\u0440\u0433\u0438\u0435\u0432\u0441\u043A", "\u0411\u0443\u0434\u0435\u043D\u043D\u043E\u0432\u0441\u043A", "\u041C\u0438\u0445\u0430\u0439\u043B\u043E\u0432\u0441\u043A", "\u0421\u0432\u0435\u0442\u043B\u043E\u0433\u0440\u0430\u0434", "\u041B\u0435\u0440\u043C\u043E\u043D\u0442\u043E\u0432", "\u0416\u0435\u043B\u0435\u0437\u043D\u043E\u0432\u043E\u0434\u0441\u043A", "\u0418\u0437\u043E\u0431\u0438\u043B\u044C\u043D\u044B\u0439", "\u041D\u043E\u0432\u043E\u043F\u0430\u0432\u043B\u043E\u0432\u0441\u043A", "\u0411\u043B\u0430\u0433\u043E\u0434\u0430\u0440\u043D\u044B\u0439", "\u0417\u0435\u043B\u0435\u043D\u043E\u043A\u0443\u043C\u0441\u043A", "\u041D\u0435\u0444\u0442\u0435\u043A\u0443\u043C\u0441\u043A", "\u0418\u043F\u0430\u0442\u043E\u0432\u043E"],
+  "\u0422\u0430\u043C\u0431\u043E\u0432\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0422\u0430\u043C\u0431\u043E\u0432", "\u041C\u0438\u0447\u0443\u0440\u0438\u043D\u0441\u043A", "\u0420\u0430\u0441\u0441\u043A\u0430\u0437\u043E\u0432\u043E", "\u041C\u043E\u0440\u0448\u0430\u043D\u0441\u043A", "\u041A\u043E\u0442\u043E\u0432\u0441\u043A", "\u0423\u0432\u0430\u0440\u043E\u0432\u043E", "\u0416\u0435\u0440\u0434\u0435\u0432\u043A\u0430"],
+  "\u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u0422\u0430\u0442\u0430\u0440\u0441\u0442\u0430\u043D": ["\u041A\u0430\u0437\u0430\u043D\u044C", "\u041D\u0430\u0431\u0435\u0440\u0435\u0436\u043D\u044B\u0435 \u0427\u0435\u043B\u043D\u044B", "\u041D\u0438\u0436\u043D\u0435\u043A\u0430\u043C\u0441\u043A", "\u0410\u043B\u044C\u043C\u0435\u0442\u044C\u0435\u0432\u0441\u043A", "\u0417\u0435\u043B\u0435\u043D\u043E\u0434\u043E\u043B\u044C\u0441\u043A", "\u0411\u0443\u0433\u0443\u043B\u044C\u043C\u0430", "\u0415\u043B\u0430\u0431\u0443\u0433\u0430", "\u041B\u0435\u043D\u0438\u043D\u043E\u0433\u043E\u0440\u0441\u043A", "\u0427\u0438\u0441\u0442\u043E\u043F\u043E\u043B\u044C", "\u0417\u0430\u0438\u043D\u0441\u043A", "\u041D\u0443\u0440\u043B\u0430\u0442", "\u0410\u0437\u043D\u0430\u043A\u0430\u0435\u0432\u043E", "\u0411\u0430\u0432\u043B\u044B", "\u041C\u0435\u043D\u0437\u0435\u043B\u0438\u043D\u0441\u043A", "\u0411\u0443\u0438\u043D\u0441\u043A", "\u0410\u0440\u0441\u043A", "\u041C\u0435\u043D\u0434\u0435\u043B\u0435\u0435\u0432\u0441\u043A", "\u0411\u043E\u043B\u0433\u0430\u0440", "\u0418\u043D\u043D\u043E\u043F\u043E\u043B\u0438\u0441", "\u0410\u0433\u0440\u044B\u0437", "\u041C\u0430\u043C\u0430\u0434\u044B\u0448"],
+  "\u0422\u0432\u0435\u0440\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0422\u0432\u0435\u0440\u044C", "\u0420\u0436\u0435\u0432", "\u0412\u044B\u0448\u043D\u0438\u0439 \u0412\u043E\u043B\u043E\u0447\u0451\u043A", "\u0422\u043E\u0440\u0436\u043E\u043A", "\u041A\u0438\u043C\u0440\u044B", "\u041A\u043E\u043D\u0430\u043A\u043E\u0432\u043E", "\u0411\u0435\u0436\u0435\u0446\u043A", "\u0423\u0434\u043E\u043C\u043B\u044F", "\u041A\u0430\u0448\u0438\u043D", "\u041D\u0435\u043B\u0438\u0434\u043E\u0432\u043E", "\u041E\u0441\u0442\u0430\u0448\u043A\u043E\u0432", "\u0411\u043E\u043B\u043E\u0433\u043E\u0435", "\u0417\u0430\u043F\u0430\u0434\u043D\u0430\u044F \u0414\u0432\u0438\u043D\u0430", "\u0410\u043D\u0434\u0440\u0435\u0430\u043F\u043E\u043B\u044C"],
+  "\u0422\u043E\u043C\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0422\u043E\u043C\u0441\u043A", "\u0421\u0435\u0432\u0435\u0440\u0441\u043A", "\u0421\u0442\u0440\u0435\u0436\u0435\u0432\u043E\u0439", "\u041A\u043E\u043B\u043F\u0430\u0448\u0435\u0432\u043E", "\u0410\u0441\u0438\u043D\u043E"],
+  "\u0422\u0443\u043B\u044C\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0422\u0443\u043B\u0430", "\u041D\u043E\u0432\u043E\u043C\u043E\u0441\u043A\u043E\u0432\u0441\u043A", "\u0414\u043E\u043D\u0441\u043A\u043E\u0439", "\u0410\u043B\u0435\u043A\u0441\u0438\u043D", "\u0429\u0451\u043A\u0438\u043D\u043E", "\u0415\u0444\u0440\u0435\u043C\u043E\u0432", "\u0411\u043E\u0433\u043E\u0440\u043E\u0434\u0438\u0446\u043A", "\u0411\u0435\u043B\u0451\u0432", "\u0423\u0437\u043B\u043E\u0432\u0430\u044F", "\u042F\u0441\u043D\u043E\u0433\u043E\u0440\u0441\u043A", "\u0421\u0443\u0432\u043E\u0440\u043E\u0432", "\u041A\u0438\u0440\u0435\u0435\u0432\u0441\u043A", "\u041A\u0438\u043C\u043E\u0432\u0441\u043A", "\u0411\u043E\u043B\u043E\u0445\u043E\u0432\u043E"],
+  "\u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u0422\u044B\u0432\u0430": ["\u041A\u044B\u0437\u044B\u043B", "\u0410\u043A-\u0414\u043E\u0432\u0443\u0440\u0430\u043A", "\u0428\u0430\u0433\u043E\u043D\u0430\u0440", "\u0427\u0430\u0434\u0430\u043D"],
+  "\u0422\u044E\u043C\u0435\u043D\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0422\u044E\u043C\u0435\u043D\u044C", "\u0422\u043E\u0431\u043E\u043B\u044C\u0441\u043A", "\u0418\u0448\u0438\u043C", "\u042F\u043B\u0443\u0442\u043E\u0440\u043E\u0432\u0441\u043A", "\u0417\u0430\u0432\u043E\u0434\u043E\u0443\u043A\u043E\u0432\u0441\u043A"],
+  "\u0423\u0434\u043C\u0443\u0440\u0442\u0441\u043A\u0430\u044F \u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430": ["\u0418\u0436\u0435\u0432\u0441\u043A", "\u0421\u0430\u0440\u0430\u043F\u0443\u043B", "\u0413\u043B\u0430\u0437\u043E\u0432", "\u0412\u043E\u0442\u043A\u0438\u043D\u0441\u043A", "\u041C\u043E\u0436\u0433\u0430", "\u041A\u0430\u043C\u0431\u0430\u0440\u043A\u0430"],
+  "\u0423\u043B\u044C\u044F\u043D\u043E\u0432\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0423\u043B\u044C\u044F\u043D\u043E\u0432\u0441\u043A", "\u0414\u0438\u043C\u0438\u0442\u0440\u043E\u0432\u0433\u0440\u0430\u0434", "\u0418\u043D\u0437\u0430", "\u0411\u0430\u0440\u044B\u0448", "\u041D\u043E\u0432\u043E\u0443\u043B\u044C\u044F\u043D\u043E\u0432\u0441\u043A"],
+  "\u0425\u0430\u0431\u0430\u0440\u043E\u0432\u0441\u043A\u0438\u0439 \u043A\u0440\u0430\u0439": ["\u0425\u0430\u0431\u0430\u0440\u043E\u0432\u0441\u043A", "\u041A\u043E\u043C\u0441\u043E\u043C\u043E\u043B\u044C\u0441\u043A-\u043D\u0430-\u0410\u043C\u0443\u0440\u0435", "\u0410\u043C\u0443\u0440\u0441\u043A", "\u0421\u043E\u0432\u0435\u0442\u0441\u043A\u0430\u044F \u0413\u0430\u0432\u0430\u043D\u044C", "\u041D\u0438\u043A\u043E\u043B\u0430\u0435\u0432\u0441\u043A-\u043D\u0430-\u0410\u043C\u0443\u0440\u0435", "\u0411\u0438\u043A\u0438\u043D", "\u0412\u044F\u0437\u0435\u043C\u0441\u043A\u0438\u0439"],
+  "\u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u0425\u0430\u043A\u0430\u0441\u0438\u044F": ["\u0410\u0431\u0430\u043A\u0430\u043D", "\u0427\u0435\u0440\u043D\u043E\u0433\u043E\u0440\u0441\u043A", "\u0421\u0430\u044F\u043D\u043E\u0433\u043E\u0440\u0441\u043A", "\u0410\u0431\u0430\u0437\u0430", "\u0421\u043E\u0440\u0441\u043A"],
+  "\u0425\u0430\u043D\u0442\u044B-\u041C\u0430\u043D\u0441\u0438\u0439\u0441\u043A\u0438\u0439 \u0430\u0432\u0442\u043E\u043D\u043E\u043C\u043D\u044B\u0439 \u043E\u043A\u0440\u0443\u0433": ["\u0421\u0443\u0440\u0433\u0443\u0442", "\u041D\u0438\u0436\u043D\u0435\u0432\u0430\u0440\u0442\u043E\u0432\u0441\u043A", "\u0425\u0430\u043D\u0442\u044B-\u041C\u0430\u043D\u0441\u0438\u0439\u0441\u043A", "\u041D\u0435\u0444\u0442\u0435\u044E\u0433\u0430\u043D\u0441\u043A", "\u041D\u044F\u0433\u0430\u043D\u044C", "\u041C\u0435\u0433\u0438\u043E\u043D", "\u041A\u043E\u0433\u0430\u043B\u044B\u043C", "\u0420\u0430\u0434\u0443\u0436\u043D\u044B\u0439", "\u0423\u0440\u0430\u0439", "\u041B\u0430\u043D\u0433\u0435\u043F\u0430\u0441", "\u041F\u044B\u0442\u044C-\u042F\u0445", "\u042E\u0433\u043E\u0440\u0441\u043A", "\u041F\u043E\u043A\u0430\u0447\u0438", "\u0411\u0435\u043B\u043E\u044F\u0440\u0441\u043A\u0438\u0439", "\u0421\u043E\u0432\u0435\u0442\u0441\u043A\u0438\u0439"],
+  "\u0427\u0435\u043B\u044F\u0431\u0438\u043D\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0427\u0435\u043B\u044F\u0431\u0438\u043D\u0441\u043A", "\u041C\u0430\u0433\u043D\u0438\u0442\u043E\u0433\u043E\u0440\u0441\u043A", "\u0417\u043B\u0430\u0442\u043E\u0443\u0441\u0442", "\u041C\u0438\u0430\u0441\u0441", "\u041A\u043E\u043F\u0435\u0439\u0441\u043A", "\u041E\u0437\u0451\u0440\u0441\u043A", "\u0421\u043D\u0435\u0436\u0438\u043D\u0441\u043A", "\u0422\u0440\u043E\u0438\u0446\u043A", "\u0423\u0441\u0442\u044C-\u041A\u0430\u0442\u0430\u0432", "\u0427\u0435\u0431\u0430\u0440\u043A\u0443\u043B\u044C", "\u0421\u0430\u0442\u043A\u0430", "\u042E\u0436\u043D\u043E\u0443\u0440\u0430\u043B\u044C\u0441\u043A", "\u041A\u043E\u0440\u043A\u0438\u043D\u043E", "\u041A\u044B\u0448\u0442\u044B\u043C", "\u0410\u0448\u0430", "\u0422\u0440\u0451\u0445\u0433\u043E\u0440\u043D\u044B\u0439", "\u041A\u0430\u0441\u043B\u0438", "\u0412\u0435\u0440\u0445\u043D\u0438\u0439 \u0423\u0444\u0430\u043B\u0435\u0439", "\u041A\u0430\u0440\u0430\u0431\u0430\u0448", "\u0415\u043C\u0430\u043D\u0436\u0435\u043B\u0438\u043D\u0441\u043A", "\u041F\u043B\u0430\u0441\u0442", "\u041A\u0430\u0442\u0430\u0432-\u0418\u0432\u0430\u043D\u043E\u0432\u0441\u043A", "\u041D\u044F\u0437\u0435\u043F\u0435\u0442\u0440\u043E\u0432\u0441\u043A", "\u041C\u0438\u043D\u044C\u044F\u0440"],
+  "\u0427\u0435\u0447\u0435\u043D\u0441\u043A\u0430\u044F \u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430": ["\u0413\u0440\u043E\u0437\u043D\u044B\u0439", "\u0413\u0443\u0434\u0435\u0440\u043C\u0435\u0441", "\u0423\u0440\u0443\u0441-\u041C\u0430\u0440\u0442\u0430\u043D", "\u0428\u0430\u043B\u0438", "\u0410\u0440\u0433\u0443\u043D"],
+  "\u0427\u0443\u0432\u0430\u0448\u0441\u043A\u0430\u044F \u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430": ["\u0427\u0435\u0431\u043E\u043A\u0441\u0430\u0440\u044B", "\u041D\u043E\u0432\u043E\u0447\u0435\u0431\u043E\u043A\u0441\u0430\u0440\u0441\u043A", "\u041A\u0430\u043D\u0430\u0448", "\u0410\u043B\u0430\u0442\u044B\u0440\u044C", "\u0428\u0443\u043C\u0435\u0440\u043B\u044F", "\u0426\u0438\u0432\u0438\u043B\u044C\u0441\u043A", "\u041C\u0430\u0440\u0438\u0438\u043D\u0441\u043A\u0438\u0439 \u041F\u043E\u0441\u0430\u0434"],
+  "\u0427\u0443\u043A\u043E\u0442\u0441\u043A\u0438\u0439 \u0430\u0432\u0442\u043E\u043D\u043E\u043C\u043D\u044B\u0439 \u043E\u043A\u0440\u0443\u0433": ["\u0410\u043D\u0430\u0434\u044B\u0440\u044C"],
+  "\u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u0421\u0430\u0445\u0430 (\u042F\u043A\u0443\u0442\u0438\u044F)": ["\u042F\u043A\u0443\u0442\u0441\u043A", "\u041C\u0438\u0440\u043D\u044B\u0439", "\u041D\u0435\u0440\u044E\u043D\u0433\u0440\u0438", "\u0410\u043B\u0434\u0430\u043D", "\u041B\u0435\u043D\u0441\u043A", "\u041D\u044E\u0440\u0431\u0430", "\u041F\u043E\u043A\u0440\u043E\u0432\u0441\u043A"],
+  "\u042F\u043C\u0430\u043B\u043E-\u041D\u0435\u043D\u0435\u0446\u043A\u0438\u0439 \u0430\u0432\u0442\u043E\u043D\u043E\u043C\u043D\u044B\u0439 \u043E\u043A\u0440\u0443\u0433": ["\u041D\u043E\u0432\u044B\u0439 \u0423\u0440\u0435\u043D\u0433\u043E\u0439", "\u041D\u043E\u044F\u0431\u0440\u044C\u0441\u043A", "\u0421\u0430\u043B\u0435\u0445\u0430\u0440\u0434", "\u041D\u0430\u0434\u044B\u043C", "\u041C\u0443\u0440\u0430\u0432\u043B\u0435\u043D\u043A\u043E", "\u041B\u0430\u0431\u044B\u0442\u043D\u0430\u043D\u0433\u0438", "\u0413\u0443\u0431\u043A\u0438\u043D\u0441\u043A\u0438\u0439", "\u0422\u0430\u0440\u043A\u043E-\u0421\u0430\u043B\u0435"],
+  "\u042F\u0440\u043E\u0441\u043B\u0430\u0432\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u042F\u0440\u043E\u0441\u043B\u0430\u0432\u043B\u044C", "\u0420\u044B\u0431\u0438\u043D\u0441\u043A", "\u041F\u0435\u0440\u0435\u0441\u043B\u0430\u0432\u043B\u044C-\u0417\u0430\u043B\u0435\u0441\u0441\u043A\u0438\u0439", "\u0422\u0443\u0442\u0430\u0435\u0432", "\u0423\u0433\u043B\u0438\u0447", "\u0420\u043E\u0441\u0442\u043E\u0432", "\u0413\u0430\u0432\u0440\u0438\u043B\u043E\u0432-\u042F\u043C", "\u0414\u0430\u043D\u0438\u043B\u043E\u0432", "\u041C\u044B\u0448\u043A\u0438\u043D"],
+  "\u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u0418\u043D\u0433\u0443\u0448\u0435\u0442\u0438\u044F": ["\u041C\u0430\u0433\u0430\u0441", "\u041D\u0430\u0437\u0440\u0430\u043D\u044C", "\u041C\u0430\u043B\u0433\u043E\u0431\u0435\u043A", "\u041A\u0430\u0440\u0430\u0431\u0443\u043B\u0430\u043A"],
+  "\u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u041A\u0440\u044B\u043C": ["\u0421\u0438\u043C\u0444\u0435\u0440\u043E\u043F\u043E\u043B\u044C", "\u041A\u0435\u0440\u0447\u044C", "\u0415\u0432\u043F\u0430\u0442\u043E\u0440\u0438\u044F", "\u042F\u043B\u0442\u0430", "\u0424\u0435\u043E\u0434\u043E\u0441\u0438\u044F", "\u0414\u0436\u0430\u043D\u043A\u043E\u0439", "\u0410\u043B\u0443\u0448\u0442\u0430", "\u0411\u0430\u0445\u0447\u0438\u0441\u0430\u0440\u0430\u0439", "\u0421\u0430\u043A\u0438", "\u041A\u0440\u0430\u0441\u043D\u043E\u043F\u0435\u0440\u0435\u043A\u043E\u043F\u0441\u043A", "\u0410\u0440\u043C\u044F\u043D\u0441\u043A", "\u0421\u0443\u0434\u0430\u043A"]
+};
+var TOP_CITIES = [
+  "\u041C\u043E\u0441\u043A\u0432\u0430",
+  "\u0421\u0430\u043D\u043A\u0442-\u041F\u0435\u0442\u0435\u0440\u0431\u0443\u0440\u0433",
+  "\u041D\u043E\u0432\u043E\u0441\u0438\u0431\u0438\u0440\u0441\u043A",
+  "\u0415\u043A\u0430\u0442\u0435\u0440\u0438\u043D\u0431\u0443\u0440\u0433",
+  "\u041A\u0430\u0437\u0430\u043D\u044C",
+  "\u041D\u0438\u0436\u043D\u0438\u0439 \u041D\u043E\u0432\u0433\u043E\u0440\u043E\u0434",
+  "\u041A\u0440\u0430\u0441\u043D\u043E\u044F\u0440\u0441\u043A",
+  "\u0427\u0435\u043B\u044F\u0431\u0438\u043D\u0441\u043A",
+  "\u0421\u0430\u043C\u0430\u0440\u0430",
+  "\u0423\u0444\u0430",
+  "\u0420\u043E\u0441\u0442\u043E\u0432-\u043D\u0430-\u0414\u043E\u043D\u0443",
+  "\u041A\u0440\u0430\u0441\u043D\u043E\u0434\u0430\u0440",
+  "\u041E\u043C\u0441\u043A",
+  "\u0412\u043E\u0440\u043E\u043D\u0435\u0436",
+  "\u041F\u0435\u0440\u043C\u044C",
+  "\u0412\u043E\u043B\u0433\u043E\u0433\u0440\u0430\u0434",
+  "\u0421\u0430\u0440\u0430\u0442\u043E\u0432",
+  "\u0422\u044E\u043C\u0435\u043D\u044C",
+  "\u0422\u043E\u043B\u044C\u044F\u0442\u0442\u0438",
+  "\u0418\u0436\u0435\u0432\u0441\u043A",
+  "\u0411\u0430\u0440\u043D\u0430\u0443\u043B",
+  "\u0423\u043B\u044C\u044F\u043D\u043E\u0432\u0441\u043A",
+  "\u0418\u0440\u043A\u0443\u0442\u0441\u043A",
+  "\u0425\u0430\u0431\u0430\u0440\u043E\u0432\u0441\u043A",
+  "\u042F\u0440\u043E\u0441\u043B\u0430\u0432\u043B\u044C",
+  "\u0412\u043B\u0430\u0434\u0438\u0432\u043E\u0441\u0442\u043E\u043A",
+  "\u041C\u0430\u0445\u0430\u0447\u043A\u0430\u043B\u0430",
+  "\u0422\u043E\u043C\u0441\u043A",
+  "\u041E\u0440\u0435\u043D\u0431\u0443\u0440\u0433",
+  "\u041A\u0435\u043C\u0435\u0440\u043E\u0432\u043E",
+  "\u041D\u043E\u0432\u043E\u043A\u0443\u0437\u043D\u0435\u0446\u043A",
+  "\u0420\u044F\u0437\u0430\u043D\u044C",
+  "\u0410\u0441\u0442\u0440\u0430\u0445\u0430\u043D\u044C",
+  "\u041D\u0430\u0431\u0435\u0440\u0435\u0436\u043D\u044B\u0435 \u0427\u0435\u043B\u043D\u044B",
+  "\u041F\u0435\u043D\u0437\u0430",
+  "\u041B\u0438\u043F\u0435\u0446\u043A",
+  "\u041A\u0438\u0440\u043E\u0432",
+  "\u0427\u0435\u0431\u043E\u043A\u0441\u0430\u0440\u044B",
+  "\u0422\u0443\u043B\u0430",
+  "\u041A\u0430\u043B\u0438\u043D\u0438\u043D\u0433\u0440\u0430\u0434",
+  "\u0411\u0430\u043B\u0430\u0448\u0438\u0445\u0430",
+  "\u041A\u0443\u0440\u0441\u043A",
+  "\u0421\u0435\u0432\u0430\u0441\u0442\u043E\u043F\u043E\u043B\u044C",
+  "\u0423\u043B\u0430\u043D-\u0423\u0434\u044D",
+  "\u0421\u0442\u0430\u0432\u0440\u043E\u043F\u043E\u043B\u044C",
+  "\u0421\u043E\u0447\u0438",
+  "\u0422\u0432\u0435\u0440\u044C",
+  "\u041C\u0430\u0433\u043D\u0438\u0442\u043E\u0433\u043E\u0440\u0441\u043A",
+  "\u0418\u0432\u0430\u043D\u043E\u0432\u043E",
+  "\u0411\u0440\u044F\u043D\u0441\u043A",
+  "\u0411\u0435\u043B\u0433\u043E\u0440\u043E\u0434",
+  "\u0421\u0443\u0440\u0433\u0443\u0442",
+  "\u0412\u043B\u0430\u0434\u0438\u043C\u0438\u0440",
+  "\u041D\u0438\u0436\u043D\u0438\u0439 \u0422\u0430\u0433\u0438\u043B",
+  "\u0410\u0440\u0445\u0430\u043D\u0433\u0435\u043B\u044C\u0441\u043A",
+  "\u0427\u0438\u0442\u0430",
+  "\u0421\u0438\u043C\u0444\u0435\u0440\u043E\u043F\u043E\u043B\u044C",
+  "\u041A\u0430\u043B\u0443\u0433\u0430",
+  "\u0421\u043C\u043E\u043B\u0435\u043D\u0441\u043A",
+  "\u0412\u043E\u043B\u0436\u0441\u043A\u0438\u0439",
+  "\u041A\u0443\u0440\u0433\u0430\u043D",
+  "\u041E\u0440\u0451\u043B",
+  "\u0427\u0435\u0440\u0435\u043F\u043E\u0432\u0435\u0446",
+  "\u0412\u043E\u043B\u043E\u0433\u0434\u0430",
+  "\u0412\u043B\u0430\u0434\u0438\u043A\u0430\u0432\u043A\u0430\u0437",
+  "\u0421\u0430\u0440\u0430\u043D\u0441\u043A",
+  "\u041C\u0443\u0440\u043C\u0430\u043D\u0441\u043A",
+  "\u042F\u043A\u0443\u0442\u0441\u043A",
+  "\u041F\u043E\u0434\u043E\u043B\u044C\u0441\u043A",
+  "\u0413\u0440\u043E\u0437\u043D\u044B\u0439"
+];
+
+// server/cities.ts
+var CITIES = Object.entries(CITIES_BY_REGION).flatMap(
+  ([region, names]) => names.map((name) => {
+    const idx = TOP_CITIES.indexOf(name);
+    return { id: `${name}|${region}`, name, region, n: norm(name), rank: idx === -1 ? 999 : idx };
+  })
+);
+var BY_ID = new Map(CITIES.map((c) => [c.id, c]));
+var findCity = (id) => BY_ID.get(id) ?? null;
+var cityTier = (c) => c.rank < 15 ? "big" : c.rank < 60 ? "mid" : "small";
+var EN = "qwertyuiop[]asdfghjkl;'zxcvbnm,.`";
+var RU = "\u0439\u0446\u0443\u043A\u0435\u043D\u0433\u0448\u0449\u0437\u0445\u044A\u0444\u044B\u0432\u0430\u043F\u0440\u043E\u043B\u0434\u0436\u044D\u044F\u0447\u0441\u043C\u0438\u0442\u044C\u0431\u044E\u0451";
+var LAYOUT = new Map([...EN].map((ch, i) => [ch, RU[i]]));
+var fixLayout = (s) => [...s.toLowerCase()].map((ch) => LAYOUT.get(ch) ?? ch).join("");
+function osa(a, b) {
+  const al = a.length;
+  const bl = b.length;
+  if (Math.abs(al - bl) > 2) return 3;
+  const d = Array.from({ length: al + 1 }, () => new Array(bl + 1).fill(0));
+  for (let i = 0; i <= al; i++) d[i][0] = i;
+  for (let j = 0; j <= bl; j++) d[0][j] = j;
+  for (let i = 1; i <= al; i++) {
+    for (let j = 1; j <= bl; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+  }
+  return d[al][bl];
+}
+function score(n, v) {
+  if (n === v) return 80;
+  if (n.startsWith(v)) return 80;
+  const words = n.split(" ");
+  if (words.some((w) => w.startsWith(v))) return 60;
+  if (n.includes(v)) return 40;
+  if (v.length >= 4) {
+    const maxEdits = v.length >= 7 ? 2 : 1;
+    const close = (target) => {
+      for (const len of [v.length, v.length + 1, v.length - 1]) if (osa(v, target.slice(0, len)) <= maxEdits) return true;
+      return false;
+    };
+    if (close(n)) return 30;
+    if (words.some(close)) return 25;
+  }
+  return 0;
+}
+function searchCities(q, limit2 = 8) {
+  const base = norm(q);
+  const out = (cs) => cs.slice(0, limit2).map(({ id, name, region }) => ({ id, name, region }));
+  if (!base) return out(CITIES.filter((c) => c.rank < 999).sort((a, b) => a.rank - b.rank));
+  const variants = /* @__PURE__ */ new Set([base, norm(fixLayout(q))]);
+  const scored = [];
+  for (const c of CITIES) {
+    let s = 0;
+    for (const v of variants) s = Math.max(s, score(c.n, v));
+    if (s) scored.push({ c, s });
+  }
+  const hasStrong = scored.some((x) => x.s >= 40);
+  const list = hasStrong ? scored.filter((x) => x.s >= 40) : scored;
+  list.sort((a, b) => b.s - a.s || a.c.rank - b.c.rank || a.c.name.localeCompare(b.c.name, "ru"));
+  return out(list.map((x) => x.c));
+}
+
 // server/providers.ts
+var PREFIX = ["\u041F\u0440\u043E\u0444\u0438", "\u041C\u0430\u0441\u0442\u0435\u0440", "\u0426\u0435\u043D\u0442\u0440", "\u042D\u043A\u0441\u043F\u0435\u0440\u0442", "\u0410\u043B\u044C\u0444\u0430", "\u0413\u0430\u0440\u0430\u043D\u0442", "\u041B\u0438\u0434\u0435\u0440", "\u0412\u0435\u043A\u0442\u043E\u0440", "\u0421\u043E\u044E\u0437", "\u041D\u043E\u0440\u043C\u0430"];
+var STREETS = ["\u041B\u0435\u043D\u0438\u043D\u0430", "\u041C\u0438\u0440\u0430", "\u0421\u043E\u0432\u0435\u0442\u0441\u043A\u0430\u044F", "\u0413\u0430\u0433\u0430\u0440\u0438\u043D\u0430", "\u041F\u0440\u043E\u043C\u044B\u0448\u043B\u0435\u043D\u043D\u0430\u044F", "\u0426\u0435\u043D\u0442\u0440\u0430\u043B\u044C\u043D\u0430\u044F", "\u0428\u043A\u043E\u043B\u044C\u043D\u0430\u044F", "\u0417\u0430\u0432\u043E\u0434\u0441\u043A\u0430\u044F", "\u041A\u0438\u0440\u043E\u0432\u0430", "\u041F\u043E\u0431\u0435\u0434\u044B"];
+var NAMES = ["\u0410\u043B\u0435\u043A\u0441\u0435\u0439", "\u041C\u0430\u0440\u0438\u044F", "\u0414\u043C\u0438\u0442\u0440\u0438\u0439", "\u0410\u043D\u043D\u0430", "\u0421\u0435\u0440\u0433\u0435\u0439", "\u041E\u043B\u044C\u0433\u0430", "\u0418\u0432\u0430\u043D", "\u0415\u043B\u0435\u043D\u0430", "\u0410\u043D\u0434\u0440\u0435\u0439", "\u041D\u0430\u0442\u0430\u043B\u044C\u044F"];
+var DEMO_CAP = 300;
+function demoMaps(niche, city) {
+  const r = mulberry32(hashStr(`${niche.toLowerCase().trim()}|${city.id}`));
+  const [lo, hi] = { big: [900, 2600], mid: [300, 950], small: [40, 320] }[cityTier(city)];
+  const total = rint(r, lo, hi);
+  const withoutSite = Math.round(total * (0.28 + r() * 0.24));
+  return { stats: { total, withoutSite, withPhone: Math.round(withoutSite * (0.7 + r() * 0.22)) } };
+}
+function demoMapsRow(rec, i) {
+  const r = mulberry32(hashStr(`${rec.seed}:${i}`));
+  const niche = rec.query.niche || "\u041A\u043E\u043C\u043F\u0430\u043D\u0438\u044F";
+  const share = rec.stats.withPhone / Math.max(1, rec.stats.withoutSite);
+  const d2 = () => String(rint(r, 0, 99)).padStart(2, "0");
+  return {
+    id: `demo-${i}`,
+    name: `${niche[0].toUpperCase()}${niche.slice(1)} \xAB${pick(r, PREFIX)}-${rint(r, 1, 99)}\xBB`,
+    category: niche,
+    address: `${rec.query.cityLabel?.split(",")[0] ?? ""}, \u0443\u043B. ${pick(r, STREETS)}, ${rint(r, 1, 120)}`,
+    phone: r() < share ? `+7 (900) 000-${d2()}-${d2()}` : null,
+    rating: Math.round((3.8 + r() * 1.2) * 10) / 10,
+    reviews: rint(r, 3, 250),
+    url: null
+  };
+}
+function demoTg(phrase, days) {
+  const r = mulberry32(hashStr(`${phrase.toLowerCase().trim()}|${days}`));
+  return { stats: { people: rint(r, 8, 140) * days, chats: rint(r, 4, 40) } };
+}
+function demoTgRow(rec, i) {
+  const r = mulberry32(hashStr(`${rec.seed}:${i}`));
+  const username = `demo_user_${rint(r, 1e3, 9999)}`;
+  return {
+    id: `demo-${i}`,
+    username,
+    name: pick(r, NAMES),
+    chat: `\u0414\u0435\u043C\u043E-\u0447\u0430\u0442 ${rint(r, 1, rec.stats.chats)}`,
+    text: `\u0418\u0449\u0443: ${rec.query.phrase}. \u041A\u0442\u043E \u043C\u043E\u0436\u0435\u0442 \u043F\u043E\u043C\u043E\u0447\u044C? \u041F\u0438\u0448\u0438\u0442\u0435 \u0432 \u043B\u0438\u0447\u043D\u044B\u0435 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F.`,
+    date: new Date(Date.now() - r() * (rec.query.days ?? 3) * 864e5).toISOString(),
+    link: `https://t.me/${username}`
+  };
+}
 var SERPER = () => process.env.SERPER_API_KEY || "";
 var MIN_REVIEWS = Number(process.env.MIN_REVIEWS) || 3;
 var norm2 = (s) => String(s || "").toLowerCase().replace(/ё/g, "\u0435").replace(/[^a-zа-я0-9]+/g, " ").trim();
@@ -2721,7 +3099,8 @@ async function serperMaps(niche, city, deadline) {
   if (checked > 0 && failed === checked) throw new Error("\u041F\u0440\u043E\u0432\u0435\u0440\u043A\u0430 \u0441\u0430\u0439\u0442\u043E\u0432 \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u0430 (Serper search)");
   return { stats: { total: all.size, withoutSite: rows.length, withPhone: rows.filter((r) => r.phone).length }, rows };
 }
-async function searchMaps(niche, city, _real = true) {
+async function searchMaps(niche, city, real) {
+  if (!real) return demoMaps(niche, city);
   const deadline = Date.now() + 5e4;
   if (config.mapsProvider === "2gis") {
     if (!config.gisKey) throw new Error("MAPS_PROVIDER=2gis \u0442\u0440\u0435\u0431\u0443\u0435\u0442 GIS_API_KEY");
@@ -2759,7 +3138,8 @@ async function gisSearch(niche, city) {
   }
   return { stats: { total, withoutSite: rows.length, withPhone: rows.length }, rows };
 }
-async function searchTg(phrase, days, _real = true) {
+async function searchTg(phrase, days, real) {
+  if (!real) return demoTg(phrase, days);
   if (config.tgProvider !== "http") throw new Error("\u041F\u0430\u0440\u0441\u0435\u0440 Telegram \u043D\u0435 \u043F\u043E\u0434\u043A\u043B\u044E\u0447\u0451\u043D: \u0437\u0430\u0434\u0430\u0439\u0442\u0435 TG_PROVIDER=http");
   let parserUrl = `${config.appUrl}/api/tg`;
   if (!process.env.VERCEL_URL && config.tgParserUrl) {
@@ -2781,17 +3161,20 @@ async function searchTg(phrase, days, _real = true) {
     rows
   };
 }
-function summarize(_kind, _stats, rows) {
-  const rowsTotal = rows ? rows.length : 0;
+function summarize(kind, stats, rows) {
+  const rowsTotal = rows ? rows.length : Math.min(kind === "maps" ? stats.withoutSite : stats.people, DEMO_CAP);
   return { rowsTotal, head: rows ? rows.slice(0, 3) : void 0 };
 }
 function getRows(rec, offset, limit2) {
-  return (rec.rows ?? []).slice(offset, offset + limit2);
+  if (!rec.demo) return (rec.rows ?? []).slice(offset, offset + limit2);
+  const out = [];
+  for (let i = offset; i < Math.min(offset + limit2, rec.rowsTotal); i++) out.push(rec.kind === "maps" ? demoMapsRow(rec, i) : demoTgRow(rec, i));
+  return out;
 }
-var headRows = (rec) => rec.head ?? [];
+var headRows = (rec) => rec.demo ? getRows(rec, 0, 3) : rec.head ?? [];
 
 // server/payments.ts
-import crypto5 from "node:crypto";
+import crypto6 from "node:crypto";
 var CRYPTOBOT_API = "https://pay.crypt.bot/api";
 var XROCKET_API = "https://pay.xrocket.tg";
 var XROCKET_PAY_API = "https://pay.api.xrocket.exchange";
@@ -2818,9 +3201,6 @@ async function activate(p) {
     if (!await claimPayment(p.id)) return;
     try {
       await aiTokensAdd(user.id, pack.tokens);
-      const promoId = await takePaymentPromo(p.id).catch(() => null);
-      if (promoId) await incrementPromoUse(promoId).catch(() => {
-      });
       await notify(user.tgId, `\u26A1\uFE0F \u0422\u043E\u043A\u0435\u043D\u044B Fracs AI \u0437\u0430\u0447\u0438\u0441\u043B\u0435\u043D\u044B: +${pack.tokens.toLocaleString("ru-RU")}. \u0411\u0430\u043B\u0430\u043D\u0441 \u043D\u0435 \u0438\u0441\u0442\u0435\u043A\u0430\u0435\u0442 \u2014 \u0441\u043C\u043E\u0442\u0440\u0438\u0442\u0435 \u043E\u0441\u0442\u0430\u0442\u043E\u043A \u0432 \u043A\u0430\u0431\u0438\u043D\u0435\u0442\u0435: ${config.appUrl}/app`);
     } catch (e) {
       await revertPayment(p.id);
@@ -2833,10 +3213,8 @@ async function activate(p) {
   if (!await claimPayment(p.id)) return;
   try {
     const updated = await extendSubscription(user.id, plan.days, plan.id);
-    const promoId = await takePaymentPromo(p.id).catch(() => null);
-    if (promoId) await incrementPromoUse(promoId).catch(() => {
-    });
     await notify(user.tgId, `\u2705 \u041F\u043E\u0434\u043F\u0438\u0441\u043A\u0430 \u0430\u043A\u0442\u0438\u0432\u043D\u0430 \u0434\u043E ${new Date(updated.subscriptionUntil).toLocaleDateString("ru-RU")}. \u0414\u0430\u043D\u043D\u044B\u0435 \u043E\u0442\u043A\u0440\u044B\u0442\u044B \u0432 \u043A\u0430\u0431\u0438\u043D\u0435\u0442\u0435: ${config.appUrl}/app`);
+    void maybeSendGift(updated).catch((e) => console.error("[gifts] maybeSendGift:", e));
   } catch (e) {
     await revertPayment(p.id);
     throw e;
@@ -2858,12 +3236,6 @@ async function getUsdtRubRate() {
 }
 async function createPayment(user, planId, method, promoCode) {
   const pack = loadTokenPacks().find((t) => t.id === planId);
-  if (pack) {
-    const feats = await getActiveFeatures(user);
-    if (!feats.includes("fracs_ai") && !feats.includes("ai")) {
-      throw Object.assign(new Error("\u041F\u0430\u043A\u0435\u0442\u044B \u0442\u043E\u043A\u0435\u043D\u043E\u0432 Fracs AI \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u044B \u0442\u043E\u043B\u044C\u043A\u043E \u043D\u0430 \u0442\u0430\u0440\u0438\u0444\u0435 Ultra."), { status: 403 });
-    }
-  }
   const plans = pack ? [] : await getPlans();
   const plan = pack ? void 0 : plans.find((p) => p.id === planId);
   if (!pack && !plan) throw Object.assign(new Error("\u041D\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043D\u044B\u0439 \u0442\u0430\u0440\u0438\u0444"), { status: 400 });
@@ -2888,7 +3260,7 @@ async function createPayment(user, planId, method, promoCode) {
     paidAt: null
   };
   await insertPayment(rec);
-  if (promo) await setPaymentPromo(rec.id, promo.id);
+  if (promo) await incrementPromoUse(promo.id);
   const returnUrl = config.appUrl.startsWith("https://") ? `${config.appUrl}/app?paid=1` : void 0;
   if (chosen === "cryptobot") {
     if (!config.cryptobotToken) {
@@ -2994,8 +3366,8 @@ async function createPayment(user, planId, method, promoCode) {
 }
 function verifyCryptoBotSig(rawBody, signature) {
   if (!config.cryptobotToken || !rawBody || !signature) return false;
-  const secret = crypto5.createHash("sha256").update(config.cryptobotToken).digest();
-  const expected = crypto5.createHmac("sha256", secret).update(rawBody).digest("hex");
+  const secret = crypto6.createHash("sha256").update(config.cryptobotToken).digest();
+  const expected = crypto6.createHmac("sha256", secret).update(rawBody).digest("hex");
   return safeEqual(expected, signature.toLowerCase());
 }
 async function handleCryptoBotWebhook(body, rawBody, signature = "") {
@@ -3030,14 +3402,14 @@ function verifyXRocketSig(rawBody, headers) {
     const tsSec = tsNum > 1e12 ? tsNum / 1e3 : tsNum;
     if (Math.abs(Date.now() / 1e3 - tsSec) > 300) return false;
     const payload = `${timestamp}.${rawBody.toString("utf8")}`;
-    const hmacHex = crypto5.createHmac("sha256", config.xrocketWebhookToken).update(payload, "utf8").digest("hex");
-    const hmacB64 = crypto5.createHmac("sha256", config.xrocketWebhookToken).update(payload, "utf8").digest("base64");
+    const hmacHex = crypto6.createHmac("sha256", config.xrocketWebhookToken).update(payload, "utf8").digest("hex");
+    const hmacB64 = crypto6.createHmac("sha256", config.xrocketWebhookToken).update(payload, "utf8").digest("base64");
     if (safeEqual(hmacHex, signature.toLowerCase()) || safeEqual(hmacB64, signature)) return true;
   }
   if (legacySig) {
     for (const key of [config.xrocketWebhookToken, config.xrocketKey].filter(Boolean)) {
-      const secret = crypto5.createHash("sha256").update(key).digest();
-      const expected = crypto5.createHmac("sha256", secret).update(rawBody).digest("hex");
+      const secret = crypto6.createHash("sha256").update(key).digest();
+      const expected = crypto6.createHmac("sha256", secret).update(rawBody).digest("hex");
       if (safeEqual(expected, legacySig.toLowerCase())) return true;
     }
     return false;
@@ -3154,7 +3526,7 @@ var PLATFORMS = [
 var h2 = (fn) => (req, res, next) => {
   Promise.resolve(fn(req, res, next)).catch(next);
 };
-var mac = (uid) => crypto6.createHmac("sha256", process.env.LICENSE_SECRET || config.sessionSecret).update("fracs-app-license:" + uid).digest("base64url").slice(0, 24);
+var mac = (uid) => crypto7.createHmac("sha256", process.env.LICENSE_SECRET || config.sessionSecret).update("fracs-app-license:" + uid).digest("base64url").slice(0, 24);
 var licenseKey = (uid) => `fracs.${Buffer.from(uid).toString("base64url")}.${mac(uid)}`;
 function parseKey(key) {
   if (typeof key !== "string") return null;
@@ -3164,7 +3536,7 @@ function parseKey(key) {
   const expected = mac(uid);
   const a = Buffer.from(sig);
   const b = Buffer.from(expected);
-  return a.length === b.length && crypto6.timingSafeEqual(a, b) ? uid : null;
+  return a.length === b.length && crypto7.timingSafeEqual(a, b) ? uid : null;
 }
 var cache = null;
 async function release() {
@@ -3218,104 +3590,32 @@ function semverLt(a, b) {
   }
   return false;
 }
-var cachedSigningKey = { raw: "", key: null };
-function getLicenseSigningKey() {
-  const raw = config.licenseSigningKey;
-  if (!raw) return null;
-  if (cachedSigningKey.raw === raw) return cachedSigningKey.key;
-  let key = null;
-  try {
-    const normalized = raw.replace(/\\n/g, "\n").trim();
-    if (normalized.includes("BEGIN PRIVATE KEY")) {
-      key = crypto6.createPrivateKey({ key: normalized, format: "pem", type: "pkcs8" });
-    } else if (/^[0-9a-f]{64}$/i.test(normalized)) {
-      const der = Buffer.concat([Buffer.from("302e020100300506032b657004220420", "hex"), Buffer.from(normalized, "hex")]);
-      key = crypto6.createPrivateKey({ key: der, format: "der", type: "pkcs8" });
-    } else {
-      const buf = Buffer.from(normalized.replace(/-/g, "+").replace(/_/g, "/"), "base64");
-      if (buf.length === 32) {
-        const der = Buffer.concat([Buffer.from("302e020100300506032b657004220420", "hex"), buf]);
-        key = crypto6.createPrivateKey({ key: der, format: "der", type: "pkcs8" });
-      } else if (buf.length > 32) {
-        key = crypto6.createPrivateKey({ key: buf, format: "der", type: "pkcs8" });
-      }
-    }
-    if (key && key.asymmetricKeyType !== "ed25519") key = null;
-  } catch (e) {
-    console.error("[license] invalid LICENSE_SIGNING_KEY:", e?.message || e);
-    key = null;
-  }
-  cachedSigningKey = { raw, key };
-  return key;
-}
-function extractReleaseVersion(tag) {
-  const m = String(tag || "").trim().match(/(\d+(?:\.\d+){1,3})/);
-  return m ? m[1] : "";
-}
 appRouter.post("/verify", h2(async (req, res) => {
   if (!await rateLimit(`app-verify:${req.ip}`, 60, 10 * 6e4, true)) return void res.status(429).json({ ok: false, reason: "rate_limited" });
-  const rawKey = typeof req.body?.key === "string" ? req.body.key.trim() : "";
-  const uid = parseKey(rawKey);
+  const uid = parseKey(req.body?.key);
   if (!uid) return void res.json({ ok: false, reason: "invalid" });
   const user = await getUser(uid);
   if (!user) return void res.json({ ok: false, reason: "invalid" });
   if (!isSubscribed(user)) return void res.json({ ok: false, reason: "expired" });
   if (!await checkChannelSubs(user.tgId)) return void res.json({ ok: false, reason: "channels_required" });
-  const rel = config.appMinVersion && config.appLatestVersion ? null : await release().catch(() => null);
-  const relVer = extractReleaseVersion(rel?.tag);
-  const minVersion = config.appMinVersion || relVer || "";
-  const latestVersion = config.appLatestVersion || relVer || minVersion || "";
-  const downloadUrl = `${publicUrl()}/app`;
-  const cliVer = typeof req.body?.version === "string" ? req.body.version.trim() : "";
-  const validVer = /^\d+(?:\.\d+){1,3}$/.test(cliVer);
-  if (!validVer || minVersion && semverLt(cliVer, minVersion)) {
+  const cliVer = String(req.body?.version || "").trim();
+  if (config.appMinVersion && cliVer && semverLt(cliVer, config.appMinVersion)) {
     return void res.status(426).json({
       ok: false,
       reason: "update_required",
-      min_version: minVersion || null,
-      latest_version: latestVersion || null,
-      download_url: downloadUrl,
+      min_version: config.appMinVersion,
+      latest_version: config.appLatestVersion || config.appMinVersion,
+      download_url: "/app",
       message: "\u0412\u044B\u0448\u043B\u043E \u043E\u0431\u043D\u043E\u0432\u043B\u0435\u043D\u0438\u0435 \u043F\u0440\u043E\u0433\u0440\u0430\u043C\u043C\u044B. \u0421\u043A\u0430\u0447\u0430\u0439\u0442\u0435 \u043D\u043E\u0432\u0443\u044E \u0432\u0435\u0440\u0441\u0438\u044E \u2014 \u0432\u0441\u0435 \u0434\u0430\u043D\u043D\u044B\u0435 \u0441\u043E\u0445\u0440\u0430\u043D\u044F\u0442\u0441\u044F."
     });
   }
-  const rawNonce = typeof req.body?.nonce === "string" ? req.body.nonce.trim() : "";
-  if (rawNonce && !/^[A-Za-z0-9_-]{1,128}$/.test(rawNonce)) {
-    return void res.status(400).json({ ok: false, reason: "bad_nonce" });
-  }
-  const features = await getActiveFeatures(user);
-  const plan = user.planId || "start";
-  const keyHash = crypto6.createHash("sha256").update(rawKey, "utf8").digest("hex");
-  const signedObj = {
+  res.json({
     ok: true,
     until: user.subscriptionUntil,
     name: user.firstName,
-    plan,
-    features,
-    minVersion: minVersion || null,
-    latestVersion: latestVersion || null,
-    keyHash,
-    nonce: rawNonce || null,
-    issuedAt: Math.floor(Date.now() / 1e3)
-  };
-  const signingKey = getLicenseSigningKey();
-  let envelope = {};
-  if (signingKey) {
-    const payload = Buffer.from(JSON.stringify(signedObj), "utf8").toString("base64url");
-    const sig = crypto6.sign(null, Buffer.from(payload, "ascii"), signingKey).toString("base64url");
-    envelope = { payload, sig };
-  }
-  res.json({
-    ok: true,
-    until: signedObj.until,
-    name: signedObj.name,
-    plan: signedObj.plan,
-    features: signedObj.features,
-    minVersion: signedObj.minVersion,
-    latestVersion: signedObj.latestVersion,
-    download_url: downloadUrl,
-    nonce: signedObj.nonce,
-    issuedAt: signedObj.issuedAt,
-    ...envelope
+    features: await getActiveFeatures(user),
+    minVersion: config.appMinVersion || null,
+    latestVersion: config.appLatestVersion || null
   });
 }));
 appRouter.post("/training", h2(async (req, res) => {
@@ -3329,7 +3629,7 @@ appRouter.post("/training", h2(async (req, res) => {
   if (!await checkChannelSubs(user.tgId)) return void res.status(403).json({ ok: false, error: "channels_required", message: "\u041F\u043E\u0434\u043F\u0438\u0448\u0438\u0442\u0435\u0441\u044C \u043D\u0430 \u043E\u0431\u044F\u0437\u0430\u0442\u0435\u043B\u044C\u043D\u044B\u0435 \u043A\u0430\u043D\u0430\u043B\u044B \u0432 \u0431\u043E\u0442\u0435 Fracs." });
   const features = await getActiveFeatures(user);
   if (!features.includes("training")) {
-    return void res.status(402).json({ ok: false, error: "training_required", message: "\u0420\u0430\u0437\u0434\u0435\u043B \xAB\u041E\u0431\u0443\u0447\u0435\u043D\u0438\u0435\xBB \u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D \u043D\u0430 \u0442\u0430\u0440\u0438\u0444\u0430\u0445 PRO \u0438 Ultra." });
+    return void res.status(402).json({ ok: false, error: "training_required", message: "\u0420\u0430\u0437\u0434\u0435\u043B \xAB\u041E\u0431\u0443\u0447\u0435\u043D\u0438\u0435\xBB \u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D \u043D\u0430 \u0442\u0430\u0440\u0438\u0444\u0435 PRO." });
   }
   res.json({ ok: true, lessons: await getTraining() });
 }));
@@ -3381,7 +3681,7 @@ function orAuthKey(req) {
   const k = req.body?.key;
   return typeof k === "string" ? k.trim() : "";
 }
-async function fracsAiGate(req, allowPhrases = false) {
+async function fracsAiGate(req) {
   const raw = orAuthKey(req);
   const uid = raw.length <= 256 ? parseKey(raw) : null;
   if (!uid) return { error: [401, { ok: false, reason: "invalid" }] };
@@ -3390,11 +3690,10 @@ async function fracsAiGate(req, allowPhrases = false) {
   if (!isSubscribed(user)) return { error: [402, { ok: false, reason: "expired" }] };
   if (!await checkChannelSubs(user.tgId)) return { error: [403, { ok: false, reason: "channels_required" }] };
   const features = await getActiveFeatures(user);
-  const full = features.includes("fracs_ai") || features.includes("ai");
-  if (!full && !(allowPhrases && features.includes("ai_phrases"))) {
+  if (!features.includes("fracs_ai") && !features.includes("ai")) {
     return { error: [402, { ok: false, error: "fracs_ai_required", message: "Fracs AI \u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D \u043D\u0430 \u0442\u0430\u0440\u0438\u0444\u0435 Ultra. \u041E\u0444\u043E\u0440\u043C\u0438\u0442\u0435 Ultra \u0432 \u043A\u0430\u0431\u0438\u043D\u0435\u0442\u0435." }] };
   }
-  return { user, features };
+  return { user };
 }
 var envNum = (k, d) => {
   const n = Number(process.env[k]);
@@ -3413,7 +3712,7 @@ var AI_LIMITS = {
   // окно сброса — 10 часов
   // Токены Fracs AI (RusApix): у обычных пользователей безлимита нет — только щедрый лимит
   // «1 млн токенов за окно». Исчерпал окно → блок до его сброса (6 часов). Админу — безлимит.
-  tokenBudget: envNum("AI_USER_TOKEN_BUDGET", 1e5),
+  tokenBudget: envNum("AI_USER_TOKEN_BUDGET", 1e6),
   // включённый лимит токенов на окно
   tokenWindowMs: envNum("AI_USER_TOKEN_WINDOW_MS", 6 * 36e5),
   // окно лимита токенов — 6 часов
@@ -3782,7 +4081,7 @@ function parseCardUrl(messages) {
   const text = messages.map((m) => typeof m?.content === "string" ? m.content : "").join("\n");
   const m2gis = text.match(/https:\/\/2gis\.(?:ru|kz|by|az|kg|uz|cz|eg|it|sa|com\.cy|ae|cl|qa|om|bh|kw|iq)\/(?:[^/\s]+\/)?firm\/(\d+)/i);
   if (m2gis) return { kind: "2gis", url: m2gis[0], id: m2gis[1] };
-  const myandex = text.match(/https:\/\/(?:[a-z0-9-]+\.)?yandex\.(?:ru|com|by|kz)\/(?:maps|org|business|navi)\/[^/?#\s]+[^\s]*/i) || text.match(/https:\/\/yandex\.ru\/maps\/\?[^\s]+/i);
+  const myandex = text.match(/https:\/\/yandex\.(?:ru|com)\/maps\/(?:org|business)\/[^/?#\s]+/i);
   if (myandex) return { kind: "yandex", url: myandex[0] };
   return null;
 }
@@ -3816,48 +4115,24 @@ async function fetch2gisCard(firmId) {
 }
 async function fetchYandexCard(cardUrl) {
   try {
-    const resp = await fetch(cardUrl, { signal: AbortSignal.timeout(1e4), headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" } });
-    if (!resp.ok) return "\u0414\u0410\u041D\u041D\u042B\u0415 \u041A\u0410\u0420\u0422\u041E\u0427\u041A\u0418 \u0411\u0418\u0417\u041D\u0415\u0421\u0410 (\u0438\u0441\u0442\u043E\u0447\u043D\u0438\u043A: \u042F\u043D\u0434\u0435\u043A\u0441 \u041A\u0430\u0440\u0442\u044B):\n\u0421\u0441\u044B\u043B\u043A\u0430: " + cardUrl;
+    const resp = await fetch(cardUrl, { signal: AbortSignal.timeout(1e4), headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" } });
+    if (!resp.ok) return "";
     const html = await resp.text();
-    let name = "", address = "", phone = "", rating = "", reviewCount = 0;
     const m = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/i);
-    if (m) {
-      try {
-        const parsed = JSON.parse(m[1]);
-        const b = Array.isArray(parsed) ? parsed.find((x) => /LocalBusiness|Organization|Place/.test(String(x["@type"] ?? ""))) : parsed;
-        if (b) {
-          name = b.name || "";
-          address = typeof b.address === "string" ? b.address : b.address?.streetAddress || b.address?.addressLocality || "";
-          phone = b.telephone || "";
-          rating = b.aggregateRating?.ratingValue || "";
-          reviewCount = b.aggregateRating?.reviewCount || 0;
-        }
-      } catch {
-      }
-    }
-    if (!name) {
-      const ogTitle = html.match(/<meta[^>]*property="og:title"[^>]*content="([^"]+)"/i);
-      if (ogTitle) name = ogTitle[1];
-      else {
-        const tMatch = html.match(/<title>([^<]+)<\/title>/i);
-        if (tMatch) name = tMatch[1].split("\u2014")[0].split("|")[0].trim();
-      }
-    }
-    if (!address) {
-      const ogDesc = html.match(/<meta[^>]*property="og:description"[^>]*content="([^"]+)"/i);
-      if (ogDesc) address = ogDesc[1];
-    }
+    if (!m) return "";
+    const parsed = JSON.parse(m[1]);
+    const b = Array.isArray(parsed) ? parsed.find((x) => /LocalBusiness|Organization|Place/.test(String(x["@type"] ?? ""))) : parsed;
+    if (!b) return "";
     const lines = [
       "\u0414\u0410\u041D\u041D\u042B\u0415 \u041A\u0410\u0420\u0422\u041E\u0427\u041A\u0418 \u0411\u0418\u0417\u041D\u0415\u0421\u0410 (\u0438\u0441\u0442\u043E\u0447\u043D\u0438\u043A: \u042F\u043D\u0434\u0435\u043A\u0441 \u041A\u0430\u0440\u0442\u044B):",
-      name ? `\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435: ${name}` : "",
-      address ? `\u0410\u0434\u0440\u0435\u0441: ${address}` : "",
-      phone ? `\u0422\u0435\u043B\u0435\u0444\u043E\u043D: ${phone}` : "",
-      rating ? `\u0420\u0435\u0439\u0442\u0438\u043D\u0433: ${rating} (${reviewCount} \u043E\u0442\u0437\u044B\u0432\u043E\u0432)` : "",
-      `\u0421\u0441\u044B\u043B\u043A\u0430: ${cardUrl}`
+      `\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435: ${b.name ?? ""}`,
+      `\u0410\u0434\u0440\u0435\u0441: ${b.address?.streetAddress ?? b.address ?? ""}`,
+      `\u0422\u0435\u043B\u0435\u0444\u043E\u043D: ${b.telephone ?? ""}`,
+      `\u0420\u0435\u0439\u0442\u0438\u043D\u0433: ${b.aggregateRating?.ratingValue ?? ""} (${b.aggregateRating?.reviewCount ?? 0} \u043E\u0442\u0437\u044B\u0432\u043E\u0432)`
     ];
-    return lines.filter(Boolean).join("\n");
+    return lines.filter((l) => !l.endsWith(": ") && !l.endsWith(": (0 \u043E\u0442\u0437\u044B\u0432\u043E\u0432)")).join("\n");
   } catch {
-    return "\u0414\u0410\u041D\u041D\u042B\u0415 \u041A\u0410\u0420\u0422\u041E\u0427\u041A\u0418 \u0411\u0418\u0417\u041D\u0415\u0421\u0410 (\u0438\u0441\u0442\u043E\u0447\u043D\u0438\u043A: \u042F\u043D\u0434\u0435\u043A\u0441 \u041A\u0430\u0440\u0442\u044B):\n\u0421\u0441\u044B\u043B\u043A\u0430: " + cardUrl;
+    return "";
   }
 }
 function sanitizeAiBody(raw) {
@@ -3907,16 +4182,6 @@ function sanitizeAiBody(raw) {
     rawModel
   };
 }
-var SERVER_PHRASE_SYSTEM_PROMPT = "\u0422\u044B \u2014 \u0441\u043F\u0435\u0446\u0438\u0430\u043B\u0438\u0441\u0442 \u043F\u043E \u043A\u043E\u043D\u0442\u0435\u043A\u0441\u0442\u043D\u043E\u0439 \u0440\u0435\u043A\u043B\u0430\u043C\u0435 \u0438 \u043F\u0430\u0440\u0441\u0438\u043D\u0433\u0443 \u0437\u0430\u044F\u0432\u043E\u043A \u0432 Telegram. \u041F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044C \u0434\u0430\u0451\u0442 \u043E\u0434\u043D\u0443 \u043F\u043E\u0438\u0441\u043A\u043E\u0432\u0443\u044E \u0444\u0440\u0430\u0437\u0443 \u043B\u044E\u0434\u0435\u0439, \u0438\u0449\u0443\u0449\u0438\u0445 \u0443\u0441\u043B\u0443\u0433\u0443 \u0438\u043B\u0438 \u0442\u043E\u0432\u0430\u0440. \u0421\u0433\u0435\u043D\u0435\u0440\u0438\u0440\u0443\u0439 \u0434\u043E 20 \u0420\u0415\u0410\u041B\u042C\u041D\u042B\u0425, \u0436\u0438\u0432\u044B\u0445 \u0444\u043E\u0440\u043C\u0443\u043B\u0438\u0440\u043E\u0432\u043E\u043A, \u043A\u043E\u0442\u043E\u0440\u044B\u0435 \u043F\u0438\u0448\u0443\u0442 \u043B\u044E\u0434\u0438 \u0432 \u0447\u0430\u0442\u0430\u0445, \u043A\u043E\u0433\u0434\u0430 \u0438\u0449\u0443\u0442 \u0442\u043E \u0436\u0435 \u0441\u0430\u043C\u043E\u0435: \u0441 \u043E\u043F\u0435\u0447\u0430\u0442\u043A\u0430\u043C\u0438, \u0440\u0430\u0437\u0433\u043E\u0432\u043E\u0440\u043D\u044B\u0435, \u043A\u043E\u0440\u043E\u0442\u043A\u0438\u0435 \u0438 \u0434\u043B\u0438\u043D\u043D\u044B\u0435, \xAB\u043F\u043E\u0441\u043E\u0432\u0435\u0442\u0443\u0439\u0442\u0435\xBB, \xAB\u0433\u0434\u0435 \u0437\u0430\u043A\u0430\u0437\u0430\u0442\u044C\xBB, \xAB\u0441\u043A\u043E\u043B\u044C\u043A\u043E \u0441\u0442\u043E\u0438\u0442\xBB, \u0441 \u0433\u043E\u0440\u043E\u0434\u043E\u043C \u0438 \u0431\u0435\u0437. \u041D\u0435 \u043F\u043E\u0432\u0442\u043E\u0440\u044F\u0439 \u043E\u0434\u043D\u0443 \u0438 \u0442\u0443 \u0436\u0435 \u0444\u0440\u0430\u0437\u0443 \u0441 \u0440\u0430\u0437\u043D\u044B\u043C\u0438 \u0441\u043B\u043E\u0432\u0430\u043C\u0438 \u2014 \u0440\u0430\u0437\u043D\u043E\u043E\u0431\u0440\u0430\u0437\u044C \u0441\u0442\u0440\u0443\u043A\u0442\u0443\u0440\u0443. \u0412\u0410\u0416\u041D\u041E: \u0432\u0435\u0440\u043D\u0438 \u0442\u043E\u043B\u044C\u043A\u043E \u0441\u0430\u043C\u0438 \u0444\u0440\u0430\u0437\u044B \u2014 \u043F\u043E \u043E\u0434\u043D\u043E\u0439 \u043D\u0430 \u0441\u0442\u0440\u043E\u043A\u0443, \u0431\u0435\u0437 \u043D\u0443\u043C\u0435\u0440\u0430\u0446\u0438\u0438, \u0431\u0435\u0437 \u043A\u0430\u0432\u044B\u0447\u0435\u043A \u0438 \u0431\u0435\u0437 \u043A\u0430\u043A\u0438\u0445-\u043B\u0438\u0431\u043E \u043F\u043E\u044F\u0441\u043D\u0435\u043D\u0438\u0439.";
-function extractSourcePhrase(messages) {
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const m = messages[i];
-    if (m?.role !== "user" || typeof m.content !== "string") continue;
-    const match = m.content.match(/Исходная фраза:\s*([^\r\n]+)/i);
-    if (match && match[1]) return cleanText(match[1], 120);
-  }
-  return "";
-}
 appRouter.post("/ai", h2(async (req, res) => {
   const reqStartedAt = Date.now();
   const rawKey = orAuthKey(req);
@@ -3924,7 +4189,7 @@ appRouter.post("/ai", h2(async (req, res) => {
   if (!preUid && !await rateLimit(`app-ai-bad:${req.ip}`, 60, 10 * 6e4, true)) {
     return void res.status(429).json({ ok: false, reason: "rate_limited" });
   }
-  const gate2 = await fracsAiGate(req, true);
+  const gate2 = await fracsAiGate(req);
   if ("error" in gate2) return void res.status(gate2.error[0]).json(gate2.error[1]);
   const isAdmin = isAdminTg(gate2.user.tgId);
   if (!isAdmin && !await rateLimit(`app-ai:${req.ip}`, 360, 10 * 6e4, true)) {
@@ -3936,65 +4201,30 @@ appRouter.post("/ai", h2(async (req, res) => {
   const uid = String(gate2.user.id);
   const clean = sanitizeAiBody(req.body?.body ?? req.body);
   if ("err" in clean) return void res.status(clean.err[0]).json(clean.err[1]);
-  let { body, inChars, imageCount } = clean;
-  const hasFullFracsAi = gate2.features.includes("fracs_ai") || gate2.features.includes("ai");
-  let isSiteBuild = false;
-  let isPhraseGen = false;
-  let complexity;
-  let designChars = 0;
+  const { body, inChars, imageCount } = clean;
+  if (!resolveUpstream(body) && !config.rusapixApiKey) {
+    return void res.status(503).json({ ok: false, error: "not_configured", message: "Fracs AI \u0432\u0440\u0435\u043C\u0435\u043D\u043D\u043E \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D. \u041F\u043E\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u043F\u043E\u0437\u0436\u0435." });
+  }
+  const card = parseCardUrl(body.messages);
   let cardChars = 0;
-  if (!hasFullFracsAi) {
-    const prelimSiteBuild = detectSiteBuild(body.messages, body.max_tokens, imageCount);
-    const prelimPhrase = detectPhraseGen(body.messages, body.max_tokens, inChars, prelimSiteBuild);
-    const sourcePhrase = extractSourcePhrase(body.messages);
-    if (!prelimPhrase || imageCount > 0 || sourcePhrase.length < 3) {
-      return void res.status(402).json({
-        ok: false,
-        error: "fracs_ai_required",
-        message: "\u0412\u0441\u0442\u0440\u043E\u0435\u043D\u043D\u044B\u0439 Fracs AI \u0434\u043B\u044F \u0447\u0430\u0442\u0430 \u0438 \u0441\u0430\u0439\u0442\u043E\u0432 \u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D \u043D\u0430 \u0442\u0430\u0440\u0438\u0444\u0435 Ultra. \u041D\u0430 PRO \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0433\u0435\u043D\u0435\u0440\u0430\u0446\u0438\u044F \u043F\u043E\u0438\u0441\u043A\u043E\u0432\u044B\u0445 \u0444\u0440\u0430\u0437."
-      });
+  if (card) {
+    const cardData = card.kind === "2gis" && card.id ? await fetch2gisCard(card.id) : await fetchYandexCard(card.url);
+    if (cardData) {
+      body.messages.unshift({ role: "system", content: cardData + "\n\n\u0418\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0439 \u044D\u0442\u0438 \u0434\u0430\u043D\u043D\u044B\u0435 \u043A\u0430\u043A \u0435\u0434\u0438\u043D\u0441\u0442\u0432\u0435\u043D\u043D\u044B\u0439 \u0438\u0441\u0442\u043E\u0447\u043D\u0438\u043A \u0444\u0430\u043A\u0442\u043E\u0432 \u0434\u043B\u044F \u0441\u0430\u0439\u0442\u0430. \u041D\u0435 \u0432\u044B\u0434\u0443\u043C\u044B\u0432\u0430\u0439 \u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435/\u0430\u0434\u0440\u0435\u0441/\u0442\u0435\u043B\u0435\u0444\u043E\u043D/\u0443\u0441\u043B\u0443\u0433\u0438 \u2014 \u0431\u0435\u0440\u0438 \u0438\u0437 \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0438." });
+      cardChars = cardData.length + 120;
     }
-    const userMsg = `\u0418\u0441\u0445\u043E\u0434\u043D\u0430\u044F \u0444\u0440\u0430\u0437\u0430: ${sourcePhrase}`;
-    const safeTemp = Number.isFinite(Number(body.temperature)) ? Math.min(1.2, Math.max(0.2, Number(body.temperature))) : 0.9;
-    body = {
-      model: FRACS_FAST_MODEL,
-      messages: [
-        { role: "system", content: SERVER_PHRASE_SYSTEM_PROMPT },
-        { role: "user", content: userMsg }
-      ],
-      max_tokens: 1200,
-      stream: false,
-      usage: { include: true },
-      ...!MODELS_NO_TEMP.has(FRACS_FAST_MODEL) ? { temperature: safeTemp } : {}
-    };
-    inChars = SERVER_PHRASE_SYSTEM_PROMPT.length + userMsg.length;
-    imageCount = 0;
-    isSiteBuild = false;
-    isPhraseGen = true;
-    complexity = { points: 0, tier: "phrase", label: "\u0413\u0435\u043D\u0435\u0440\u0430\u0446\u0438\u044F \u0444\u0440\u0430\u0437", reserveOutputTokens: 1200 };
-  } else {
-    if (!resolveUpstream(body) && !config.rusapixApiKey) {
-      return void res.status(503).json({ ok: false, error: "not_configured", message: "Fracs AI \u0432\u0440\u0435\u043C\u0435\u043D\u043D\u043E \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D. \u041F\u043E\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u043F\u043E\u0437\u0436\u0435." });
-    }
-    const card = parseCardUrl(body.messages);
-    if (card) {
-      const cardData = card.kind === "2gis" && card.id ? await fetch2gisCard(card.id) : await fetchYandexCard(card.url);
-      if (cardData) {
-        body.messages.unshift({ role: "system", content: cardData + "\n\n\u0418\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0439 \u044D\u0442\u0438 \u0434\u0430\u043D\u043D\u044B\u0435 \u043A\u0430\u043A \u0435\u0434\u0438\u043D\u0441\u0442\u0432\u0435\u043D\u043D\u044B\u0439 \u0438\u0441\u0442\u043E\u0447\u043D\u0438\u043A \u0444\u0430\u043A\u0442\u043E\u0432 \u0434\u043B\u044F \u0441\u0430\u0439\u0442\u0430. \u041D\u0435 \u0432\u044B\u0434\u0443\u043C\u044B\u0432\u0430\u0439 \u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435/\u0430\u0434\u0440\u0435\u0441/\u0442\u0435\u043B\u0435\u0444\u043E\u043D/\u0443\u0441\u043B\u0443\u0433\u0438 \u2014 \u0431\u0435\u0440\u0438 \u0438\u0437 \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0438." });
-        cardChars = cardData.length + 120;
-      }
-    }
-    const cheapTask = (clean.task === "copy" || clean.task === "critique") && imageCount === 0 && body.max_tokens <= COHERE_MAX_OUT && (body.model === COHERE_MODEL || clean.rawModel === "fracs-ai-edit" || clean.rawModel === "fracs-ai-copy");
-    isSiteBuild = cheapTask ? false : detectSiteBuild(body.messages, body.max_tokens, imageCount) || !!card;
-    isPhraseGen = detectPhraseGen(body.messages, body.max_tokens, inChars, isSiteBuild);
-    complexity = cheapTask ? { points: 1, tier: "light", label: clean.task === "copy" ? "\u0422\u0435\u043A\u0441\u0442\u044B \u0438 \u043A\u043E\u043D\u0446\u0435\u043F\u0446\u0438\u044F" : "\u0412\u044B\u0447\u0438\u0442\u043A\u0430", reserveOutputTokens: Math.min(body.max_tokens, 4500) } : assessAiComplexity(body.max_tokens, inChars, imageCount, isSiteBuild, isPhraseGen);
-    const hasDesign = body.messages.some((m) => m.role === "system" && typeof m.content === "string" && m.content.includes(DESIGN_MARKER));
-    if (isSiteBuild && !hasDesign) {
-      const sys = `DESIGN_SYSTEM_VERSION: ${DESIGN_VERSION}
+  }
+  const cheapTask = (clean.task === "copy" || clean.task === "critique") && imageCount === 0 && body.max_tokens <= COHERE_MAX_OUT && (body.model === COHERE_MODEL || clean.rawModel === "fracs-ai-edit" || clean.rawModel === "fracs-ai-copy");
+  const isSiteBuild = cheapTask ? false : detectSiteBuild(body.messages, body.max_tokens, imageCount) || !!card;
+  const isPhraseGen = detectPhraseGen(body.messages, body.max_tokens, inChars, isSiteBuild);
+  const complexity = cheapTask ? { points: 1, tier: "light", label: clean.task === "copy" ? "\u0422\u0435\u043A\u0441\u0442\u044B \u0438 \u043A\u043E\u043D\u0446\u0435\u043F\u0446\u0438\u044F" : "\u0412\u044B\u0447\u0438\u0442\u043A\u0430", reserveOutputTokens: Math.min(body.max_tokens, 4500) } : assessAiComplexity(body.max_tokens, inChars, imageCount, isSiteBuild, isPhraseGen);
+  let designChars = 0;
+  const hasDesign = body.messages.some((m) => m.role === "system" && typeof m.content === "string" && m.content.includes(DESIGN_MARKER));
+  if (isSiteBuild && !hasDesign) {
+    const sys = `DESIGN_SYSTEM_VERSION: ${DESIGN_VERSION}
 ` + FRACS_DESIGN_SYSTEM;
-      body.messages.unshift({ role: "system", content: sys });
-      designChars = sys.length;
-    }
+    body.messages.unshift({ role: "system", content: sys });
+    designChars = sys.length;
   }
   const totalInChars = inChars + designChars + cardChars;
   if (!isAdmin) {
@@ -4068,14 +4298,10 @@ appRouter.post("/ai", h2(async (req, res) => {
   const worstUsd = totalInChars / 3.5 * pin / 1e6 + complexity.reserveOutputTokens * pout / 1e6;
   if (!isAdmin && usage.totalCostUsd + worstUsd > AI_LIMITS.globalDailyUsd) {
     if (cxConsumed) await refundBudgetWindow(cxKey, cxCost);
-    if (tokReserved > 0) await refundBudgetWindow(`ai-tok-6h:${uid}`, tokReserved).catch(() => {
-    });
     return void res.status(503).json({ ok: false, error: "daily_budget", message: "\u041E\u0431\u0449\u0438\u0439 \u043B\u0438\u043C\u0438\u0442 Fracs AI \u043D\u0430 \u0441\u0435\u0433\u043E\u0434\u043D\u044F \u0438\u0441\u0447\u0435\u0440\u043F\u0430\u043D \u2014 \u043E\u043D \u043E\u0431\u043D\u043E\u0432\u0438\u0442\u0441\u044F \u0437\u0430\u0432\u0442\u0440\u0430. \u0421\u043E \u0441\u0432\u043E\u0438\u043C API-\u043A\u043B\u044E\u0447\u043E\u043C \u043C\u043E\u0436\u043D\u043E \u0440\u0430\u0431\u043E\u0442\u0430\u0442\u044C \u0431\u0435\u0437 \u043E\u0433\u0440\u0430\u043D\u0438\u0447\u0435\u043D\u0438\u0439." });
   }
   if (!isAdmin && balance <= 0 && usage.userCostUsd + worstUsd > AI_LIMITS.userDailyUsd) {
     if (cxConsumed) await refundBudgetWindow(cxKey, cxCost);
-    if (tokReserved > 0) await refundBudgetWindow(`ai-tok-6h:${uid}`, tokReserved).catch(() => {
-    });
     const nextUtcMidnight = /* @__PURE__ */ new Date();
     nextUtcMidnight.setUTCHours(24, 0, 0, 0);
     return void res.status(429).json({ ok: false, error: "quota_budget", resetAt: nextUtcMidnight.getTime(), message: "\u0414\u043D\u0435\u0432\u043D\u043E\u0439 \u043B\u0438\u043C\u0438\u0442 Fracs AI \u043F\u043E \u043E\u0431\u044A\u0451\u043C\u0443 \u0433\u0435\u043D\u0435\u0440\u0430\u0446\u0438\u0438 \u0438\u0441\u0447\u0435\u0440\u043F\u0430\u043D. \u041E\u043D \u043E\u0431\u043D\u043E\u0432\u0438\u0442\u0441\u044F \u0437\u0430\u0432\u0442\u0440\u0430 \u0438\u043B\u0438 \u043F\u043E\u0441\u043B\u0435 \u043F\u043E\u043A\u0443\u043F\u043A\u0438 \u043F\u0430\u043A\u0435\u0442\u0430 \u0442\u043E\u043A\u0435\u043D\u043E\u0432." });
@@ -4357,10 +4583,6 @@ appRouter.post("/ai", h2(async (req, res) => {
       if (cxConsumed) {
         await refundBudgetWindow(cxKey, cxCost);
       }
-      if (!isAdmin && tokReserved > 0) {
-        await refundBudgetWindow(`ai-tok-6h:${uid}`, tokReserved).catch(() => {
-        });
-      }
       outStatus = lastStatus >= 500 ? lastStatus : 502;
       const dbg = isAdmin && trace.length ? ` [\u0434\u0438\u0430\u0433\u043D\u043E\u0441\u0442\u0438\u043A\u0430 \u0430\u0434\u043C\u0438\u043D\u0430: ${trace.join(" | ")}]` : "";
       safeBody = JSON.stringify({ ok: false, error: "upstream", reasons: [...reasons], message: "Fracs AI \u0432\u0440\u0435\u043C\u0435\u043D\u043D\u043E \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D. \u041F\u043E\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u043F\u043E\u0437\u0436\u0435." + dbg });
@@ -4376,8 +4598,6 @@ appRouter.post("/ai", h2(async (req, res) => {
     res.status(outStatus).type("application/json").send(safeBody);
   } catch (e) {
     if (cxConsumed) await refundBudgetWindow(cxKey, cxCost);
-    if (!isAdmin && tokReserved > 0) await refundBudgetWindow(`ai-tok-6h:${uid}`, tokReserved).catch(() => {
-    });
     console.error("[ai] unexpected route error:", e);
     res.status(502).json({ ok: false, error: "upstream", message: "Fracs AI \u0432\u0440\u0435\u043C\u0435\u043D\u043D\u043E \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D. \u041F\u043E\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u043F\u043E\u0437\u0436\u0435." });
   }
@@ -4592,12 +4812,8 @@ async function appAuth(req) {
   if (!await checkChannelSubs(user.tgId)) return { error: [403, { ok: false, reason: "channels_required" }] };
   return { user, features: await getActiveFeatures(user) };
 }
-var LAYOUT_FEATURES = ["ai_provider", "fracs_ai", "ai"];
-var hasLayout = (feats) => feats.some((f) => LAYOUT_FEATURES.includes(f));
-var BROADCAST_FEATURES = ["tg_broadcast", "business"];
-var hasBroadcast = (feats) => feats.some((f) => BROADCAST_FEATURES.includes(f));
-var CARD_MAX_BYTES = 32768;
-var CARD_MAX_PER_USER = 500;
+var ULTRA_FEATURES = ["business", "fracs_ai", "ai"];
+var hasUltra = (feats) => feats.some((f) => ULTRA_FEATURES.includes(f));
 function stripOwners(data) {
   if (!data || typeof data !== "object") return data;
   const { owner, ...rest } = data;
@@ -4608,31 +4824,16 @@ appRouter.post("/cards", h2(async (req, res) => {
   const a = await appAuth(req);
   if ("error" in a) return void res.status(a.error[0]).json(a.error[1]);
   if (!a.features.includes("cards")) return void res.status(402).json({ ok: false, error: "feature_required", message: "\u0421\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u0438\u0435 \u043A\u0430\u0440\u0442\u043E\u0447\u0435\u043A \u2014 \u043D\u0430 \u043B\u044E\u0431\u043E\u043C \u0442\u0430\u0440\u0438\u0444\u0435 \u0441 \u043A\u0430\u0440\u0442\u0430\u043C\u0438." });
-  const rawData = req.body?.data;
-  if (!rawData || typeof rawData !== "object" || Array.isArray(rawData)) return void res.status(400).json({ ok: false, error: "bad_data" });
-  for (const field of ["url", "ymaps"]) {
-    const val = rawData[field];
-    if (val != null && val !== "" && (typeof val !== "string" || !/^https?:\/\//i.test(val.trim()))) {
-      return void res.status(400).json({ ok: false, error: "bad_url", message: "\u041D\u0435\u043A\u043E\u0440\u0440\u0435\u043A\u0442\u043D\u0430\u044F \u0441\u0441\u044B\u043B\u043A\u0430 \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0438." });
-    }
-  }
-  const data = a.features.includes("owners") ? rawData : stripOwners(rawData);
-  const serialized = JSON.stringify(data);
-  if (Buffer.byteLength(serialized, "utf8") > CARD_MAX_BYTES) {
-    return void res.status(413).json({ ok: false, error: "card_too_big", message: "\u0414\u0430\u043D\u043D\u044B\u0435 \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0438 \u0441\u043B\u0438\u0448\u043A\u043E\u043C \u0431\u043E\u043B\u044C\u0448\u0438\u0435." });
-  }
+  const data = req.body?.data;
+  if (!data || typeof data !== "object") return void res.status(400).json({ ok: false, error: "bad_data" });
   try {
-    if (!isAdminTg(a.user.tgId) && await cardCount(a.user.id) >= CARD_MAX_PER_USER) {
-      return void res.status(429).json({ ok: false, error: "cards_limit", message: `\u041B\u0438\u043C\u0438\u0442 \u043A\u0430\u0440\u0442\u043E\u0447\u0435\u043A \u0432 \u0411\u0430\u0437\u0435 (${CARD_MAX_PER_USER}) \u0438\u0441\u0447\u0435\u0440\u043F\u0430\u043D.` });
-    }
     const id = await cardSave(a.user.id, data);
     if (a.user.tgId != null) {
       const name = String(data.name || "").trim();
-      const total = await cardCount(a.user.id).catch(() => 0);
       notifyWithBanner(
         a.user.tgId,
         `\u{1F5C2} \u041D\u043E\u0432\u0430\u044F \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0432 \u0411\u0430\u0437\u0435${name ? `: \xAB${name}\xBB` : ""}.
-\u0412\u0441\u0435\u0433\u043E \u043A\u0430\u0440\u0442\u043E\u0447\u0435\u043A \u0432 \u0411\u0430\u0437\u0435: ${total}`,
+\u0412\u0441\u0435\u0433\u043E \u043A\u0430\u0440\u0442\u043E\u0447\u0435\u043A \u0432 \u0411\u0430\u0437\u0435: ${(await cardList(a.user.id).catch(() => [])).length}`,
         { reply_markup: { inline_keyboard: [[{ text: "\u{1F5C2} \u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0431\u0430\u0437\u0443", web_app: { url: `${publicUrl()}/app?tab=base` } }]] } },
         "base"
       ).catch(() => {
@@ -4666,15 +4867,12 @@ appRouter.delete("/cards/:id", h2(async (req, res) => {
 appRouter.post("/cards/:id/postcard", h2(async (req, res) => {
   const a = await appAuth(req);
   if ("error" in a) return void res.status(a.error[0]).json(a.error[1]);
-  if (!hasLayout(a.features)) return void res.status(402).json({ ok: false, error: "feature_required", message: "\u0421\u0431\u043E\u0440\u043A\u0430 \u043C\u0430\u043A\u0435\u0442\u0430 \u0438 \u043E\u0442\u043A\u0440\u044B\u0442\u043A\u0438 \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u044B \u043D\u0430 \u0442\u0430\u0440\u0438\u0444\u0430\u0445 PRO \u0438 Ultra." });
+  if (!hasUltra(a.features)) return void res.status(402).json({ ok: false, error: "feature_required", message: "\u0421\u0431\u043E\u0440\u043A\u0430 \u043C\u0430\u043A\u0435\u0442\u0430 \u0438 \u043E\u0442\u043F\u0440\u0430\u0432\u043A\u0430 \u043E\u0442\u043A\u0440\u044B\u0442\u043E\u043A \u2014 \u043D\u0430 \u0442\u0430\u0440\u0438\u0444\u0435 Ultra." });
   const png = String(req.body?.png || "");
   if (!png || png.length > 2e6 || !/^[A-Za-z0-9+/=]+$/.test(png)) return void res.status(400).json({ ok: false, error: "bad_png" });
-  const rawSlug = typeof req.body?.demoSlug === "string" ? req.body.demoSlug.trim() : "";
-  const demoSlug = rawSlug && /^[A-Za-z0-9_-]{3,48}$/.test(rawSlug) ? rawSlug : null;
+  const demoSlug = req.body?.demoSlug ? String(req.body.demoSlug) : null;
   try {
-    const card = await cardGet(String(req.params.id), a.user.id);
-    if (!card) return void res.status(404).json({ ok: false, error: "not_found" });
-    await cardSetPostcard(card.id, a.user.id, png, demoSlug);
+    await cardSetPostcard(String(req.params.id), a.user.id, png, demoSlug);
     res.json({ ok: true });
   } catch (e) {
     res.status(500).json({ ok: false, error: "db", message: String(e?.message || e) });
@@ -4708,10 +4906,7 @@ function friendlySendError(res) {
 appRouter.post("/cards/:id/send", h2(async (req, res) => {
   const a = await appAuth(req);
   if ("error" in a) return void res.status(a.error[0]).json(a.error[1]);
-  if (!hasBroadcast(a.features)) return void res.status(402).json({ ok: false, error: "feature_required", message: "\u041E\u0442\u043F\u0440\u0430\u0432\u043A\u0430 \u043E\u0442\u043A\u0440\u044B\u0442\u043E\u043A \u2014 \u043D\u0430 \u0442\u0430\u0440\u0438\u0444\u0435 Ultra." });
-  if (!isAdminTg(a.user.tgId) && !await rateLimit(`card-send:${a.user.id}`, 30, 10 * 6e4, true)) {
-    return void res.status(429).json({ ok: false, error: "rate_limited", message: "\u0421\u043B\u0438\u0448\u043A\u043E\u043C \u0447\u0430\u0441\u0442\u0430\u044F \u043E\u0442\u043F\u0440\u0430\u0432\u043A\u0430 \u043E\u0442\u043A\u0440\u044B\u0442\u043E\u043A. \u041F\u043E\u0434\u043E\u0436\u0434\u0438\u0442\u0435 \u043F\u0430\u0440\u0443 \u043C\u0438\u043D\u0443\u0442." });
-  }
+  if (!hasUltra(a.features)) return void res.status(402).json({ ok: false, error: "feature_required", message: "\u041E\u0442\u043F\u0440\u0430\u0432\u043A\u0430 \u043E\u0442\u043A\u0440\u044B\u0442\u043E\u043A \u2014 \u043D\u0430 \u0442\u0430\u0440\u0438\u0444\u0435 Ultra." });
   const bc = await getBusinessConnection(a.user.id);
   if (!bc.connectionId) return void res.status(403).json({ ok: false, error: "no_business", message: "\u041F\u043E\u0434\u043A\u043B\u044E\u0447\u0438\u0442\u0435 \u0431\u043E\u0442\u0430 \u0432 Telegram \u2192 Business (\u043D\u0443\u0436\u0435\u043D Telegram Premium)." });
   if (!bc.isPremium) return void res.status(403).json({ ok: false, error: "no_premium", message: "Telegram Business \u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D \u0442\u043E\u043B\u044C\u043A\u043E \u0441 Telegram Premium." });
@@ -4719,7 +4914,6 @@ appRouter.post("/cards/:id/send", h2(async (req, res) => {
   if (!recipient) return void res.status(400).json({ ok: false, error: "bad_recipient", message: "\u0423\u043A\u0430\u0436\u0438\u0442\u0435 \u043F\u043E\u043B\u0443\u0447\u0430\u0442\u0435\u043B\u044F: @username \u0438\u043B\u0438 \u043D\u043E\u043C\u0435\u0440 \u0442\u0435\u043B\u0435\u0444\u043E\u043D\u0430." });
   const message = String(req.body?.message || "").trim();
   if (!message) return void res.status(400).json({ ok: false, error: "bad_message", message: "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0438\u043B\u0438 \u043D\u0430\u043F\u0438\u0448\u0438\u0442\u0435 \u0448\u0430\u0431\u043B\u043E\u043D \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F." });
-  if (message.length > 2e3) return void res.status(400).json({ ok: false, error: "message_too_long", message: "\u0421\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435 \u0441\u043B\u0438\u0448\u043A\u043E\u043C \u0434\u043B\u0438\u043D\u043D\u043E\u0435 (\u043C\u0430\u043A\u0441\u0438\u043C\u0443\u043C 2000 \u0441\u0438\u043C\u0432\u043E\u043B\u043E\u0432)." });
   const card = await cardGet(String(req.params.id), a.user.id);
   if (!card) return void res.status(404).json({ ok: false, error: "not_found" });
   let chatId = recipient;
@@ -4745,7 +4939,7 @@ appRouter.post("/cards/:id/send", h2(async (req, res) => {
       const png = Buffer.from(card.postcardData, "base64");
       result = await businessSendPhoto(bc.connectionId, chatId, png, message.slice(0, 1024));
     } else {
-      const link = card.demoSlug ? `${config.appUrl}/v/${card.demoSlug}` : "";
+      const link = card.demoSlug ? `https://fracs.pro/v/${card.demoSlug}` : "";
       result = await businessSendMessage(bc.connectionId, chatId, link ? `${message}
 
 ${link}` : message);
@@ -4760,7 +4954,7 @@ ${link}` : message);
 appRouter.post("/cards/send-report", h2(async (req, res) => {
   const a = await appAuth(req);
   if ("error" in a) return void res.status(a.error[0]).json(a.error[1]);
-  if (!hasBroadcast(a.features)) return void res.status(402).json({ ok: false, error: "feature_required", message: "\u0420\u0430\u0441\u0441\u044B\u043B\u043A\u0430 \u043E\u0442\u043A\u0440\u044B\u0442\u043E\u043A \u2014 \u043D\u0430 \u0442\u0430\u0440\u0438\u0444\u0435 Ultra." });
+  if (!hasUltra(a.features)) return void res.status(402).json({ ok: false, error: "feature_required", message: "\u0420\u0430\u0441\u0441\u044B\u043B\u043A\u0430 \u043E\u0442\u043A\u0440\u044B\u0442\u043E\u043A \u2014 \u043D\u0430 \u0442\u0430\u0440\u0438\u0444\u0435 Ultra." });
   if (a.user.tgId == null) return void res.json({ ok: true, skipped: "no_telegram" });
   const total = Math.max(0, Math.min(1e4, Number(req.body?.total) || 0));
   const sent = Math.max(0, Math.min(1e4, Number(req.body?.sent) || 0));
@@ -4782,7 +4976,7 @@ appRouter.get("/business/state", h2(async (req, res) => {
   const a = await appAuth(req);
   if ("error" in a) return void res.status(a.error[0]).json(a.error[1]);
   const bc = await getBusinessConnection(a.user.id);
-  res.json({ ok: true, connected: !!bc.connectionId, isPremium: bc.isPremium, botUsername: config.botUsername || "", hasUltra: hasBroadcast(a.features) });
+  res.json({ ok: true, connected: !!bc.connectionId, isPremium: bc.isPremium, botUsername: config.botUsername || "", hasUltra: hasUltra(a.features) });
 }));
 var demoPage = async (req, res) => {
   try {
@@ -4797,9 +4991,10 @@ var demoPage = async (req, res) => {
     );
     res.set({
       "Content-Type": "text/html; charset=utf-8",
-      // sandbox без allow-same-origin: страница видеообзора и её скрипты выполняются
-      // в изолированном opaque origin и не имеют доступа к origin/API/cookie основного сайта.
-      "Content-Security-Policy": "sandbox allow-scripts allow-forms allow-popups",
+      // sandbox: страница живёт в «чужом» origin. allow-same-origin нужен самому review.html
+      // (его JS читает <script type="application/json"> и грузит srcdoc iframe); сгенерированный
+      // сайт при этом остаётся изолированным — у внутреннего iframe выставлен свой sandbox без allow-same-origin.
+      "Content-Security-Policy": "sandbox allow-scripts allow-forms allow-popups allow-same-origin",
       "X-Robots-Tag": "noindex, nofollow",
       "Referrer-Policy": "no-referrer",
       "Cache-Control": "public, max-age=300"
@@ -4812,45 +5007,6 @@ var demoPage = async (req, res) => {
 
 // server/adminRoutes.ts
 import { Router as Router3 } from "express";
-
-// server/webapp.ts
-import crypto7 from "node:crypto";
-function verifyInitData(initData) {
-  if (!config.botToken || typeof initData !== "string" || !initData.trim()) {
-    return { ok: false, error: "no_init_data" };
-  }
-  const params = new URLSearchParams(initData);
-  const hash = params.get("hash");
-  const authDate = Number(params.get("auth_date") || 0);
-  if (!hash || hash.length !== 64 || !authDate) {
-    return { ok: false, error: "bad_init_data" };
-  }
-  if (Date.now() / 1e3 - authDate > 3600) {
-    return { ok: false, error: "expired" };
-  }
-  params.delete("hash");
-  const dataCheckString = [...params.entries()].sort(([a2], [b2]) => a2 < b2 ? -1 : a2 > b2 ? 1 : 0).map(([k, v]) => `${k}=${v}`).join("\n");
-  const secret = crypto7.createHmac("sha256", "WebAppData").update(config.botToken).digest();
-  const calc = crypto7.createHmac("sha256", secret).update(dataCheckString).digest("hex");
-  const a = Buffer.from(calc);
-  const b = Buffer.from(hash);
-  if (a.length !== b.length || !crypto7.timingSafeEqual(a, b)) {
-    return { ok: false, error: "bad_hash" };
-  }
-  const userRaw = params.get("user");
-  let user;
-  try {
-    user = userRaw ? JSON.parse(userRaw) : void 0;
-  } catch {
-  }
-  return { ok: true, user };
-}
-function isAdminInitData(initData) {
-  const v = verifyInitData(initData);
-  return !!v.ok && !!v.user && v.user.id === config.adminTgId;
-}
-
-// server/adminRoutes.ts
 var adminRouter = Router3();
 var h3 = (fn) => (req, res, next) => {
   Promise.resolve(fn(req, res, next)).catch(next);
@@ -5054,234 +5210,22 @@ adminRouter.post("/promocodes/toggle", h3(async (req, res) => {
   if (!promo) return void res.status(404).json({ error: "promo_not_found" });
   res.json({ promo: publicPromoCode(promo) });
 }));
+adminRouter.get("/stars", h3(async (_req, res) => {
+  res.json(await giftInfo());
+}));
+adminRouter.post("/stars/topup", h3(async (req, res) => {
+  const amount = Math.floor(Number(req.body?.amount));
+  if (!Number.isFinite(amount) || amount < 1 || amount > 1e5) {
+    return void res.status(400).json({ error: "bad_amount", message: "\u0421\u0443\u043C\u043C\u0430: \u0446\u0435\u043B\u043E\u0435 \u0447\u0438\u0441\u043B\u043E \u0437\u0432\u0451\u0437\u0434 \u043E\u0442 1 \u0434\u043E 100000" });
+  }
+  const ok = await adminTopUpStars(amount);
+  if (!ok) return void res.status(502).json({ error: "invoice_failed", message: "\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0432\u044B\u0441\u0442\u0430\u0432\u0438\u0442\u044C \u0441\u0447\u0451\u0442. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 ADMIN_TG_ID \u0438 \u0442\u043E\u043A\u0435\u043D \u0431\u043E\u0442\u0430." });
+  res.json({ ok: true, message: `\u0421\u0447\u0451\u0442 \u043D\u0430 ${amount}\u2B50 \u0432\u044B\u0441\u0442\u0430\u0432\u043B\u0435\u043D \u2014 \u043E\u043F\u043B\u0430\u0442\u0438\u0442\u0435 \u0435\u0433\u043E \u0432 \u0447\u0430\u0442\u0435 \u0441 \u0431\u043E\u0442\u043E\u043C.` });
+}));
 
 // server/routes.ts
 import crypto8 from "node:crypto";
 import { Router as Router4 } from "express";
-
-// server/cityData.ts
-var CITIES_BY_REGION = {
-  "\u041C\u043E\u0441\u043A\u0432\u0430": ["\u041C\u043E\u0441\u043A\u0432\u0430"],
-  "\u0421\u0430\u043D\u043A\u0442-\u041F\u0435\u0442\u0435\u0440\u0431\u0443\u0440\u0433": ["\u0421\u0430\u043D\u043A\u0442-\u041F\u0435\u0442\u0435\u0440\u0431\u0443\u0440\u0433"],
-  "\u0421\u0435\u0432\u0430\u0441\u0442\u043E\u043F\u043E\u043B\u044C": ["\u0421\u0435\u0432\u0430\u0441\u0442\u043E\u043F\u043E\u043B\u044C"],
-  "\u041C\u043E\u0441\u043A\u043E\u0432\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0411\u0430\u043B\u0430\u0448\u0438\u0445\u0430", "\u041F\u043E\u0434\u043E\u043B\u044C\u0441\u043A", "\u0425\u0438\u043C\u043A\u0438", "\u041A\u043E\u0440\u043E\u043B\u0451\u0432", "\u041C\u044B\u0442\u0438\u0449\u0438", "\u041B\u044E\u0431\u0435\u0440\u0446\u044B", "\u041A\u0440\u0430\u0441\u043D\u043E\u0433\u043E\u0440\u0441\u043A", "\u042D\u043B\u0435\u043A\u0442\u0440\u043E\u0441\u0442\u0430\u043B\u044C", "\u041A\u043E\u043B\u043E\u043C\u043D\u0430", "\u041E\u0434\u0438\u043D\u0446\u043E\u0432\u043E", "\u0414\u043E\u043C\u043E\u0434\u0435\u0434\u043E\u0432\u043E", "\u0421\u0435\u0440\u043F\u0443\u0445\u043E\u0432", "\u0429\u0451\u043B\u043A\u043E\u0432\u043E", "\u041E\u0440\u0435\u0445\u043E\u0432\u043E-\u0417\u0443\u0435\u0432\u043E", "\u0420\u0430\u043C\u0435\u043D\u0441\u043A\u043E\u0435", "\u0416\u0443\u043A\u043E\u0432\u0441\u043A\u0438\u0439", "\u041F\u0443\u0448\u043A\u0438\u043D\u043E", "\u0420\u0435\u0443\u0442\u043E\u0432", "\u0421\u0435\u0440\u0433\u0438\u0435\u0432 \u041F\u043E\u0441\u0430\u0434", "\u041D\u043E\u0433\u0438\u043D\u0441\u043A", "\u0414\u043E\u043B\u0433\u043E\u043F\u0440\u0443\u0434\u043D\u044B\u0439", "\u0412\u0438\u0434\u043D\u043E\u0435", "\u0412\u043E\u0441\u043A\u0440\u0435\u0441\u0435\u043D\u0441\u043A", "\u041A\u043B\u0438\u043D", "\u041B\u043E\u0431\u043D\u044F", "\u0414\u043C\u0438\u0442\u0440\u043E\u0432", "\u0415\u0433\u043E\u0440\u044C\u0435\u0432\u0441\u043A", "\u041D\u0430\u0440\u043E-\u0424\u043E\u043C\u0438\u043D\u0441\u043A", "\u0424\u0440\u044F\u0437\u0438\u043D\u043E", "\u0421\u0442\u0443\u043F\u0438\u043D\u043E", "\u0427\u0435\u0445\u043E\u0432", "\u0421\u043E\u043B\u043D\u0435\u0447\u043D\u043E\u0433\u043E\u0440\u0441\u043A", "\u0414\u0443\u0431\u043D\u0430", "\u041A\u0430\u0448\u0438\u0440\u0430", "\u0418\u0441\u0442\u0440\u0430", "\u0417\u0432\u0435\u043D\u0438\u0433\u043E\u0440\u043E\u0434", "\u0418\u0432\u0430\u043D\u0442\u0435\u0435\u0432\u043A\u0430", "\u0428\u0430\u0442\u0443\u0440\u0430", "\u041F\u0430\u0432\u043B\u043E\u0432\u0441\u043A\u0438\u0439 \u041F\u043E\u0441\u0430\u0434", "\u0420\u0443\u0437\u0430", "\u041B\u043E\u0441\u0438\u043D\u043E-\u041F\u0435\u0442\u0440\u043E\u0432\u0441\u043A\u0438\u0439", "\u0414\u0437\u0435\u0440\u0436\u0438\u043D\u0441\u043A\u0438\u0439", "\u041A\u043E\u0442\u0435\u043B\u044C\u043D\u0438\u043A\u0438", "\u041A\u0440\u0430\u0441\u043D\u043E\u0430\u0440\u043C\u0435\u0439\u0441\u043A", "\u042D\u043B\u0435\u043A\u0442\u0440\u043E\u0433\u043E\u0440\u0441\u043A", "\u041F\u0440\u043E\u0442\u0432\u0438\u043D\u043E", "\u041B\u0443\u0445\u043E\u0432\u0438\u0446\u044B", "\u0412\u0435\u0440\u0435\u044F", "\u041C\u043E\u0436\u0430\u0439\u0441\u043A", "\u0412\u043E\u043B\u043E\u043A\u043E\u043B\u0430\u043C\u0441\u043A", "\u041E\u0437\u0451\u0440\u044B", "\u0417\u0430\u0440\u0430\u0439\u0441\u043A", "\u0422\u0430\u043B\u0434\u043E\u043C", "\u042F\u0445\u0440\u043E\u043C\u0430"],
-  "\u041B\u0435\u043D\u0438\u043D\u0433\u0440\u0430\u0434\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0413\u0430\u0442\u0447\u0438\u043D\u0430", "\u0412\u0441\u0435\u0432\u043E\u043B\u043E\u0436\u0441\u043A", "\u0412\u044B\u0431\u043E\u0440\u0433", "\u0422\u043E\u0441\u043D\u043E", "\u0421\u043E\u0441\u043D\u043E\u0432\u044B\u0439 \u0411\u043E\u0440", "\u041A\u0438\u0440\u0438\u0448\u0438", "\u0421\u0435\u0440\u0442\u043E\u043B\u043E\u0432\u043E", "\u041A\u0438\u043D\u0433\u0438\u0441\u0435\u043F\u043F", "\u0412\u043E\u043B\u0445\u043E\u0432", "\u0422\u0438\u0445\u0432\u0438\u043D", "\u041B\u0443\u0433\u0430", "\u041F\u043E\u0434\u043F\u043E\u0440\u043E\u0436\u044C\u0435", "\u041A\u0438\u0440\u043E\u0432\u0441\u043A", "\u041B\u043E\u0434\u0435\u0439\u043D\u043E\u0435 \u041F\u043E\u043B\u0435", "\u041F\u0440\u0438\u043E\u0437\u0435\u0440\u0441\u043A", "\u0421\u043B\u0430\u043D\u0446\u044B", "\u0418\u0432\u0430\u043D\u0433\u043E\u0440\u043E\u0434", "\u0428\u043B\u0438\u0441\u0441\u0435\u043B\u044C\u0431\u0443\u0440\u0433", "\u0411\u043E\u043A\u0441\u0438\u0442\u043E\u0433\u043E\u0440\u0441\u043A"],
-  "\u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u0410\u0434\u044B\u0433\u0435\u044F": ["\u041C\u0430\u0439\u043A\u043E\u043F", "\u0410\u0434\u044B\u0433\u0435\u0439\u0441\u043A"],
-  "\u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u0410\u043B\u0442\u0430\u0439": ["\u0413\u043E\u0440\u043D\u043E-\u0410\u043B\u0442\u0430\u0439\u0441\u043A"],
-  "\u0410\u043B\u0442\u0430\u0439\u0441\u043A\u0438\u0439 \u043A\u0440\u0430\u0439": ["\u0411\u0430\u0440\u043D\u0430\u0443\u043B", "\u0411\u0438\u0439\u0441\u043A", "\u0420\u0443\u0431\u0446\u043E\u0432\u0441\u043A", "\u041D\u043E\u0432\u043E\u0430\u043B\u0442\u0430\u0439\u0441\u043A", "\u0417\u0430\u0440\u0438\u043D\u0441\u043A", "\u041A\u0430\u043C\u0435\u043D\u044C-\u043D\u0430-\u041E\u0431\u0438", "\u0421\u043B\u0430\u0432\u0433\u043E\u0440\u043E\u0434", "\u0411\u0435\u043B\u043E\u043A\u0443\u0440\u0438\u0445\u0430", "\u0410\u043B\u0435\u0439\u0441\u043A", "\u042F\u0440\u043E\u0432\u043E\u0435"],
-  "\u0410\u043C\u0443\u0440\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0411\u043B\u0430\u0433\u043E\u0432\u0435\u0449\u0435\u043D\u0441\u043A", "\u0421\u0432\u043E\u0431\u043E\u0434\u043D\u044B\u0439", "\u0411\u0435\u043B\u043E\u0433\u043E\u0440\u0441\u043A", "\u0422\u044B\u043D\u0434\u0430", "\u0428\u0438\u043C\u0430\u043D\u043E\u0432\u0441\u043A", "\u0417\u0435\u044F"],
-  "\u0410\u0440\u0445\u0430\u043D\u0433\u0435\u043B\u044C\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0410\u0440\u0445\u0430\u043D\u0433\u0435\u043B\u044C\u0441\u043A", "\u0421\u0435\u0432\u0435\u0440\u043E\u0434\u0432\u0438\u043D\u0441\u043A", "\u041A\u043E\u0442\u043B\u0430\u0441", "\u041D\u043E\u0432\u043E\u0434\u0432\u0438\u043D\u0441\u043A", "\u041C\u0438\u0440\u043D\u044B\u0439", "\u041A\u043E\u0440\u044F\u0436\u043C\u0430", "\u041D\u044F\u043D\u0434\u043E\u043C\u0430", "\u0412\u0435\u043B\u044C\u0441\u043A"],
-  "\u0410\u0441\u0442\u0440\u0430\u0445\u0430\u043D\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0410\u0441\u0442\u0440\u0430\u0445\u0430\u043D\u044C", "\u0410\u0445\u0442\u0443\u0431\u0438\u043D\u0441\u043A", "\u0417\u043D\u0430\u043C\u0435\u043D\u0441\u043A", "\u0425\u0430\u0440\u0430\u0431\u0430\u043B\u0438"],
-  "\u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u0411\u0430\u0448\u043A\u043E\u0440\u0442\u043E\u0441\u0442\u0430\u043D": ["\u0423\u0444\u0430", "\u0421\u0442\u0435\u0440\u043B\u0438\u0442\u0430\u043C\u0430\u043A", "\u0421\u0430\u043B\u0430\u0432\u0430\u0442", "\u041D\u0435\u0444\u0442\u0435\u043A\u0430\u043C\u0441\u043A", "\u041E\u043A\u0442\u044F\u0431\u0440\u044C\u0441\u043A\u0438\u0439", "\u0411\u0435\u043B\u043E\u0440\u0435\u0446\u043A", "\u0422\u0443\u0439\u043C\u0430\u0437\u044B", "\u0418\u0448\u0438\u043C\u0431\u0430\u0439", "\u041C\u0435\u043B\u0435\u0443\u0437", "\u0421\u0438\u0431\u0430\u0439", "\u041A\u0443\u043C\u0435\u0440\u0442\u0430\u0443", "\u0411\u0435\u043B\u0435\u0431\u0435\u0439", "\u0411\u0438\u0440\u0441\u043A", "\u0414\u0430\u0432\u043B\u0435\u043A\u0430\u043D\u043E\u0432\u043E", "\u0423\u0447\u0430\u043B\u044B", "\u0411\u043B\u0430\u0433\u043E\u0432\u0435\u0449\u0435\u043D\u0441\u043A", "\u0411\u0430\u0439\u043C\u0430\u043A"],
-  "\u0411\u0435\u043B\u0433\u043E\u0440\u043E\u0434\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0411\u0435\u043B\u0433\u043E\u0440\u043E\u0434", "\u0421\u0442\u0430\u0440\u044B\u0439 \u041E\u0441\u043A\u043E\u043B", "\u0413\u0443\u0431\u043A\u0438\u043D", "\u0428\u0435\u0431\u0435\u043A\u0438\u043D\u043E", "\u0412\u0430\u043B\u0443\u0439\u043A\u0438", "\u0410\u043B\u0435\u043A\u0441\u0435\u0435\u0432\u043A\u0430", "\u041D\u043E\u0432\u044B\u0439 \u041E\u0441\u043A\u043E\u043B", "\u0421\u0442\u0440\u043E\u0438\u0442\u0435\u043B\u044C"],
-  "\u0411\u0440\u044F\u043D\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0411\u0440\u044F\u043D\u0441\u043A", "\u041A\u043B\u0438\u043D\u0446\u044B", "\u041D\u043E\u0432\u043E\u0437\u044B\u0431\u043A\u043E\u0432", "\u0414\u044F\u0442\u044C\u043A\u043E\u0432\u043E", "\u0421\u0435\u043B\u044C\u0446\u043E", "\u0423\u043D\u0435\u0447\u0430", "\u041F\u043E\u0447\u0435\u043F", "\u0424\u043E\u043A\u0438\u043D\u043E"],
-  "\u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u0411\u0443\u0440\u044F\u0442\u0438\u044F": ["\u0423\u043B\u0430\u043D-\u0423\u0434\u044D", "\u0421\u0435\u0432\u0435\u0440\u043E\u0431\u0430\u0439\u043A\u0430\u043B\u044C\u0441\u043A", "\u0413\u0443\u0441\u0438\u043D\u043E\u043E\u0437\u0451\u0440\u0441\u043A", "\u0417\u0430\u043A\u0430\u043C\u0435\u043D\u0441\u043A"],
-  "\u0412\u043B\u0430\u0434\u0438\u043C\u0438\u0440\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0412\u043B\u0430\u0434\u0438\u043C\u0438\u0440", "\u041A\u043E\u0432\u0440\u043E\u0432", "\u041C\u0443\u0440\u043E\u043C", "\u0410\u043B\u0435\u043A\u0441\u0430\u043D\u0434\u0440\u043E\u0432", "\u0413\u0443\u0441\u044C-\u0425\u0440\u0443\u0441\u0442\u0430\u043B\u044C\u043D\u044B\u0439", "\u0421\u043E\u0431\u0438\u043D\u043A\u0430", "\u0412\u044F\u0437\u043D\u0438\u043A\u0438", "\u041A\u0438\u0440\u0436\u0430\u0447", "\u0421\u0442\u0440\u0443\u043D\u0438\u043D\u043E", "\u0421\u0443\u0434\u043E\u0433\u0434\u0430", "\u042E\u0440\u044C\u0435\u0432-\u041F\u043E\u043B\u044C\u0441\u043A\u043E\u0439", "\u041F\u0435\u0442\u0443\u0448\u043A\u0438", "\u041A\u0430\u043C\u0435\u0448\u043A\u043E\u0432\u043E"],
-  "\u0412\u043E\u043B\u0433\u043E\u0433\u0440\u0430\u0434\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0412\u043E\u043B\u0433\u043E\u0433\u0440\u0430\u0434", "\u0412\u043E\u043B\u0436\u0441\u043A\u0438\u0439", "\u041A\u0430\u043C\u044B\u0448\u0438\u043D", "\u041C\u0438\u0445\u0430\u0439\u043B\u043E\u0432\u043A\u0430", "\u0423\u0440\u044E\u043F\u0438\u043D\u0441\u043A", "\u0424\u0440\u043E\u043B\u043E\u0432\u043E", "\u041A\u0430\u043B\u0430\u0447-\u043D\u0430-\u0414\u043E\u043D\u0443", "\u041A\u043E\u0442\u043E\u0432\u043E", "\u041D\u0438\u043A\u043E\u043B\u0430\u0435\u0432\u0441\u043A", "\u0416\u0438\u0440\u043D\u043E\u0432\u0441\u043A", "\u0421\u0443\u0440\u043E\u0432\u0438\u043A\u0438\u043D\u043E"],
-  "\u0412\u043E\u043B\u043E\u0433\u043E\u0434\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0412\u043E\u043B\u043E\u0433\u0434\u0430", "\u0427\u0435\u0440\u0435\u043F\u043E\u0432\u0435\u0446", "\u0421\u043E\u043A\u043E\u043B", "\u0412\u0435\u043B\u0438\u043A\u0438\u0439 \u0423\u0441\u0442\u044E\u0433", "\u0413\u0440\u044F\u0437\u043E\u0432\u0435\u0446", "\u0411\u0435\u043B\u043E\u0437\u0435\u0440\u0441\u043A", "\u0422\u043E\u0442\u044C\u043C\u0430", "\u0423\u0441\u0442\u044E\u0436\u043D\u0430"],
-  "\u0412\u043E\u0440\u043E\u043D\u0435\u0436\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0412\u043E\u0440\u043E\u043D\u0435\u0436", "\u0411\u043E\u0440\u0438\u0441\u043E\u0433\u043B\u0435\u0431\u0441\u043A", "\u0420\u043E\u0441\u0441\u043E\u0448\u044C", "\u041D\u043E\u0432\u043E\u0432\u043E\u0440\u043E\u043D\u0435\u0436", "\u041B\u0438\u0441\u043A\u0438", "\u041E\u0441\u0442\u0440\u043E\u0433\u043E\u0436\u0441\u043A", "\u0411\u0443\u0442\u0443\u0440\u043B\u0438\u043D\u043E\u0432\u043A\u0430", "\u041A\u0430\u043B\u0430\u0447", "\u0421\u0435\u043C\u0438\u043B\u0443\u043A\u0438", "\u041F\u0430\u0432\u043B\u043E\u0432\u0441\u043A", "\u0411\u043E\u0433\u0443\u0447\u0430\u0440", "\u042D\u0440\u0442\u0438\u043B\u044C"],
-  "\u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u0414\u0430\u0433\u0435\u0441\u0442\u0430\u043D": ["\u041C\u0430\u0445\u0430\u0447\u043A\u0430\u043B\u0430", "\u0425\u0430\u0441\u0430\u0432\u044E\u0440\u0442", "\u0414\u0435\u0440\u0431\u0435\u043D\u0442", "\u041A\u0430\u0441\u043F\u0438\u0439\u0441\u043A", "\u0411\u0443\u0439\u043D\u0430\u043A\u0441\u043A", "\u0418\u0437\u0431\u0435\u0440\u0431\u0430\u0448", "\u041A\u0438\u0437\u043B\u044F\u0440", "\u041A\u0438\u0437\u0438\u043B\u044E\u0440\u0442", "\u0414\u0430\u0433\u0435\u0441\u0442\u0430\u043D\u0441\u043A\u0438\u0435 \u041E\u0433\u043D\u0438", "\u042E\u0436\u043D\u043E-\u0421\u0443\u0445\u043E\u043A\u0443\u043C\u0441\u043A"],
-  "\u0415\u0432\u0440\u0435\u0439\u0441\u043A\u0430\u044F \u0430\u0432\u0442\u043E\u043D\u043E\u043C\u043D\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0411\u0438\u0440\u043E\u0431\u0438\u0434\u0436\u0430\u043D", "\u041E\u0431\u043B\u0443\u0447\u044C\u0435"],
-  "\u0417\u0430\u0431\u0430\u0439\u043A\u0430\u043B\u044C\u0441\u043A\u0438\u0439 \u043A\u0440\u0430\u0439": ["\u0427\u0438\u0442\u0430", "\u041A\u0440\u0430\u0441\u043D\u043E\u043A\u0430\u043C\u0435\u043D\u0441\u043A", "\u0411\u043E\u0440\u0437\u044F", "\u041F\u0435\u0442\u0440\u043E\u0432\u0441\u043A-\u0417\u0430\u0431\u0430\u0439\u043A\u0430\u043B\u044C\u0441\u043A\u0438\u0439", "\u0425\u0438\u043B\u043E\u043A", "\u041D\u0435\u0440\u0447\u0438\u043D\u0441\u043A"],
-  "\u0418\u0432\u0430\u043D\u043E\u0432\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0418\u0432\u0430\u043D\u043E\u0432\u043E", "\u041A\u0438\u043D\u0435\u0448\u043C\u0430", "\u0428\u0443\u044F", "\u0412\u0438\u0447\u0443\u0433\u0430", "\u0422\u0435\u0439\u043A\u043E\u0432\u043E", "\u0424\u0443\u0440\u043C\u0430\u043D\u043E\u0432", "\u0420\u043E\u0434\u043D\u0438\u043A\u0438", "\u041F\u0440\u0438\u0432\u043E\u043B\u0436\u0441\u043A"],
-  "\u0418\u0440\u043A\u0443\u0442\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0418\u0440\u043A\u0443\u0442\u0441\u043A", "\u0411\u0440\u0430\u0442\u0441\u043A", "\u0410\u043D\u0433\u0430\u0440\u0441\u043A", "\u0423\u0441\u0442\u044C-\u0418\u043B\u0438\u043C\u0441\u043A", "\u0423\u0441\u043E\u043B\u044C\u0435-\u0421\u0438\u0431\u0438\u0440\u0441\u043A\u043E\u0435", "\u0428\u0435\u043B\u0435\u0445\u043E\u0432", "\u0427\u0435\u0440\u0435\u043C\u0445\u043E\u0432\u043E", "\u0421\u0430\u044F\u043D\u0441\u043A", "\u0422\u0443\u043B\u0443\u043D", "\u041D\u0438\u0436\u043D\u0435\u0443\u0434\u0438\u043D\u0441\u043A", "\u0423\u0441\u0442\u044C-\u041A\u0443\u0442", "\u0417\u0438\u043C\u0430", "\u0416\u0435\u043B\u0435\u0437\u043D\u043E\u0433\u043E\u0440\u0441\u043A-\u0418\u043B\u0438\u043C\u0441\u043A\u0438\u0439", "\u0411\u043E\u0434\u0430\u0439\u0431\u043E"],
-  "\u041A\u0430\u0431\u0430\u0440\u0434\u0438\u043D\u043E-\u0411\u0430\u043B\u043A\u0430\u0440\u0441\u043A\u0430\u044F \u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430": ["\u041D\u0430\u043B\u044C\u0447\u0438\u043A", "\u041F\u0440\u043E\u0445\u043B\u0430\u0434\u043D\u044B\u0439", "\u0411\u0430\u043A\u0441\u0430\u043D", "\u041D\u0430\u0440\u0442\u043A\u0430\u043B\u0430", "\u0422\u0435\u0440\u0435\u043A", "\u041C\u0430\u0439\u0441\u043A\u0438\u0439"],
-  "\u041A\u0430\u043B\u0438\u043D\u0438\u043D\u0433\u0440\u0430\u0434\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u041A\u0430\u043B\u0438\u043D\u0438\u043D\u0433\u0440\u0430\u0434", "\u0421\u043E\u0432\u0435\u0442\u0441\u043A", "\u0427\u0435\u0440\u043D\u044F\u0445\u043E\u0432\u0441\u043A", "\u0411\u0430\u043B\u0442\u0438\u0439\u0441\u043A", "\u0413\u0443\u0441\u0435\u0432", "\u0421\u0432\u0435\u0442\u043B\u043E\u0433\u043E\u0440\u0441\u043A", "\u0417\u0435\u043B\u0435\u043D\u043E\u0433\u0440\u0430\u0434\u0441\u043A", "\u0413\u0432\u0430\u0440\u0434\u0435\u0439\u0441\u043A", "\u0421\u0432\u0435\u0442\u043B\u044B\u0439", "\u041D\u0435\u043C\u0430\u043D", "\u041F\u0440\u0430\u0432\u0434\u0438\u043D\u0441\u043A"],
-  "\u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u041A\u0430\u043B\u043C\u044B\u043A\u0438\u044F": ["\u042D\u043B\u0438\u0441\u0442\u0430", "\u0413\u043E\u0440\u043E\u0434\u043E\u0432\u0438\u043A\u043E\u0432\u0441\u043A", "\u041B\u0430\u0433\u0430\u043D\u044C"],
-  "\u041A\u0430\u043B\u0443\u0436\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u041A\u0430\u043B\u0443\u0433\u0430", "\u041E\u0431\u043D\u0438\u043D\u0441\u043A", "\u041B\u044E\u0434\u0438\u043D\u043E\u0432\u043E", "\u041A\u0438\u0440\u043E\u0432", "\u041C\u0430\u043B\u043E\u044F\u0440\u043E\u0441\u043B\u0430\u0432\u0435\u0446", "\u0411\u043E\u0440\u043E\u0432\u0441\u043A", "\u0411\u0430\u043B\u0430\u0431\u0430\u043D\u043E\u0432\u043E", "\u041A\u043E\u0437\u0435\u043B\u044C\u0441\u043A", "\u0416\u0443\u043A\u043E\u0432", "\u0421\u0443\u0445\u0438\u043D\u0438\u0447\u0438", "\u041C\u0435\u0449\u043E\u0432\u0441\u043A"],
-  "\u041A\u0430\u043C\u0447\u0430\u0442\u0441\u043A\u0438\u0439 \u043A\u0440\u0430\u0439": ["\u041F\u0435\u0442\u0440\u043E\u043F\u0430\u0432\u043B\u043E\u0432\u0441\u043A-\u041A\u0430\u043C\u0447\u0430\u0442\u0441\u043A\u0438\u0439", "\u0415\u043B\u0438\u0437\u043E\u0432\u043E", "\u0412\u0438\u043B\u044E\u0447\u0438\u043D\u0441\u043A"],
-  "\u041A\u0430\u0440\u0430\u0447\u0430\u0435\u0432\u043E-\u0427\u0435\u0440\u043A\u0435\u0441\u0441\u043A\u0430\u044F \u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430": ["\u0427\u0435\u0440\u043A\u0435\u0441\u0441\u043A", "\u041A\u0430\u0440\u0430\u0447\u0430\u0435\u0432\u0441\u043A", "\u0423\u0441\u0442\u044C-\u0414\u0436\u0435\u0433\u0443\u0442\u0430", "\u0422\u0435\u0431\u0435\u0440\u0434\u0430"],
-  "\u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u041A\u0430\u0440\u0435\u043B\u0438\u044F": ["\u041F\u0435\u0442\u0440\u043E\u0437\u0430\u0432\u043E\u0434\u0441\u043A", "\u041A\u043E\u0441\u0442\u043E\u043C\u0443\u043A\u0448\u0430", "\u041A\u043E\u043D\u0434\u043E\u043F\u043E\u0433\u0430", "\u0421\u0435\u0433\u0435\u0436\u0430", "\u0421\u043E\u0440\u0442\u0430\u0432\u0430\u043B\u0430", "\u041A\u0435\u043C\u044C", "\u041C\u0435\u0434\u0432\u0435\u0436\u044C\u0435\u0433\u043E\u0440\u0441\u043A", "\u041F\u0438\u0442\u043A\u044F\u0440\u0430\u043D\u0442\u0430", "\u0411\u0435\u043B\u043E\u043C\u043E\u0440\u0441\u043A", "\u041E\u043B\u043E\u043D\u0435\u0446"],
-  "\u041A\u0435\u043C\u0435\u0440\u043E\u0432\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u041A\u0435\u043C\u0435\u0440\u043E\u0432\u043E", "\u041D\u043E\u0432\u043E\u043A\u0443\u0437\u043D\u0435\u0446\u043A", "\u041F\u0440\u043E\u043A\u043E\u043F\u044C\u0435\u0432\u0441\u043A", "\u041B\u0435\u043D\u0438\u043D\u0441\u043A-\u041A\u0443\u0437\u043D\u0435\u0446\u043A\u0438\u0439", "\u041C\u0435\u0436\u0434\u0443\u0440\u0435\u0447\u0435\u043D\u0441\u043A", "\u041A\u0438\u0441\u0435\u043B\u0451\u0432\u0441\u043A", "\u041C\u044B\u0441\u043A\u0438", "\u0411\u0435\u043B\u043E\u0432\u043E", "\u0410\u043D\u0436\u0435\u0440\u043E-\u0421\u0443\u0434\u0436\u0435\u043D\u0441\u043A", "\u042E\u0440\u0433\u0430", "\u0411\u0435\u0440\u0435\u0437\u043E\u0432\u0441\u043A\u0438\u0439", "\u041E\u0441\u0438\u043D\u043D\u0438\u043A\u0438", "\u0422\u0430\u0448\u0442\u0430\u0433\u043E\u043B", "\u041A\u0430\u043B\u0442\u0430\u043D", "\u041F\u043E\u043B\u044B\u0441\u0430\u0435\u0432\u043E", "\u0413\u0443\u0440\u044C\u0435\u0432\u0441\u043A", "\u0422\u043E\u043F\u043A\u0438", "\u041C\u0430\u0440\u0438\u0438\u043D\u0441\u043A"],
-  "\u041A\u0438\u0440\u043E\u0432\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u041A\u0438\u0440\u043E\u0432", "\u041A\u0438\u0440\u043E\u0432\u043E-\u0427\u0435\u043F\u0435\u0446\u043A", "\u0421\u043B\u043E\u0431\u043E\u0434\u0441\u043A\u043E\u0439", "\u0412\u044F\u0442\u0441\u043A\u0438\u0435 \u041F\u043E\u043B\u044F\u043D\u044B", "\u041A\u043E\u0442\u0435\u043B\u044C\u043D\u0438\u0447", "\u041E\u043C\u0443\u0442\u043D\u0438\u043D\u0441\u043A", "\u042F\u0440\u0430\u043D\u0441\u043A", "\u041C\u0430\u043B\u043C\u044B\u0436", "\u041D\u043E\u043B\u0438\u043D\u0441\u043A"],
-  "\u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u041A\u043E\u043C\u0438": ["\u0421\u044B\u043A\u0442\u044B\u0432\u043A\u0430\u0440", "\u0423\u0445\u0442\u0430", "\u0412\u043E\u0440\u043A\u0443\u0442\u0430", "\u041F\u0435\u0447\u043E\u0440\u0430", "\u0423\u0441\u0438\u043D\u0441\u043A", "\u0418\u043D\u0442\u0430", "\u0421\u043E\u0441\u043D\u043E\u0433\u043E\u0440\u0441\u043A", "\u0412\u0443\u043A\u0442\u044B\u043B", "\u0415\u043C\u0432\u0430"],
-  "\u041A\u043E\u0441\u0442\u0440\u043E\u043C\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u041A\u043E\u0441\u0442\u0440\u043E\u043C\u0430", "\u0411\u0443\u0439", "\u0428\u0430\u0440\u044C\u044F", "\u041D\u0435\u0440\u0435\u0445\u0442\u0430", "\u0413\u0430\u043B\u0438\u0447", "\u041C\u0430\u043D\u0442\u0443\u0440\u043E\u0432\u043E", "\u0412\u043E\u043B\u0433\u043E\u0440\u0435\u0447\u0435\u043D\u0441\u043A"],
-  "\u041A\u0440\u0430\u0441\u043D\u043E\u0434\u0430\u0440\u0441\u043A\u0438\u0439 \u043A\u0440\u0430\u0439": ["\u041A\u0440\u0430\u0441\u043D\u043E\u0434\u0430\u0440", "\u0421\u043E\u0447\u0438", "\u041D\u043E\u0432\u043E\u0440\u043E\u0441\u0441\u0438\u0439\u0441\u043A", "\u0410\u0440\u043C\u0430\u0432\u0438\u0440", "\u0415\u0439\u0441\u043A", "\u041A\u0440\u043E\u043F\u043E\u0442\u043A\u0438\u043D", "\u0422\u0443\u0430\u043F\u0441\u0435", "\u0410\u043D\u0430\u043F\u0430", "\u0413\u0435\u043B\u0435\u043D\u0434\u0436\u0438\u043A", "\u0421\u043B\u0430\u0432\u044F\u043D\u0441\u043A-\u043D\u0430-\u041A\u0443\u0431\u0430\u043D\u0438", "\u0411\u0435\u043B\u043E\u0440\u0435\u0447\u0435\u043D\u0441\u043A", "\u0422\u0438\u043C\u0430\u0448\u0451\u0432\u0441\u043A", "\u0422\u0438\u0445\u043E\u0440\u0435\u0446\u043A", "\u041A\u0443\u0440\u0433\u0430\u043D\u0438\u043D\u0441\u043A", "\u041B\u0430\u0431\u0438\u043D\u0441\u043A", "\u0423\u0441\u0442\u044C-\u041B\u0430\u0431\u0438\u043D\u0441\u043A", "\u0422\u0435\u043C\u0440\u044E\u043A", "\u0413\u043E\u0440\u044F\u0447\u0438\u0439 \u041A\u043B\u044E\u0447", "\u041A\u0440\u044B\u043C\u0441\u043A", "\u0410\u043F\u0448\u0435\u0440\u043E\u043D\u0441\u043A", "\u041F\u0440\u0438\u043C\u043E\u0440\u0441\u043A\u043E-\u0410\u0445\u0442\u0430\u0440\u0441\u043A", "\u0410\u0431\u0438\u043D\u0441\u043A", "\u041A\u043E\u0440\u0435\u043D\u043E\u0432\u0441\u043A", "\u0413\u0443\u043B\u044C\u043A\u0435\u0432\u0438\u0447\u0438", "\u041A\u0440\u044B\u043B\u043E\u0432\u0441\u043A\u0430\u044F", "\u041D\u043E\u0432\u043E\u043A\u0443\u0431\u0430\u043D\u0441\u043A", "\u0411\u0440\u044E\u0445\u043E\u0432\u0435\u0446\u043A\u0430\u044F"],
-  "\u041A\u0440\u0430\u0441\u043D\u043E\u044F\u0440\u0441\u043A\u0438\u0439 \u043A\u0440\u0430\u0439": ["\u041A\u0440\u0430\u0441\u043D\u043E\u044F\u0440\u0441\u043A", "\u041D\u043E\u0440\u0438\u043B\u044C\u0441\u043A", "\u0410\u0447\u0438\u043D\u0441\u043A", "\u041A\u0430\u043D\u0441\u043A", "\u041C\u0438\u043D\u0443\u0441\u0438\u043D\u0441\u043A", "\u0416\u0435\u043B\u0435\u0437\u043D\u043E\u0433\u043E\u0440\u0441\u043A", "\u041B\u0435\u0441\u043E\u0441\u0438\u0431\u0438\u0440\u0441\u043A", "\u041D\u0430\u0437\u0430\u0440\u043E\u0432\u043E", "\u0421\u043E\u0441\u043D\u043E\u0432\u043E\u0431\u043E\u0440\u0441\u043A", "\u0417\u0435\u043B\u0435\u043D\u043E\u0433\u043E\u0440\u0441\u043A", "\u0414\u0438\u0432\u043D\u043E\u0433\u043E\u0440\u0441\u043A", "\u0428\u0430\u0440\u044B\u043F\u043E\u0432\u043E", "\u0411\u043E\u0433\u043E\u0442\u043E\u043B", "\u0423\u044F\u0440", "\u0411\u043E\u0440\u043E\u0434\u0438\u043D\u043E", "\u0415\u043D\u0438\u0441\u0435\u0439\u0441\u043A", "\u0418\u0433\u0430\u0440\u043A\u0430"],
-  "\u041A\u0443\u0440\u0433\u0430\u043D\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u041A\u0443\u0440\u0433\u0430\u043D", "\u0428\u0430\u0434\u0440\u0438\u043D\u0441\u043A", "\u0428\u0443\u043C\u0438\u0445\u0430", "\u041A\u0430\u0442\u0430\u0439\u0441\u043A", "\u0414\u0430\u043B\u043C\u0430\u0442\u043E\u0432\u043E", "\u041A\u0443\u0440\u0442\u0430\u043C\u044B\u0448"],
-  "\u041A\u0443\u0440\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u041A\u0443\u0440\u0441\u043A", "\u0416\u0435\u043B\u0435\u0437\u043D\u043E\u0433\u043E\u0440\u0441\u043A", "\u041A\u0443\u0440\u0447\u0430\u0442\u043E\u0432", "\u041B\u044C\u0433\u043E\u0432", "\u0429\u0438\u0433\u0440\u044B", "\u0414\u043C\u0438\u0442\u0440\u0438\u0435\u0432", "\u041E\u0431\u043E\u044F\u043D\u044C", "\u0420\u044B\u043B\u044C\u0441\u043A", "\u0421\u0443\u0434\u0436\u0430"],
-  "\u041B\u0438\u043F\u0435\u0446\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u041B\u0438\u043F\u0435\u0446\u043A", "\u0415\u043B\u0435\u0446", "\u0413\u0440\u044F\u0437\u0438", "\u0414\u0430\u043D\u043A\u043E\u0432", "\u041B\u0435\u0431\u0435\u0434\u044F\u043D\u044C", "\u0417\u0430\u0434\u043E\u043D\u0441\u043A", "\u0423\u0441\u043C\u0430\u043D\u044C", "\u0427\u0430\u043F\u043B\u044B\u0433\u0438\u043D"],
-  "\u041C\u0430\u0433\u0430\u0434\u0430\u043D\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u041C\u0430\u0433\u0430\u0434\u0430\u043D", "\u0421\u0443\u0441\u0443\u043C\u0430\u043D"],
-  "\u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u041C\u0430\u0440\u0438\u0439 \u042D\u043B": ["\u0419\u043E\u0448\u043A\u0430\u0440-\u041E\u043B\u0430", "\u0412\u043E\u043B\u0436\u0441\u043A", "\u041A\u043E\u0437\u044C\u043C\u043E\u0434\u0435\u043C\u044C\u044F\u043D\u0441\u043A"],
-  "\u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u041C\u043E\u0440\u0434\u043E\u0432\u0438\u044F": ["\u0421\u0430\u0440\u0430\u043D\u0441\u043A", "\u0420\u0443\u0437\u0430\u0435\u0432\u043A\u0430", "\u041A\u043E\u0432\u044B\u043B\u043A\u0438\u043D\u043E", "\u0410\u0440\u0434\u0430\u0442\u043E\u0432"],
-  "\u041C\u0443\u0440\u043C\u0430\u043D\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u041C\u0443\u0440\u043C\u0430\u043D\u0441\u043A", "\u0410\u043F\u0430\u0442\u0438\u0442\u044B", "\u0421\u0435\u0432\u0435\u0440\u043E\u043C\u043E\u0440\u0441\u043A", "\u041C\u043E\u043D\u0447\u0435\u0433\u043E\u0440\u0441\u043A", "\u041A\u0430\u043D\u0434\u0430\u043B\u0430\u043A\u0448\u0430", "\u041E\u043B\u0435\u043D\u0435\u0433\u043E\u0440\u0441\u043A", "\u041F\u043E\u043B\u044F\u0440\u043D\u044B\u0435 \u0417\u043E\u0440\u0438", "\u041A\u043E\u043B\u0430", "\u0417\u0430\u043F\u043E\u043B\u044F\u0440\u043D\u044B\u0439", "\u041A\u0438\u0440\u043E\u0432\u0441\u043A"],
-  "\u041D\u0435\u043D\u0435\u0446\u043A\u0438\u0439 \u0430\u0432\u0442\u043E\u043D\u043E\u043C\u043D\u044B\u0439 \u043E\u043A\u0440\u0443\u0433": ["\u041D\u0430\u0440\u044C\u044F\u043D-\u041C\u0430\u0440"],
-  "\u041D\u0438\u0436\u0435\u0433\u043E\u0440\u043E\u0434\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u041D\u0438\u0436\u043D\u0438\u0439 \u041D\u043E\u0432\u0433\u043E\u0440\u043E\u0434", "\u0414\u0437\u0435\u0440\u0436\u0438\u043D\u0441\u043A", "\u0410\u0440\u0437\u0430\u043C\u0430\u0441", "\u0421\u0430\u0440\u043E\u0432", "\u041A\u0441\u0442\u043E\u0432\u043E", "\u041F\u0430\u0432\u043B\u043E\u0432\u043E", "\u0412\u044B\u043A\u0441\u0430", "\u0411\u0430\u043B\u0430\u0445\u043D\u0430", "\u0411\u043E\u0440", "\u0417\u0430\u0432\u043E\u043B\u0436\u044C\u0435", "\u0413\u043E\u0440\u043E\u0434\u0435\u0446", "\u0421\u0435\u043C\u0451\u043D\u043E\u0432", "\u0411\u043E\u0433\u043E\u0440\u043E\u0434\u0441\u043A", "\u041A\u0443\u043B\u0435\u0431\u0430\u043A\u0438", "\u041B\u044B\u0441\u043A\u043E\u0432\u043E", "\u0412\u043E\u043B\u043E\u0434\u0430\u0440\u0441\u043A", "\u0427\u043A\u0430\u043B\u043E\u0432\u0441\u043A", "\u041A\u043D\u044F\u0433\u0438\u043D\u0438\u043D\u043E"],
-  "\u041D\u043E\u0432\u0433\u043E\u0440\u043E\u0434\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0412\u0435\u043B\u0438\u043A\u0438\u0439 \u041D\u043E\u0432\u0433\u043E\u0440\u043E\u0434", "\u0421\u0442\u0430\u0440\u0430\u044F \u0420\u0443\u0441\u0441\u0430", "\u0411\u043E\u0440\u043E\u0432\u0438\u0447\u0438", "\u0412\u0430\u043B\u0434\u0430\u0439", "\u041F\u0435\u0441\u0442\u043E\u0432\u043E", "\u0427\u0443\u0434\u043E\u0432\u043E"],
-  "\u041D\u043E\u0432\u043E\u0441\u0438\u0431\u0438\u0440\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u041D\u043E\u0432\u043E\u0441\u0438\u0431\u0438\u0440\u0441\u043A", "\u0411\u0435\u0440\u0434\u0441\u043A", "\u0418\u0441\u043A\u0438\u0442\u0438\u043C", "\u041E\u0431\u044C", "\u041A\u0443\u0439\u0431\u044B\u0448\u0435\u0432", "\u0411\u0430\u0440\u0430\u0431\u0438\u043D\u0441\u043A", "\u0422\u0430\u0442\u0430\u0440\u0441\u043A", "\u041A\u0430\u0440\u0433\u0430\u0442", "\u0422\u043E\u0433\u0443\u0447\u0438\u043D", "\u041A\u0430\u0440\u0430\u0441\u0443\u043A", "\u041A\u043E\u043B\u044C\u0446\u043E\u0432\u043E"],
-  "\u041E\u043C\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u041E\u043C\u0441\u043A", "\u0422\u0430\u0440\u0430", "\u0418\u0441\u0438\u043B\u044C\u043A\u0443\u043B\u044C", "\u041A\u0430\u043B\u0430\u0447\u0438\u043D\u0441\u043A", "\u041D\u0430\u0437\u044B\u0432\u0430\u0435\u0432\u0441\u043A"],
-  "\u041E\u0440\u0435\u043D\u0431\u0443\u0440\u0433\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u041E\u0440\u0435\u043D\u0431\u0443\u0440\u0433", "\u041E\u0440\u0441\u043A", "\u041D\u043E\u0432\u043E\u0442\u0440\u043E\u0438\u0446\u043A", "\u0411\u0443\u0437\u0443\u043B\u0443\u043A", "\u0411\u0443\u0433\u0443\u0440\u0443\u0441\u043B\u0430\u043D", "\u041C\u0435\u0434\u043D\u043E\u0433\u043E\u0440\u0441\u043A", "\u0421\u043E\u0440\u043E\u0447\u0438\u043D\u0441\u043A", "\u0413\u0430\u0439", "\u0410\u0431\u0434\u0443\u043B\u0438\u043D\u043E", "\u041A\u0443\u0432\u0430\u043D\u0434\u044B\u043A", "\u042F\u0441\u043D\u044B\u0439"],
-  "\u041E\u0440\u043B\u043E\u0432\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u041E\u0440\u0451\u043B", "\u041B\u0438\u0432\u043D\u044B", "\u041C\u0446\u0435\u043D\u0441\u043A"],
-  "\u041F\u0435\u043D\u0437\u0435\u043D\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u041F\u0435\u043D\u0437\u0430", "\u041A\u0443\u0437\u043D\u0435\u0446\u043A", "\u0417\u0430\u0440\u0435\u0447\u043D\u044B\u0439", "\u0421\u0435\u0440\u0434\u043E\u0431\u0441\u043A", "\u041A\u0430\u043C\u0435\u043D\u043A\u0430", "\u041D\u0438\u0436\u043D\u0438\u0439 \u041B\u043E\u043C\u043E\u0432", "\u0411\u0435\u043B\u0438\u043D\u0441\u043A\u0438\u0439"],
-  "\u041F\u0435\u0440\u043C\u0441\u043A\u0438\u0439 \u043A\u0440\u0430\u0439": ["\u041F\u0435\u0440\u043C\u044C", "\u0411\u0435\u0440\u0435\u0437\u043D\u0438\u043A\u0438", "\u0421\u043E\u043B\u0438\u043A\u0430\u043C\u0441\u043A", "\u0427\u0430\u0439\u043A\u043E\u0432\u0441\u043A\u0438\u0439", "\u041A\u0443\u043D\u0433\u0443\u0440", "\u041B\u044B\u0441\u044C\u0432\u0430", "\u0427\u0443\u0441\u043E\u0432\u043E\u0439", "\u041A\u0440\u0430\u0441\u043D\u043E\u043A\u0430\u043C\u0441\u043A", "\u0413\u0443\u0431\u0430\u0445\u0430", "\u0427\u0435\u0440\u043D\u0443\u0448\u043A\u0430", "\u0414\u043E\u0431\u0440\u044F\u043D\u043A\u0430", "\u041E\u0441\u0430", "\u0412\u0435\u0440\u0435\u0449\u0430\u0433\u0438\u043D\u043E", "\u041A\u0438\u0437\u0435\u043B", "\u0410\u043B\u0435\u043A\u0441\u0430\u043D\u0434\u0440\u043E\u0432\u0441\u043A", "\u041D\u044B\u0442\u0432\u0430"],
-  "\u041F\u0440\u0438\u043C\u043E\u0440\u0441\u043A\u0438\u0439 \u043A\u0440\u0430\u0439": ["\u0412\u043B\u0430\u0434\u0438\u0432\u043E\u0441\u0442\u043E\u043A", "\u0423\u0441\u0441\u0443\u0440\u0438\u0439\u0441\u043A", "\u041D\u0430\u0445\u043E\u0434\u043A\u0430", "\u0410\u0440\u0442\u0451\u043C", "\u0411\u043E\u043B\u044C\u0448\u043E\u0439 \u041A\u0430\u043C\u0435\u043D\u044C", "\u0421\u043F\u0430\u0441\u0441\u043A-\u0414\u0430\u043B\u044C\u043D\u0438\u0439", "\u0410\u0440\u0441\u0435\u043D\u044C\u0435\u0432", "\u041F\u0430\u0440\u0442\u0438\u0437\u0430\u043D\u0441\u043A", "\u041B\u0435\u0441\u043E\u0437\u0430\u0432\u043E\u0434\u0441\u043A", "\u0414\u0430\u043B\u044C\u043D\u0435\u0433\u043E\u0440\u0441\u043A", "\u0414\u0430\u043B\u044C\u043D\u0435\u0440\u0435\u0447\u0435\u043D\u0441\u043A", "\u0424\u043E\u043A\u0438\u043D\u043E"],
-  "\u041F\u0441\u043A\u043E\u0432\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u041F\u0441\u043A\u043E\u0432", "\u0412\u0435\u043B\u0438\u043A\u0438\u0435 \u041B\u0443\u043A\u0438", "\u041E\u0441\u0442\u0440\u043E\u0432", "\u041F\u0435\u0447\u043E\u0440\u044B", "\u041D\u0435\u0432\u0435\u043B\u044C", "\u041E\u043F\u043E\u0447\u043A\u0430"],
-  "\u0420\u043E\u0441\u0442\u043E\u0432\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0420\u043E\u0441\u0442\u043E\u0432-\u043D\u0430-\u0414\u043E\u043D\u0443", "\u0422\u0430\u0433\u0430\u043D\u0440\u043E\u0433", "\u0428\u0430\u0445\u0442\u044B", "\u041D\u043E\u0432\u043E\u0447\u0435\u0440\u043A\u0430\u0441\u0441\u043A", "\u0412\u043E\u043B\u0433\u043E\u0434\u043E\u043D\u0441\u043A", "\u0411\u0430\u0442\u0430\u0439\u0441\u043A", "\u041D\u043E\u0432\u043E\u0448\u0430\u0445\u0442\u0438\u043D\u0441\u043A", "\u041A\u0430\u043C\u0435\u043D\u0441\u043A-\u0428\u0430\u0445\u0442\u0438\u043D\u0441\u043A\u0438\u0439", "\u0410\u0437\u043E\u0432", "\u0411\u0435\u043B\u0430\u044F \u041A\u0430\u043B\u0438\u0442\u0432\u0430", "\u0413\u0443\u043A\u043E\u0432\u043E", "\u0421\u0430\u043B\u044C\u0441\u043A", "\u0410\u043A\u0441\u0430\u0439", "\u041C\u0438\u043B\u043B\u0435\u0440\u043E\u0432\u043E", "\u0417\u0435\u0440\u043D\u043E\u0433\u0440\u0430\u0434", "\u041A\u0440\u0430\u0441\u043D\u044B\u0439 \u0421\u0443\u043B\u0438\u043D", "\u0426\u0438\u043C\u043B\u044F\u043D\u0441\u043A", "\u041C\u043E\u0440\u043E\u0437\u043E\u0432\u0441\u043A", "\u0421\u0435\u043C\u0438\u043A\u0430\u0440\u0430\u043A\u043E\u0440\u0441\u043A", "\u041A\u043E\u043D\u0441\u0442\u0430\u043D\u0442\u0438\u043D\u043E\u0432\u0441\u043A", "\u041F\u0440\u043E\u043B\u0435\u0442\u0430\u0440\u0441\u043A", "\u0417\u0432\u0435\u0440\u0435\u0432\u043E"],
-  "\u0420\u044F\u0437\u0430\u043D\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0420\u044F\u0437\u0430\u043D\u044C", "\u041A\u0430\u0441\u0438\u043C\u043E\u0432", "\u0421\u043A\u043E\u043F\u0438\u043D", "\u0421\u0430\u0441\u043E\u0432\u043E", "\u041C\u0438\u0445\u0430\u0439\u043B\u043E\u0432", "\u0428\u0430\u0446\u043A", "\u0420\u044F\u0436\u0441\u043A", "\u0421\u043F\u0430\u0441-\u041A\u043B\u0435\u043F\u0438\u043A\u0438", "\u041A\u043E\u0440\u0430\u0431\u043B\u0438\u043D\u043E"],
-  "\u0421\u0430\u043C\u0430\u0440\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0421\u0430\u043C\u0430\u0440\u0430", "\u0422\u043E\u043B\u044C\u044F\u0442\u0442\u0438", "\u0421\u044B\u0437\u0440\u0430\u043D\u044C", "\u041D\u043E\u0432\u043E\u043A\u0443\u0439\u0431\u044B\u0448\u0435\u0432\u0441\u043A", "\u0427\u0430\u043F\u0430\u0435\u0432\u0441\u043A", "\u041E\u0442\u0440\u0430\u0434\u043D\u044B\u0439", "\u0416\u0438\u0433\u0443\u043B\u0451\u0432\u0441\u043A", "\u041F\u043E\u0445\u0432\u0438\u0441\u0442\u043D\u0435\u0432\u043E", "\u041A\u0438\u043D\u0435\u043B\u044C", "\u041E\u043A\u0442\u044F\u0431\u0440\u044C\u0441\u043A", "\u041D\u0435\u0444\u0442\u0435\u0433\u043E\u0440\u0441\u043A", "\u0411\u0435\u0437\u0435\u043D\u0447\u0443\u043A", "\u0411\u043E\u0433\u0430\u0442\u043E\u0435"],
-  "\u0421\u0430\u0440\u0430\u0442\u043E\u0432\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0421\u0430\u0440\u0430\u0442\u043E\u0432", "\u042D\u043D\u0433\u0435\u043B\u044C\u0441", "\u0411\u0430\u043B\u0430\u043A\u043E\u0432\u043E", "\u0411\u0430\u043B\u0430\u0448\u043E\u0432", "\u0412\u043E\u043B\u044C\u0441\u043A", "\u041F\u0443\u0433\u0430\u0447\u0451\u0432", "\u0420\u0442\u0438\u0449\u0435\u0432\u043E", "\u041C\u0430\u0440\u043A\u0441", "\u041A\u0440\u0430\u0441\u043D\u043E\u0430\u0440\u043C\u0435\u0439\u0441\u043A", "\u0410\u0442\u043A\u0430\u0440\u0441\u043A", "\u041F\u0435\u0442\u0440\u043E\u0432\u0441\u043A", "\u0425\u0432\u0430\u043B\u044B\u043D\u0441\u043A", "\u0410\u0440\u043A\u0430\u0434\u0430\u043A", "\u041A\u0430\u043B\u0438\u043D\u0438\u043D\u0441\u043A"],
-  "\u0421\u0430\u0445\u0430\u043B\u0438\u043D\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u042E\u0436\u043D\u043E-\u0421\u0430\u0445\u0430\u043B\u0438\u043D\u0441\u043A", "\u0425\u043E\u043B\u043C\u0441\u043A", "\u041A\u043E\u0440\u0441\u0430\u043A\u043E\u0432", "\u041E\u0445\u0430", "\u0410\u043B\u0435\u043A\u0441\u0430\u043D\u0434\u0440\u043E\u0432\u0441\u043A-\u0421\u0430\u0445\u0430\u043B\u0438\u043D\u0441\u043A\u0438\u0439", "\u041F\u043E\u0440\u043E\u043D\u0430\u0439\u0441\u043A", "\u0414\u043E\u043B\u0438\u043D\u0441\u043A", "\u041D\u0435\u0432\u0435\u043B\u044C\u0441\u043A", "\u0410\u043D\u0438\u0432\u0430"],
-  "\u0421\u0432\u0435\u0440\u0434\u043B\u043E\u0432\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0415\u043A\u0430\u0442\u0435\u0440\u0438\u043D\u0431\u0443\u0440\u0433", "\u041D\u0438\u0436\u043D\u0438\u0439 \u0422\u0430\u0433\u0438\u043B", "\u041A\u0430\u043C\u0435\u043D\u0441\u043A-\u0423\u0440\u0430\u043B\u044C\u0441\u043A\u0438\u0439", "\u041F\u0435\u0440\u0432\u043E\u0443\u0440\u0430\u043B\u044C\u0441\u043A", "\u0421\u0435\u0440\u043E\u0432", "\u041D\u043E\u0432\u043E\u0443\u0440\u0430\u043B\u044C\u0441\u043A", "\u0420\u0435\u0432\u0434\u0430", "\u0410\u0441\u0431\u0435\u0441\u0442", "\u0411\u0435\u0440\u0435\u0437\u043E\u0432\u0441\u043A\u0438\u0439", "\u0412\u0435\u0440\u0445\u043D\u044F\u044F \u041F\u044B\u0448\u043C\u0430", "\u041A\u0440\u0430\u0441\u043D\u043E\u0442\u0443\u0440\u044C\u0438\u043D\u0441\u043A", "\u041B\u0435\u0441\u043D\u043E\u0439", "\u041D\u0435\u0432\u044C\u044F\u043D\u0441\u043A", "\u0410\u0440\u0442\u0451\u043C\u043E\u0432\u0441\u043A\u0438\u0439", "\u0418\u0440\u0431\u0438\u0442", "\u041A\u0430\u0447\u043A\u0430\u043D\u0430\u0440", "\u041A\u0443\u0448\u0432\u0430", "\u041F\u043E\u043B\u0435\u0432\u0441\u043A\u043E\u0439", "\u0411\u043E\u0433\u0434\u0430\u043D\u043E\u0432\u0438\u0447", "\u041A\u0440\u0430\u0441\u043D\u043E\u0443\u0444\u0438\u043C\u0441\u043A", "\u0410\u043B\u0430\u043F\u0430\u0435\u0432\u0441\u043A", "\u0421\u0440\u0435\u0434\u043D\u0435\u0443\u0440\u0430\u043B\u044C\u0441\u043A", "\u0420\u0435\u0436", "\u0417\u0430\u0440\u0435\u0447\u043D\u044B\u0439", "\u0412\u0435\u0440\u0445\u043D\u044F\u044F \u0421\u0430\u043B\u0434\u0430", "\u041A\u0430\u043C\u044B\u0448\u043B\u043E\u0432", "\u041A\u0438\u0440\u043E\u0432\u0433\u0440\u0430\u0434", "\u0422\u0430\u0432\u0434\u0430", "\u0421\u0435\u0432\u0435\u0440\u043E\u0443\u0440\u0430\u043B\u044C\u0441\u043A", "\u0421\u0443\u0445\u043E\u0439 \u041B\u043E\u0433", "\u0410\u0440\u0430\u043C\u0438\u043B\u044C", "\u0414\u0435\u0433\u0442\u044F\u0440\u0441\u043A", "\u0412\u043E\u043B\u0447\u0430\u043D\u0441\u043A"],
-  "\u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u0421\u0435\u0432\u0435\u0440\u043D\u0430\u044F \u041E\u0441\u0435\u0442\u0438\u044F \u2014 \u0410\u043B\u0430\u043D\u0438\u044F": ["\u0412\u043B\u0430\u0434\u0438\u043A\u0430\u0432\u043A\u0430\u0437", "\u041C\u043E\u0437\u0434\u043E\u043A", "\u0411\u0435\u0441\u043B\u0430\u043D", "\u0410\u043B\u0430\u0433\u0438\u0440", "\u0410\u0440\u0434\u043E\u043D", "\u0414\u0438\u0433\u043E\u0440\u0430"],
-  "\u0421\u043C\u043E\u043B\u0435\u043D\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0421\u043C\u043E\u043B\u0435\u043D\u0441\u043A", "\u0412\u044F\u0437\u044C\u043C\u0430", "\u0420\u043E\u0441\u043B\u0430\u0432\u043B\u044C", "\u042F\u0440\u0446\u0435\u0432\u043E", "\u0414\u043E\u0440\u043E\u0433\u043E\u0431\u0443\u0436", "\u0421\u0430\u0444\u043E\u043D\u043E\u0432\u043E", "\u0414\u0435\u0441\u043D\u043E\u0433\u043E\u0440\u0441\u043A", "\u0413\u0430\u0433\u0430\u0440\u0438\u043D", "\u041F\u043E\u0447\u0438\u043D\u043E\u043A", "\u0414\u0435\u043C\u0438\u0434\u043E\u0432"],
-  "\u0421\u0442\u0430\u0432\u0440\u043E\u043F\u043E\u043B\u044C\u0441\u043A\u0438\u0439 \u043A\u0440\u0430\u0439": ["\u0421\u0442\u0430\u0432\u0440\u043E\u043F\u043E\u043B\u044C", "\u041F\u044F\u0442\u0438\u0433\u043E\u0440\u0441\u043A", "\u041A\u0438\u0441\u043B\u043E\u0432\u043E\u0434\u0441\u043A", "\u041D\u0435\u0432\u0438\u043D\u043D\u043E\u043C\u044B\u0441\u0441\u043A", "\u0415\u0441\u0441\u0435\u043D\u0442\u0443\u043A\u0438", "\u041C\u0438\u043D\u0435\u0440\u0430\u043B\u044C\u043D\u044B\u0435 \u0412\u043E\u0434\u044B", "\u0413\u0435\u043E\u0440\u0433\u0438\u0435\u0432\u0441\u043A", "\u0411\u0443\u0434\u0435\u043D\u043D\u043E\u0432\u0441\u043A", "\u041C\u0438\u0445\u0430\u0439\u043B\u043E\u0432\u0441\u043A", "\u0421\u0432\u0435\u0442\u043B\u043E\u0433\u0440\u0430\u0434", "\u041B\u0435\u0440\u043C\u043E\u043D\u0442\u043E\u0432", "\u0416\u0435\u043B\u0435\u0437\u043D\u043E\u0432\u043E\u0434\u0441\u043A", "\u0418\u0437\u043E\u0431\u0438\u043B\u044C\u043D\u044B\u0439", "\u041D\u043E\u0432\u043E\u043F\u0430\u0432\u043B\u043E\u0432\u0441\u043A", "\u0411\u043B\u0430\u0433\u043E\u0434\u0430\u0440\u043D\u044B\u0439", "\u0417\u0435\u043B\u0435\u043D\u043E\u043A\u0443\u043C\u0441\u043A", "\u041D\u0435\u0444\u0442\u0435\u043A\u0443\u043C\u0441\u043A", "\u0418\u043F\u0430\u0442\u043E\u0432\u043E"],
-  "\u0422\u0430\u043C\u0431\u043E\u0432\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0422\u0430\u043C\u0431\u043E\u0432", "\u041C\u0438\u0447\u0443\u0440\u0438\u043D\u0441\u043A", "\u0420\u0430\u0441\u0441\u043A\u0430\u0437\u043E\u0432\u043E", "\u041C\u043E\u0440\u0448\u0430\u043D\u0441\u043A", "\u041A\u043E\u0442\u043E\u0432\u0441\u043A", "\u0423\u0432\u0430\u0440\u043E\u0432\u043E", "\u0416\u0435\u0440\u0434\u0435\u0432\u043A\u0430"],
-  "\u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u0422\u0430\u0442\u0430\u0440\u0441\u0442\u0430\u043D": ["\u041A\u0430\u0437\u0430\u043D\u044C", "\u041D\u0430\u0431\u0435\u0440\u0435\u0436\u043D\u044B\u0435 \u0427\u0435\u043B\u043D\u044B", "\u041D\u0438\u0436\u043D\u0435\u043A\u0430\u043C\u0441\u043A", "\u0410\u043B\u044C\u043C\u0435\u0442\u044C\u0435\u0432\u0441\u043A", "\u0417\u0435\u043B\u0435\u043D\u043E\u0434\u043E\u043B\u044C\u0441\u043A", "\u0411\u0443\u0433\u0443\u043B\u044C\u043C\u0430", "\u0415\u043B\u0430\u0431\u0443\u0433\u0430", "\u041B\u0435\u043D\u0438\u043D\u043E\u0433\u043E\u0440\u0441\u043A", "\u0427\u0438\u0441\u0442\u043E\u043F\u043E\u043B\u044C", "\u0417\u0430\u0438\u043D\u0441\u043A", "\u041D\u0443\u0440\u043B\u0430\u0442", "\u0410\u0437\u043D\u0430\u043A\u0430\u0435\u0432\u043E", "\u0411\u0430\u0432\u043B\u044B", "\u041C\u0435\u043D\u0437\u0435\u043B\u0438\u043D\u0441\u043A", "\u0411\u0443\u0438\u043D\u0441\u043A", "\u0410\u0440\u0441\u043A", "\u041C\u0435\u043D\u0434\u0435\u043B\u0435\u0435\u0432\u0441\u043A", "\u0411\u043E\u043B\u0433\u0430\u0440", "\u0418\u043D\u043D\u043E\u043F\u043E\u043B\u0438\u0441", "\u0410\u0433\u0440\u044B\u0437", "\u041C\u0430\u043C\u0430\u0434\u044B\u0448"],
-  "\u0422\u0432\u0435\u0440\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0422\u0432\u0435\u0440\u044C", "\u0420\u0436\u0435\u0432", "\u0412\u044B\u0448\u043D\u0438\u0439 \u0412\u043E\u043B\u043E\u0447\u0451\u043A", "\u0422\u043E\u0440\u0436\u043E\u043A", "\u041A\u0438\u043C\u0440\u044B", "\u041A\u043E\u043D\u0430\u043A\u043E\u0432\u043E", "\u0411\u0435\u0436\u0435\u0446\u043A", "\u0423\u0434\u043E\u043C\u043B\u044F", "\u041A\u0430\u0448\u0438\u043D", "\u041D\u0435\u043B\u0438\u0434\u043E\u0432\u043E", "\u041E\u0441\u0442\u0430\u0448\u043A\u043E\u0432", "\u0411\u043E\u043B\u043E\u0433\u043E\u0435", "\u0417\u0430\u043F\u0430\u0434\u043D\u0430\u044F \u0414\u0432\u0438\u043D\u0430", "\u0410\u043D\u0434\u0440\u0435\u0430\u043F\u043E\u043B\u044C"],
-  "\u0422\u043E\u043C\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0422\u043E\u043C\u0441\u043A", "\u0421\u0435\u0432\u0435\u0440\u0441\u043A", "\u0421\u0442\u0440\u0435\u0436\u0435\u0432\u043E\u0439", "\u041A\u043E\u043B\u043F\u0430\u0448\u0435\u0432\u043E", "\u0410\u0441\u0438\u043D\u043E"],
-  "\u0422\u0443\u043B\u044C\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0422\u0443\u043B\u0430", "\u041D\u043E\u0432\u043E\u043C\u043E\u0441\u043A\u043E\u0432\u0441\u043A", "\u0414\u043E\u043D\u0441\u043A\u043E\u0439", "\u0410\u043B\u0435\u043A\u0441\u0438\u043D", "\u0429\u0451\u043A\u0438\u043D\u043E", "\u0415\u0444\u0440\u0435\u043C\u043E\u0432", "\u0411\u043E\u0433\u043E\u0440\u043E\u0434\u0438\u0446\u043A", "\u0411\u0435\u043B\u0451\u0432", "\u0423\u0437\u043B\u043E\u0432\u0430\u044F", "\u042F\u0441\u043D\u043E\u0433\u043E\u0440\u0441\u043A", "\u0421\u0443\u0432\u043E\u0440\u043E\u0432", "\u041A\u0438\u0440\u0435\u0435\u0432\u0441\u043A", "\u041A\u0438\u043C\u043E\u0432\u0441\u043A", "\u0411\u043E\u043B\u043E\u0445\u043E\u0432\u043E"],
-  "\u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u0422\u044B\u0432\u0430": ["\u041A\u044B\u0437\u044B\u043B", "\u0410\u043A-\u0414\u043E\u0432\u0443\u0440\u0430\u043A", "\u0428\u0430\u0433\u043E\u043D\u0430\u0440", "\u0427\u0430\u0434\u0430\u043D"],
-  "\u0422\u044E\u043C\u0435\u043D\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0422\u044E\u043C\u0435\u043D\u044C", "\u0422\u043E\u0431\u043E\u043B\u044C\u0441\u043A", "\u0418\u0448\u0438\u043C", "\u042F\u043B\u0443\u0442\u043E\u0440\u043E\u0432\u0441\u043A", "\u0417\u0430\u0432\u043E\u0434\u043E\u0443\u043A\u043E\u0432\u0441\u043A"],
-  "\u0423\u0434\u043C\u0443\u0440\u0442\u0441\u043A\u0430\u044F \u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430": ["\u0418\u0436\u0435\u0432\u0441\u043A", "\u0421\u0430\u0440\u0430\u043F\u0443\u043B", "\u0413\u043B\u0430\u0437\u043E\u0432", "\u0412\u043E\u0442\u043A\u0438\u043D\u0441\u043A", "\u041C\u043E\u0436\u0433\u0430", "\u041A\u0430\u043C\u0431\u0430\u0440\u043A\u0430"],
-  "\u0423\u043B\u044C\u044F\u043D\u043E\u0432\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0423\u043B\u044C\u044F\u043D\u043E\u0432\u0441\u043A", "\u0414\u0438\u043C\u0438\u0442\u0440\u043E\u0432\u0433\u0440\u0430\u0434", "\u0418\u043D\u0437\u0430", "\u0411\u0430\u0440\u044B\u0448", "\u041D\u043E\u0432\u043E\u0443\u043B\u044C\u044F\u043D\u043E\u0432\u0441\u043A"],
-  "\u0425\u0430\u0431\u0430\u0440\u043E\u0432\u0441\u043A\u0438\u0439 \u043A\u0440\u0430\u0439": ["\u0425\u0430\u0431\u0430\u0440\u043E\u0432\u0441\u043A", "\u041A\u043E\u043C\u0441\u043E\u043C\u043E\u043B\u044C\u0441\u043A-\u043D\u0430-\u0410\u043C\u0443\u0440\u0435", "\u0410\u043C\u0443\u0440\u0441\u043A", "\u0421\u043E\u0432\u0435\u0442\u0441\u043A\u0430\u044F \u0413\u0430\u0432\u0430\u043D\u044C", "\u041D\u0438\u043A\u043E\u043B\u0430\u0435\u0432\u0441\u043A-\u043D\u0430-\u0410\u043C\u0443\u0440\u0435", "\u0411\u0438\u043A\u0438\u043D", "\u0412\u044F\u0437\u0435\u043C\u0441\u043A\u0438\u0439"],
-  "\u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u0425\u0430\u043A\u0430\u0441\u0438\u044F": ["\u0410\u0431\u0430\u043A\u0430\u043D", "\u0427\u0435\u0440\u043D\u043E\u0433\u043E\u0440\u0441\u043A", "\u0421\u0430\u044F\u043D\u043E\u0433\u043E\u0440\u0441\u043A", "\u0410\u0431\u0430\u0437\u0430", "\u0421\u043E\u0440\u0441\u043A"],
-  "\u0425\u0430\u043D\u0442\u044B-\u041C\u0430\u043D\u0441\u0438\u0439\u0441\u043A\u0438\u0439 \u0430\u0432\u0442\u043E\u043D\u043E\u043C\u043D\u044B\u0439 \u043E\u043A\u0440\u0443\u0433": ["\u0421\u0443\u0440\u0433\u0443\u0442", "\u041D\u0438\u0436\u043D\u0435\u0432\u0430\u0440\u0442\u043E\u0432\u0441\u043A", "\u0425\u0430\u043D\u0442\u044B-\u041C\u0430\u043D\u0441\u0438\u0439\u0441\u043A", "\u041D\u0435\u0444\u0442\u0435\u044E\u0433\u0430\u043D\u0441\u043A", "\u041D\u044F\u0433\u0430\u043D\u044C", "\u041C\u0435\u0433\u0438\u043E\u043D", "\u041A\u043E\u0433\u0430\u043B\u044B\u043C", "\u0420\u0430\u0434\u0443\u0436\u043D\u044B\u0439", "\u0423\u0440\u0430\u0439", "\u041B\u0430\u043D\u0433\u0435\u043F\u0430\u0441", "\u041F\u044B\u0442\u044C-\u042F\u0445", "\u042E\u0433\u043E\u0440\u0441\u043A", "\u041F\u043E\u043A\u0430\u0447\u0438", "\u0411\u0435\u043B\u043E\u044F\u0440\u0441\u043A\u0438\u0439", "\u0421\u043E\u0432\u0435\u0442\u0441\u043A\u0438\u0439"],
-  "\u0427\u0435\u043B\u044F\u0431\u0438\u043D\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u0427\u0435\u043B\u044F\u0431\u0438\u043D\u0441\u043A", "\u041C\u0430\u0433\u043D\u0438\u0442\u043E\u0433\u043E\u0440\u0441\u043A", "\u0417\u043B\u0430\u0442\u043E\u0443\u0441\u0442", "\u041C\u0438\u0430\u0441\u0441", "\u041A\u043E\u043F\u0435\u0439\u0441\u043A", "\u041E\u0437\u0451\u0440\u0441\u043A", "\u0421\u043D\u0435\u0436\u0438\u043D\u0441\u043A", "\u0422\u0440\u043E\u0438\u0446\u043A", "\u0423\u0441\u0442\u044C-\u041A\u0430\u0442\u0430\u0432", "\u0427\u0435\u0431\u0430\u0440\u043A\u0443\u043B\u044C", "\u0421\u0430\u0442\u043A\u0430", "\u042E\u0436\u043D\u043E\u0443\u0440\u0430\u043B\u044C\u0441\u043A", "\u041A\u043E\u0440\u043A\u0438\u043D\u043E", "\u041A\u044B\u0448\u0442\u044B\u043C", "\u0410\u0448\u0430", "\u0422\u0440\u0451\u0445\u0433\u043E\u0440\u043D\u044B\u0439", "\u041A\u0430\u0441\u043B\u0438", "\u0412\u0435\u0440\u0445\u043D\u0438\u0439 \u0423\u0444\u0430\u043B\u0435\u0439", "\u041A\u0430\u0440\u0430\u0431\u0430\u0448", "\u0415\u043C\u0430\u043D\u0436\u0435\u043B\u0438\u043D\u0441\u043A", "\u041F\u043B\u0430\u0441\u0442", "\u041A\u0430\u0442\u0430\u0432-\u0418\u0432\u0430\u043D\u043E\u0432\u0441\u043A", "\u041D\u044F\u0437\u0435\u043F\u0435\u0442\u0440\u043E\u0432\u0441\u043A", "\u041C\u0438\u043D\u044C\u044F\u0440"],
-  "\u0427\u0435\u0447\u0435\u043D\u0441\u043A\u0430\u044F \u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430": ["\u0413\u0440\u043E\u0437\u043D\u044B\u0439", "\u0413\u0443\u0434\u0435\u0440\u043C\u0435\u0441", "\u0423\u0440\u0443\u0441-\u041C\u0430\u0440\u0442\u0430\u043D", "\u0428\u0430\u043B\u0438", "\u0410\u0440\u0433\u0443\u043D"],
-  "\u0427\u0443\u0432\u0430\u0448\u0441\u043A\u0430\u044F \u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430": ["\u0427\u0435\u0431\u043E\u043A\u0441\u0430\u0440\u044B", "\u041D\u043E\u0432\u043E\u0447\u0435\u0431\u043E\u043A\u0441\u0430\u0440\u0441\u043A", "\u041A\u0430\u043D\u0430\u0448", "\u0410\u043B\u0430\u0442\u044B\u0440\u044C", "\u0428\u0443\u043C\u0435\u0440\u043B\u044F", "\u0426\u0438\u0432\u0438\u043B\u044C\u0441\u043A", "\u041C\u0430\u0440\u0438\u0438\u043D\u0441\u043A\u0438\u0439 \u041F\u043E\u0441\u0430\u0434"],
-  "\u0427\u0443\u043A\u043E\u0442\u0441\u043A\u0438\u0439 \u0430\u0432\u0442\u043E\u043D\u043E\u043C\u043D\u044B\u0439 \u043E\u043A\u0440\u0443\u0433": ["\u0410\u043D\u0430\u0434\u044B\u0440\u044C"],
-  "\u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u0421\u0430\u0445\u0430 (\u042F\u043A\u0443\u0442\u0438\u044F)": ["\u042F\u043A\u0443\u0442\u0441\u043A", "\u041C\u0438\u0440\u043D\u044B\u0439", "\u041D\u0435\u0440\u044E\u043D\u0433\u0440\u0438", "\u0410\u043B\u0434\u0430\u043D", "\u041B\u0435\u043D\u0441\u043A", "\u041D\u044E\u0440\u0431\u0430", "\u041F\u043E\u043A\u0440\u043E\u0432\u0441\u043A"],
-  "\u042F\u043C\u0430\u043B\u043E-\u041D\u0435\u043D\u0435\u0446\u043A\u0438\u0439 \u0430\u0432\u0442\u043E\u043D\u043E\u043C\u043D\u044B\u0439 \u043E\u043A\u0440\u0443\u0433": ["\u041D\u043E\u0432\u044B\u0439 \u0423\u0440\u0435\u043D\u0433\u043E\u0439", "\u041D\u043E\u044F\u0431\u0440\u044C\u0441\u043A", "\u0421\u0430\u043B\u0435\u0445\u0430\u0440\u0434", "\u041D\u0430\u0434\u044B\u043C", "\u041C\u0443\u0440\u0430\u0432\u043B\u0435\u043D\u043A\u043E", "\u041B\u0430\u0431\u044B\u0442\u043D\u0430\u043D\u0433\u0438", "\u0413\u0443\u0431\u043A\u0438\u043D\u0441\u043A\u0438\u0439", "\u0422\u0430\u0440\u043A\u043E-\u0421\u0430\u043B\u0435"],
-  "\u042F\u0440\u043E\u0441\u043B\u0430\u0432\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C": ["\u042F\u0440\u043E\u0441\u043B\u0430\u0432\u043B\u044C", "\u0420\u044B\u0431\u0438\u043D\u0441\u043A", "\u041F\u0435\u0440\u0435\u0441\u043B\u0430\u0432\u043B\u044C-\u0417\u0430\u043B\u0435\u0441\u0441\u043A\u0438\u0439", "\u0422\u0443\u0442\u0430\u0435\u0432", "\u0423\u0433\u043B\u0438\u0447", "\u0420\u043E\u0441\u0442\u043E\u0432", "\u0413\u0430\u0432\u0440\u0438\u043B\u043E\u0432-\u042F\u043C", "\u0414\u0430\u043D\u0438\u043B\u043E\u0432", "\u041C\u044B\u0448\u043A\u0438\u043D"],
-  "\u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u0418\u043D\u0433\u0443\u0448\u0435\u0442\u0438\u044F": ["\u041C\u0430\u0433\u0430\u0441", "\u041D\u0430\u0437\u0440\u0430\u043D\u044C", "\u041C\u0430\u043B\u0433\u043E\u0431\u0435\u043A", "\u041A\u0430\u0440\u0430\u0431\u0443\u043B\u0430\u043A"],
-  "\u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u041A\u0440\u044B\u043C": ["\u0421\u0438\u043C\u0444\u0435\u0440\u043E\u043F\u043E\u043B\u044C", "\u041A\u0435\u0440\u0447\u044C", "\u0415\u0432\u043F\u0430\u0442\u043E\u0440\u0438\u044F", "\u042F\u043B\u0442\u0430", "\u0424\u0435\u043E\u0434\u043E\u0441\u0438\u044F", "\u0414\u0436\u0430\u043D\u043A\u043E\u0439", "\u0410\u043B\u0443\u0448\u0442\u0430", "\u0411\u0430\u0445\u0447\u0438\u0441\u0430\u0440\u0430\u0439", "\u0421\u0430\u043A\u0438", "\u041A\u0440\u0430\u0441\u043D\u043E\u043F\u0435\u0440\u0435\u043A\u043E\u043F\u0441\u043A", "\u0410\u0440\u043C\u044F\u043D\u0441\u043A", "\u0421\u0443\u0434\u0430\u043A"]
-};
-var TOP_CITIES = [
-  "\u041C\u043E\u0441\u043A\u0432\u0430",
-  "\u0421\u0430\u043D\u043A\u0442-\u041F\u0435\u0442\u0435\u0440\u0431\u0443\u0440\u0433",
-  "\u041D\u043E\u0432\u043E\u0441\u0438\u0431\u0438\u0440\u0441\u043A",
-  "\u0415\u043A\u0430\u0442\u0435\u0440\u0438\u043D\u0431\u0443\u0440\u0433",
-  "\u041A\u0430\u0437\u0430\u043D\u044C",
-  "\u041D\u0438\u0436\u043D\u0438\u0439 \u041D\u043E\u0432\u0433\u043E\u0440\u043E\u0434",
-  "\u041A\u0440\u0430\u0441\u043D\u043E\u044F\u0440\u0441\u043A",
-  "\u0427\u0435\u043B\u044F\u0431\u0438\u043D\u0441\u043A",
-  "\u0421\u0430\u043C\u0430\u0440\u0430",
-  "\u0423\u0444\u0430",
-  "\u0420\u043E\u0441\u0442\u043E\u0432-\u043D\u0430-\u0414\u043E\u043D\u0443",
-  "\u041A\u0440\u0430\u0441\u043D\u043E\u0434\u0430\u0440",
-  "\u041E\u043C\u0441\u043A",
-  "\u0412\u043E\u0440\u043E\u043D\u0435\u0436",
-  "\u041F\u0435\u0440\u043C\u044C",
-  "\u0412\u043E\u043B\u0433\u043E\u0433\u0440\u0430\u0434",
-  "\u0421\u0430\u0440\u0430\u0442\u043E\u0432",
-  "\u0422\u044E\u043C\u0435\u043D\u044C",
-  "\u0422\u043E\u043B\u044C\u044F\u0442\u0442\u0438",
-  "\u0418\u0436\u0435\u0432\u0441\u043A",
-  "\u0411\u0430\u0440\u043D\u0430\u0443\u043B",
-  "\u0423\u043B\u044C\u044F\u043D\u043E\u0432\u0441\u043A",
-  "\u0418\u0440\u043A\u0443\u0442\u0441\u043A",
-  "\u0425\u0430\u0431\u0430\u0440\u043E\u0432\u0441\u043A",
-  "\u042F\u0440\u043E\u0441\u043B\u0430\u0432\u043B\u044C",
-  "\u0412\u043B\u0430\u0434\u0438\u0432\u043E\u0441\u0442\u043E\u043A",
-  "\u041C\u0430\u0445\u0430\u0447\u043A\u0430\u043B\u0430",
-  "\u0422\u043E\u043C\u0441\u043A",
-  "\u041E\u0440\u0435\u043D\u0431\u0443\u0440\u0433",
-  "\u041A\u0435\u043C\u0435\u0440\u043E\u0432\u043E",
-  "\u041D\u043E\u0432\u043E\u043A\u0443\u0437\u043D\u0435\u0446\u043A",
-  "\u0420\u044F\u0437\u0430\u043D\u044C",
-  "\u0410\u0441\u0442\u0440\u0430\u0445\u0430\u043D\u044C",
-  "\u041D\u0430\u0431\u0435\u0440\u0435\u0436\u043D\u044B\u0435 \u0427\u0435\u043B\u043D\u044B",
-  "\u041F\u0435\u043D\u0437\u0430",
-  "\u041B\u0438\u043F\u0435\u0446\u043A",
-  "\u041A\u0438\u0440\u043E\u0432",
-  "\u0427\u0435\u0431\u043E\u043A\u0441\u0430\u0440\u044B",
-  "\u0422\u0443\u043B\u0430",
-  "\u041A\u0430\u043B\u0438\u043D\u0438\u043D\u0433\u0440\u0430\u0434",
-  "\u0411\u0430\u043B\u0430\u0448\u0438\u0445\u0430",
-  "\u041A\u0443\u0440\u0441\u043A",
-  "\u0421\u0435\u0432\u0430\u0441\u0442\u043E\u043F\u043E\u043B\u044C",
-  "\u0423\u043B\u0430\u043D-\u0423\u0434\u044D",
-  "\u0421\u0442\u0430\u0432\u0440\u043E\u043F\u043E\u043B\u044C",
-  "\u0421\u043E\u0447\u0438",
-  "\u0422\u0432\u0435\u0440\u044C",
-  "\u041C\u0430\u0433\u043D\u0438\u0442\u043E\u0433\u043E\u0440\u0441\u043A",
-  "\u0418\u0432\u0430\u043D\u043E\u0432\u043E",
-  "\u0411\u0440\u044F\u043D\u0441\u043A",
-  "\u0411\u0435\u043B\u0433\u043E\u0440\u043E\u0434",
-  "\u0421\u0443\u0440\u0433\u0443\u0442",
-  "\u0412\u043B\u0430\u0434\u0438\u043C\u0438\u0440",
-  "\u041D\u0438\u0436\u043D\u0438\u0439 \u0422\u0430\u0433\u0438\u043B",
-  "\u0410\u0440\u0445\u0430\u043D\u0433\u0435\u043B\u044C\u0441\u043A",
-  "\u0427\u0438\u0442\u0430",
-  "\u0421\u0438\u043C\u0444\u0435\u0440\u043E\u043F\u043E\u043B\u044C",
-  "\u041A\u0430\u043B\u0443\u0433\u0430",
-  "\u0421\u043C\u043E\u043B\u0435\u043D\u0441\u043A",
-  "\u0412\u043E\u043B\u0436\u0441\u043A\u0438\u0439",
-  "\u041A\u0443\u0440\u0433\u0430\u043D",
-  "\u041E\u0440\u0451\u043B",
-  "\u0427\u0435\u0440\u0435\u043F\u043E\u0432\u0435\u0446",
-  "\u0412\u043E\u043B\u043E\u0433\u0434\u0430",
-  "\u0412\u043B\u0430\u0434\u0438\u043A\u0430\u0432\u043A\u0430\u0437",
-  "\u0421\u0430\u0440\u0430\u043D\u0441\u043A",
-  "\u041C\u0443\u0440\u043C\u0430\u043D\u0441\u043A",
-  "\u042F\u043A\u0443\u0442\u0441\u043A",
-  "\u041F\u043E\u0434\u043E\u043B\u044C\u0441\u043A",
-  "\u0413\u0440\u043E\u0437\u043D\u044B\u0439"
-];
-
-// server/cities.ts
-var CITIES = Object.entries(CITIES_BY_REGION).flatMap(
-  ([region, names]) => names.map((name) => {
-    const idx = TOP_CITIES.indexOf(name);
-    return { id: `${name}|${region}`, name, region, n: norm(name), rank: idx === -1 ? 999 : idx };
-  })
-);
-var BY_ID = new Map(CITIES.map((c) => [c.id, c]));
-var findCity = (id) => BY_ID.get(id) ?? null;
-var EN = "qwertyuiop[]asdfghjkl;'zxcvbnm,.`";
-var RU = "\u0439\u0446\u0443\u043A\u0435\u043D\u0433\u0448\u0449\u0437\u0445\u044A\u0444\u044B\u0432\u0430\u043F\u0440\u043E\u043B\u0434\u0436\u044D\u044F\u0447\u0441\u043C\u0438\u0442\u044C\u0431\u044E\u0451";
-var LAYOUT = new Map([...EN].map((ch, i) => [ch, RU[i]]));
-var fixLayout = (s) => [...s.toLowerCase()].map((ch) => LAYOUT.get(ch) ?? ch).join("");
-function osa(a, b) {
-  const al = a.length;
-  const bl = b.length;
-  if (Math.abs(al - bl) > 2) return 3;
-  const d = Array.from({ length: al + 1 }, () => new Array(bl + 1).fill(0));
-  for (let i = 0; i <= al; i++) d[i][0] = i;
-  for (let j = 0; j <= bl; j++) d[0][j] = j;
-  for (let i = 1; i <= al; i++) {
-    for (let j = 1; j <= bl; j++) {
-      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
-      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
-    }
-  }
-  return d[al][bl];
-}
-function score(n, v) {
-  if (n === v) return 80;
-  if (n.startsWith(v)) return 80;
-  const words = n.split(" ");
-  if (words.some((w) => w.startsWith(v))) return 60;
-  if (n.includes(v)) return 40;
-  if (v.length >= 4) {
-    const maxEdits = v.length >= 7 ? 2 : 1;
-    const close = (target) => {
-      for (const len of [v.length, v.length + 1, v.length - 1]) if (osa(v, target.slice(0, len)) <= maxEdits) return true;
-      return false;
-    };
-    if (close(n)) return 30;
-    if (words.some(close)) return 25;
-  }
-  return 0;
-}
-function searchCities(q, limit2 = 8) {
-  const base = norm(q);
-  const out = (cs) => cs.slice(0, limit2).map(({ id, name, region }) => ({ id, name, region }));
-  if (!base) return out(CITIES.filter((c) => c.rank < 999).sort((a, b) => a.rank - b.rank));
-  const variants = /* @__PURE__ */ new Set([base, norm(fixLayout(q))]);
-  const scored = [];
-  for (const c of CITIES) {
-    let s = 0;
-    for (const v of variants) s = Math.max(s, score(c.n, v));
-    if (s) scored.push({ c, s });
-  }
-  const hasStrong = scored.some((x) => x.s >= 40);
-  const list = hasStrong ? scored.filter((x) => x.s >= 40) : scored;
-  list.sort((a, b) => b.s - a.s || a.c.rank - b.c.rank || a.c.name.localeCompare(b.c.name, "ru"));
-  return out(list.map((x) => x.c));
-}
 
 // server/cron.ts
 async function cronHandler(req, res) {
@@ -5348,6 +5292,7 @@ api.get("/config", h4(async (_req, res) => {
     supportUsername: config.supportUsername,
     plans: await getPlans(),
     tokenPacks: loadTokenPacks(),
+    demo: { maps: false, tg: false },
     adminUsername: config.adminUsername || void 0
   });
 }));
@@ -5516,10 +5461,6 @@ api.post("/search/maps", requireAuth, h4(async (req, res) => {
   if (!await gate(req, res)) return;
   const subscribed = isSubscribed(req.user);
   if (!subscribed && await hasUsedTrial(req.user.id, "maps")) return void trialUsed(res);
-  if (subscribed) {
-    const feats = await getActiveFeatures(req.user);
-    if (!feats.includes("cards")) return void res.status(403).json({ error: "plan", message: "\u041F\u0430\u0440\u0441\u0438\u043D\u0433 \u043A\u0430\u0440\u0442 \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D \u043D\u0430 \u0432\u0430\u0448\u0435\u043C \u0442\u0430\u0440\u0438\u0444\u0435." });
-  }
   if (subscribed && !await rateLimit(`maps-cooldown:${req.user.id}`, 1, parseCooldownMs)) {
     return void res.status(429).json({ error: "cooldown", message: "\u0421\u043B\u0435\u0434\u0443\u044E\u0449\u0438\u0439 \u043F\u0430\u0440\u0441\u0438\u043D\u0433 \u0431\u0443\u0434\u0435\u0442 \u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D \u0447\u0435\u0440\u0435\u0437 6 \u0447\u0430\u0441\u043E\u0432 \u043F\u043E\u0441\u043B\u0435 \u043F\u0440\u0435\u0434\u044B\u0434\u0443\u0449\u0435\u0433\u043E \u0437\u0430\u043F\u0443\u0441\u043A\u0430." });
   }
@@ -5692,10 +5633,6 @@ api.post("/search/tg", requireAuth, h4(async (req, res) => {
   if (!await gate(req, res)) return;
   const subscribed = isSubscribed(req.user);
   if (!subscribed && await hasUsedTrial(req.user.id, "tg")) return void trialUsed(res);
-  if (subscribed) {
-    const feats = await getActiveFeatures(req.user);
-    if (!feats.includes("telegram")) return void res.status(403).json({ error: "plan", message: "Telegram-\u043F\u043E\u0438\u0441\u043A \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D \u043D\u0430 \u0432\u0430\u0448\u0435\u043C \u0442\u0430\u0440\u0438\u0444\u0435." });
-  }
   try {
     const result = await searchTg(phrase, days, true);
     const stats = { ...result.stats };
@@ -5776,12 +5713,6 @@ api.post("/payments/request", requireAuth, h4(async (req, res) => {
   const plan = pack ? void 0 : plans.find((p) => p.id === String(req.body?.planId || ""));
   if (!pack && !plan) return void res.status(400).json({ error: "bad_plan", message: "\u041D\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043D\u044B\u0439 \u0442\u0430\u0440\u0438\u0444" });
   const u = req.user;
-  if (pack) {
-    const feats = await getActiveFeatures(u);
-    if (!feats.includes("fracs_ai") && !feats.includes("ai")) {
-      return void res.status(402).json({ error: "ultra_required", message: "\u041F\u0430\u043A\u0435\u0442\u044B \u0442\u043E\u043A\u0435\u043D\u043E\u0432 Fracs AI \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u044B \u0442\u043E\u043B\u044C\u043A\u043E \u043D\u0430 \u0442\u0430\u0440\u0438\u0444\u0435 Ultra." });
-    }
-  }
   const whoLabel = u.tgId != null ? `${u.username ? "@" + u.username : u.firstName} (id ${u.tgId})` : `${u.email || u.firstName} (\u043F\u043E\u0447\u0442\u0430)`;
   const targetGrant = u.tgId != null ? String(u.tgId) : u.email || u.id;
   if (config.adminTgId > 0) {

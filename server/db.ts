@@ -225,50 +225,31 @@ export const isSubscribed = (u: User) => !!u.subscriptionUntil && Date.parse(u.s
 export async function getActiveFeatures(u: User): Promise<string[]> {
   if (isAdminTg(u.tgId)) return [...ALL_FEATURES];
   if (!isSubscribed(u)) return [];
-  const startFeatures = [...(PLANS.find((p) => p.id === 'start')?.features ?? ['base', 'telegram', 'cards'])];
-  if (!u.planId) return startFeatures;
+  if (!u.planId) return ['start'];   // подписчик без тарифа (legacy / /grant без planId) — даём Start, не пустой 'base'
   const plans = await getPlans();
   // Подписки, купленные до перехода на Start/PRO/Ultra: month/quarter = уровень Start.
   const planId = u.planId === 'month' || u.planId === 'quarter' ? 'start' : u.planId;
   const plan = plans.find((p) => p.id === planId);
-  return plan?.features ? [...plan.features] : startFeatures;
+  return plan?.features ?? ['start'];   // неизвестный/устаревший planId — тоже Start (не пустой base)
 }
 
 export async function extendSubscription(userId: string, days: number, planId?: string): Promise<User> {
   const u = await getUser(userId);
   if (!u) throw new Error('user not found');
   if (isAdminTg(u.tgId)) return u; // админу продлевать нечего
-  const plans = await getPlans();
-  const rawCurId = u.planId === 'month' || u.planId === 'quarter' ? 'start' : (u.planId || 'start');
-  const nextPlanId = planId === 'month' || planId === 'quarter' ? 'start' : (planId ?? rawCurId);
-  const now = Date.now();
-  let base = now;
-  if (isSubscribed(u)) {
-    const remMs = Math.max(0, Date.parse(u.subscriptionUntil!) - now);
-    if (!planId || rawCurId === nextPlanId) {
-      base = now + remMs;
-    } else {
-      const curPlan = plans.find((p) => p.id === rawCurId) ?? PLANS.find((p) => p.id === 'start')!;
-      const nextPlan = plans.find((p) => p.id === nextPlanId);
-      const curRate = curPlan.days > 0 ? curPlan.priceRub / curPlan.days : 0;
-      const nextRate = nextPlan && nextPlan.days > 0 ? nextPlan.priceRub / nextPlan.days : 0;
-      const convertedMs = curRate > 0 && nextRate > 0 ? remMs * (curRate / nextRate) : 0;
-      base = now + Math.max(0, convertedMs);
-    }
-  }
+  const base = isSubscribed(u) ? Date.parse(u.subscriptionUntil!) : Date.now();
   const until = new Date(base + days * 86400000).toISOString();
+  const nextPlanId = planId ?? u.planId ?? 'start';   // Б1: без тарифа — Start, не null (иначе features=['base'], ничего не работает)
 
   if (useSupabase) {
     const patch: Record<string, unknown> = { subscription_until: until };
-    if (planId !== undefined || !u.planId) patch.plan_id = nextPlanId;
+    if (planId !== undefined) patch.plan_id = nextPlanId;
     const r = await sb().from('users').update(patch).eq('id', userId).select('*').single();
-    await resetRateLimit(`maps-cooldown:${userId}`);
     return userOf(check(r, 'extendSubscription'));
   }
 
   const updated: User = { ...u, subscriptionUntil: until, planId: nextPlanId };
   memUsers.set(userId, updated);
-  await resetRateLimit(`maps-cooldown:${userId}`);
   return withAdmin({ ...updated });
 }
 
@@ -612,16 +593,6 @@ export async function rateLimit(key: string, max: number, windowMs: number, fail
   return true;
 }
 
-export async function resetRateLimit(key: string): Promise<void> {
-  if (useSupabase) {
-    try {
-      await sb().from('rate_limits').delete().eq('key', key);
-    } catch {}
-    return;
-  }
-  memLimits.delete(key);
-}
-
 /** Потребляет `cost` единиц сложности из оконного бюджета `key` (таблица `rate_limits`).
  *  Позволяет оценивать лимит Fracs AI по сложности задачи, а не плоским числом запросов. */
 export async function consumeBudgetWindow(
@@ -813,8 +784,6 @@ export async function demoCreate(userId: string, html: string, slug?: string): P
       if (r.error) throw new Error(`[db] demoCreate: ${r.error.message}`);
       return want;
     }
-    const ex = memDemos.get(want);
-    if (ex && Date.now() - ex.at < DEMO_TTL_DAYS * 86400_000 && ex.userId !== userId) throw new Error('slug_taken');
     memDemos.set(want, { userId, html, at: Date.now() });
     return want;
   }
@@ -889,17 +858,6 @@ export async function cardSave(userId: string, data: any): Promise<string> {
   }
   memCards.set(id, { id, userId, createdAt: new Date().toISOString(), data, postcardData: null, demoSlug: null, postcardBuilt: false });
   return id;
-}
-
-export async function cardCount(userId: string): Promise<number> {
-  if (useSupabase) {
-    const r = await sb().from('cards').select('id', { count: 'exact', head: true }).eq('user_id', userId);
-    if (r.error) throw new Error(`[db] cardCount: ${r.error.message}`);
-    return r.count ?? 0;
-  }
-  let n = 0;
-  for (const c of memCards.values()) if (c.userId === userId) n++;
-  return n;
 }
 
 export async function cardList(userId: string): Promise<CardRecord[]> {
@@ -1039,14 +997,7 @@ export async function ping(): Promise<boolean> {
 
 /* ── тарифы (редактируются через админку в Telegram) ── */
 
-function enforcePlanFeatures(list: Plan[]): Plan[] {
-  return list.map((p) => {
-    const codePlan = PLANS.find((d) => d.id === p.id);
-    return codePlan ? { ...p, features: [...(codePlan.features ?? [])] } : { ...p, features: [] };
-  });
-}
-
-const clonePlans = (list: Plan[]): Plan[] => enforcePlanFeatures(list);
+const clonePlans = (list: Plan[]): Plan[] => list.map((p) => ({ ...p }));
 const PLANS_FILE = path.join(process.cwd(), 'data', 'plans.json');
 
 let memPlans: Plan[] | null = null;
@@ -1057,8 +1008,8 @@ function loadLocalPlans(): Plan[] {
     if (fs.existsSync(PLANS_FILE)) {
       const parsed = JSON.parse(fs.readFileSync(PLANS_FILE, 'utf-8'));
       if (Array.isArray(parsed) && parsed.length) {
-        memPlans = clonePlans(parsed);
-        return clonePlans(memPlans);
+        memPlans = parsed;
+        return clonePlans(parsed);
       }
     }
   } catch {
@@ -1072,7 +1023,7 @@ function saveLocalPlans(plans: Plan[]) {
   memPlans = clonePlans(plans);
   try {
     fs.mkdirSync(path.dirname(PLANS_FILE), { recursive: true });
-    fs.writeFileSync(PLANS_FILE, JSON.stringify(memPlans, null, 2), 'utf-8');
+    fs.writeFileSync(PLANS_FILE, JSON.stringify(plans, null, 2), 'utf-8');
   } catch {
     /* read-only fs (e.g. serverless) — остаётся в памяти */
   }
@@ -1094,17 +1045,42 @@ export async function getPlans(): Promise<Plan[]> {
 }
 
 export async function savePlans(plans: Plan[]): Promise<void> {
-  const canonical = clonePlans(plans);
-  saveLocalPlans(canonical);
+  saveLocalPlans(plans);
   if (useSupabase) {
     const r = await sb()
       .from('app_settings')
-      .upsert({ key: 'plans', value: canonical, updated_at: new Date().toISOString() }, { onConflict: 'key' });
+      .upsert({ key: 'plans', value: plans, updated_at: new Date().toISOString() }, { onConflict: 'key' });
     if (r.error) {
       console.warn('[db] savePlans supabase:', r.error.message);
     }
   }
 }
+
+/* ── общие key/value-настройки (app_settings): подарки, звёзды и т.п. ── */
+
+export async function settingsGet<T = any>(key: string): Promise<T | null> {
+  if (!useSupabase) return (localSettings.get(key) ?? null) as T | null;
+  try {
+    const r = await sb().from('app_settings').select('value').eq('key', key).maybeSingle();
+    if (!r.error && r.data?.value != null) return r.data.value as T;
+  } catch {
+    /* таблица может быть ещё не создана */
+  }
+  return null;
+}
+
+export async function settingsSet(key: string, value: unknown): Promise<void> {
+  if (useSupabase) {
+    const r = await sb()
+      .from('app_settings')
+      .upsert({ key, value, updated_at: new Date().toISOString() }, { onConflict: 'key' });
+    if (r.error) console.warn(`[db] settingsSet(${key}):`, r.error.message);
+    return;
+  }
+  localSettings.set(key, value);
+}
+
+const localSettings = new Map<string, unknown>();
 
 export async function findPlan(idOrIndex: string): Promise<Plan | null> {
   const plans = await getPlans();
@@ -1123,13 +1099,13 @@ export async function updatePlan(
   const plans = await getPlans();
   const target = await findPlan(idOrIndex);
   if (!target) return null;
-  const next = clonePlans(plans.map((p) => {
+  const next = plans.map((p) => {
     if (p.id !== target.id) return p;
     const updated: Plan = { ...p, ...patch };
     if (!updated.description) delete updated.description;
     if (!updated.badge) delete updated.badge;
     return updated;
-  }));
+  });
   await savePlans(next);
   return next.find((p) => p.id === target.id) ?? null;
 }
@@ -1138,97 +1114,6 @@ export async function resetPlans(): Promise<Plan[]> {
   const defaults = clonePlans(PLANS);
   await savePlans(defaults);
   return defaults;
-}
-
-/* ── блок «Обучение» на лендинге («Поток V2» + бесплатный видеообзор).
-   Цена и ссылки на видеообзор редактируются из админки; хранятся в app_settings
-   (key 'education'), для работы без БД — fallback в data/education.json. ── */
-
-export type Education = {
-  priceRub: number;
-  oldPriceRub: number;
-  links: { vk: string; rutube: string; youtube: string };
-};
-
-const EDUCATION_DEFAULT: Education = { priceRub: 879, oldPriceRub: 1380, links: { vk: '', rutube: '', youtube: '' } };
-const EDUCATION_FILE = path.join(process.cwd(), 'data', 'education.json');
-let memEducation: Education | null = null;
-
-/** Только http(s)-ссылки (никаких javascript:/data:). Без схемы — добавляем https://. */
-function cleanVideoUrl(v: unknown): string {
-  const s = String(v ?? '').trim().slice(0, 500);
-  if (!s) return '';
-  const withProto = /^https?:\/\//i.test(s) ? s : /^[a-z][a-z0-9+.-]*:/i.test(s) ? '' : 'https://' + s;
-  if (!withProto) return '';
-  try {
-    const u = new URL(withProto);
-    return u.protocol === 'http:' || u.protocol === 'https:' ? u.toString() : '';
-  } catch {
-    return '';
-  }
-}
-
-function normalizeEducation(raw: any): Education {
-  const price = Math.round(Number(raw?.priceRub));
-  const old = Math.round(Number(raw?.oldPriceRub));
-  const links = raw?.links ?? {};
-  return {
-    priceRub: Number.isFinite(price) && price >= 0 ? Math.min(price, 10_000_000) : EDUCATION_DEFAULT.priceRub,
-    oldPriceRub: Number.isFinite(old) && old >= 0 ? Math.min(old, 10_000_000) : EDUCATION_DEFAULT.oldPriceRub,
-    links: { vk: cleanVideoUrl(links.vk), rutube: cleanVideoUrl(links.rutube), youtube: cleanVideoUrl(links.youtube) },
-  };
-}
-
-function loadLocalEducation(): Education {
-  if (memEducation) return { ...memEducation, links: { ...memEducation.links } };
-  try {
-    if (fs.existsSync(EDUCATION_FILE)) {
-      memEducation = normalizeEducation(JSON.parse(fs.readFileSync(EDUCATION_FILE, 'utf-8')));
-      return { ...memEducation, links: { ...memEducation.links } };
-    }
-  } catch {
-    /* битый файл — берём дефолт */
-  }
-  memEducation = normalizeEducation(EDUCATION_DEFAULT);
-  return { ...memEducation, links: { ...memEducation.links } };
-}
-
-export async function getEducation(): Promise<Education> {
-  if (useSupabase) {
-    try {
-      const r = await sb().from('app_settings').select('value').eq('key', 'education').maybeSingle();
-      if (!r.error && r.data?.value) {
-        const v = typeof r.data.value === 'string' ? JSON.parse(r.data.value) : r.data.value;
-        memEducation = normalizeEducation(v);
-        return { ...memEducation, links: { ...memEducation.links } };
-      }
-    } catch {
-      /* таблицы/ключа может не быть — используем кэш/дефолт */
-    }
-  }
-  return loadLocalEducation();
-}
-
-/** Сохранить настройки блока «Обучение» из админки. Возвращает нормализованное значение. */
-export async function setEducation(input: unknown): Promise<Education> {
-  const clean = normalizeEducation(input);
-  memEducation = clean;
-  try {
-    fs.mkdirSync(path.dirname(EDUCATION_FILE), { recursive: true });
-    fs.writeFileSync(EDUCATION_FILE, JSON.stringify(clean, null, 2), 'utf-8');
-  } catch {
-    /* read-only fs (serverless) — остаётся в памяти / в БД */
-  }
-  if (useSupabase) {
-    const r = await sb()
-      .from('app_settings')
-      .upsert({ key: 'education', value: clean, updated_at: new Date().toISOString() }, { onConflict: 'key' });
-    if (r.error) {
-      console.warn('[db] setEducation:', r.error.message);
-      throw new Error('Не удалось сохранить настройки в базе: ' + r.error.message);
-    }
-  }
-  return clean;
 }
 
 /* ── раздел «Обучение»: уроки хранятся в app_settings (key 'training'),
@@ -1348,11 +1233,8 @@ function normalizeChannels(raw: unknown): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
   for (const item of raw) {
-    const raw0 = String(item).trim();
-    const isBot = /^bot:/i.test(raw0); // «bot:username» — бот в ОП: кнопка «Запустить», без проверки
-    let s = raw0.replace(/^bot:/i, '').trim().replace(/^(https?:\/\/)?(www\.)?t\.me\//i, '').replace(/^@/, '').split(/[/?#]/)[0];
-    if (s && isBot) s = 'bot:' + s;
-    if (!s || s === 'bot:' || seen.has(s)) continue;
+    const s = String(item).trim().replace(/^@/, '');
+    if (!s || seen.has(s)) continue;
     seen.add(s);
     out.push(s);
   }
@@ -1387,11 +1269,9 @@ export async function setRequiredChannels(input: string[]): Promise<string[]> {
       const r = await sb()
         .from('app_settings')
         .upsert({ key: 'required_channels', value: clean, updated_at: new Date().toISOString() }, { onConflict: 'key' });
-      if (r.error) throw new Error(r.error.message);
+      if (r.error) console.warn('[db] setRequiredChannels supabase:', r.error.message);
     } catch (e: any) {
-      // Раньше ошибка глушилась, и админка писала «сохранено», хотя в БД ничего не попало.
       console.warn('[db] setRequiredChannels:', e?.message || e);
-      throw new Error('Не удалось сохранить каналы в базе: ' + (e?.message || e));
     }
   }
   _channelsCache = { at: Date.now(), list: clean };
@@ -1546,49 +1426,9 @@ export async function incrementPromoUse(id: string): Promise<void> {
   await savePromocodes(list);
 }
 
-const memPaymentPromos = new Map<string, string>();
-
-export async function setPaymentPromo(paymentId: string, promoId: string): Promise<void> {
-  memPaymentPromos.set(paymentId, promoId);
-  if (useSupabase) {
-    try {
-      const r = await sb().from('app_settings').select('value').eq('key', 'payment_promos').maybeSingle();
-      const map: Record<string, string> = r.data?.value && typeof r.data.value === 'object' && !Array.isArray(r.data.value)
-        ? { ...(r.data.value as Record<string, string>) }
-        : {};
-      map[paymentId] = promoId;
-      const keys = Object.keys(map);
-      if (keys.length > 500) {
-        for (const oldKey of keys.slice(0, keys.length - 500)) delete map[oldKey];
-      }
-      await sb().from('app_settings').upsert({ key: 'payment_promos', value: map, updated_at: new Date().toISOString() }, { onConflict: 'key' });
-    } catch { /* ignore */ }
-  }
-}
-
-export async function takePaymentPromo(paymentId: string): Promise<string | null> {
-  const memVal = memPaymentPromos.get(paymentId) ?? null;
-  memPaymentPromos.delete(paymentId);
-  if (useSupabase) {
-    try {
-      const r = await sb().from('app_settings').select('value').eq('key', 'payment_promos').maybeSingle();
-      const map: Record<string, string> = r.data?.value && typeof r.data.value === 'object' && !Array.isArray(r.data.value)
-        ? { ...(r.data.value as Record<string, string>) }
-        : {};
-      const promoId = typeof map[paymentId] === 'string' ? map[paymentId] : memVal;
-      if (Object.hasOwn(map, paymentId)) {
-        delete map[paymentId];
-        await sb().from('app_settings').upsert({ key: 'payment_promos', value: map, updated_at: new Date().toISOString() }, { onConflict: 'key' });
-      }
-      return promoId;
-    } catch { /* fallback to memVal */ }
-  }
-  return memVal;
-}
-
 /**
  * Публичная валидация промокода для кабинета: возвращает скидку или null.
- * Не инкрементирует usedCount — счётчик увеличивается после успешной оплаты.
+ * Не инкрементирует usedCount — это делает createPayment после успешного создания счёта.
  */
 export async function validatePromoCode(rawCode: string): Promise<{ discountPercent: number; code: string } | null> {
   const promo = await findActivePromoCode(rawCode);
