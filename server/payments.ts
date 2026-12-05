@@ -6,6 +6,7 @@ import {
 } from './db.ts';
 import { type PromoCode } from './config.ts';
 import { notify } from './bot.ts';
+import { botText } from './botTexts.ts';
 import { maybeSendGift } from './gifts.ts';
 import { safeEqual } from './util.ts';
 
@@ -43,7 +44,7 @@ async function activate(p: PaymentRecord) {
     if (!(await claimPayment(p.id))) return;
     try {
       await aiTokensAdd(user.id, pack.tokens);
-      await notify(user.tgId, `⚡️ Токены Fracs AI зачислены: +${pack.tokens.toLocaleString('ru-RU')}. Баланс не истекает — смотрите остаток в кабинете: ${config.appUrl}/app`);
+      await notify(user.tgId, await botText('tokens_granted', { tokens: pack.tokens.toLocaleString('ru-RU'), url: `${config.appUrl}/app` }));
     } catch (e) {
       await revertPayment(p.id);
       throw e;
@@ -55,7 +56,7 @@ async function activate(p: PaymentRecord) {
   if (!(await claimPayment(p.id))) return;
   try {
     const updated = await extendSubscription(user.id, plan.days, plan.id);
-    await notify(user.tgId, `✅ Подписка активна до ${new Date(updated.subscriptionUntil!).toLocaleDateString('ru-RU')}. Данные открыты в кабинете: ${config.appUrl}/app`);
+    await notify(user.tgId, await botText('subscription_active', { until: new Date(updated.subscriptionUntil!).toLocaleDateString('ru-RU'), url: `${config.appUrl}/app` }));
     // Подарок за подписку («мишка» с подписью): шлём сразу, если хватает звёзд,
     // иначе юзер встаёт в очередь, а админу выставляется счёт (см. server/gifts.ts).
     void maybeSendGift(updated).catch((e) => console.error('[gifts] maybeSendGift:', e));

@@ -1,7 +1,8 @@
 import { Router, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
 import { config, loadTokenPacks, type Plan, type PromoCode } from './config.ts';
 import { isAdminInitData } from './webapp.ts';
-import { notify, resolveChannel } from './bot.ts';
+import { notify, resolveChannel, tg } from './bot.ts';
+import { botText, botTextsList, saveBotText, BOT_TEXTS } from './botTexts.ts';
 import { adminTopUpStars, giftInfo } from './gifts.ts';
 import {
   extendSubscription, findUser, getUser, getPlans, getPromocodes, savePromoCode, deletePromoCode, togglePromoCode,
@@ -84,7 +85,7 @@ adminRouter.post('/grant', h(async (req, res) => {
   const balance = await aiTokensGet(updated.id).catch(() => 0);
   try {
     // У email-аккаунта (tgId = null) уведомление в Telegram не уйдёт — notify молча пропустит.
-    await notify(updated.tgId, `✅ Подписка Fracs активна до ${new Date(updated.subscriptionUntil!).toLocaleDateString('ru-RU')}. Кабинет: ${config.appUrl}/app`);
+    await notify(updated.tgId, await botText('subscription_active', { until: new Date(updated.subscriptionUntil!).toLocaleDateString('ru-RU'), url: `${config.appUrl}/app` }));
   } catch {
     /* уведомление не критично */
   }
@@ -124,7 +125,7 @@ adminRouter.post('/tokens/grant', h(async (req, res) => {
   try {
     await notify(
       user.tgId,
-      `⚡️ Лимиты Fracs AI пополнены: +${rawTokens.toLocaleString('ru-RU')} токенов (баланс: ${balance.toLocaleString('ru-RU')}). Перезагрузите AI-вкладку или продолжайте работу: ${config.appUrl}/app`,
+      await botText('limits_topup', { tokens: rawTokens.toLocaleString('ru-RU'), balance: balance.toLocaleString('ru-RU'), url: `${config.appUrl}/app` }),
     );
   } catch {
     /* уведомление не критично */
@@ -267,4 +268,39 @@ adminRouter.post('/stars/topup', h(async (req, res) => {
   const ok = await adminTopUpStars(amount);
   if (!ok) return void res.status(502).json({ error: 'invoice_failed', message: 'Не удалось выставить счёт. Проверьте ADMIN_TG_ID и токен бота.' });
   res.json({ ok: true, message: `Счёт на ${amount}⭐ выставлен — оплатите его в чате с ботом.` });
+}));
+
+/* ── Сообщения бота: правка текстов + premium-эмодзи (см. server/botTexts.ts) ── */
+
+adminRouter.get('/texts', h(async (_req, res) => {
+  res.json({ texts: await botTextsList() });
+}));
+
+adminRouter.post('/texts/save', h(async (req, res) => {
+  const key = String(req.body?.key || '');
+  const text = String(req.body?.text ?? '');
+  if (!(key in BOT_TEXTS)) return void res.status(400).json({ error: 'bad_key', message: 'Неизвестный ключ сообщения.' });
+  if (text.length > 4000) return void res.status(400).json({ error: 'bad_text', message: 'Текст слишком длинный (до 4000 символов).' });
+  await saveBotText(key, text);
+  res.json({ ok: true, texts: await botTextsList() });
+}));
+
+// Пак premium-эмодзи (env EMOJI_PACK, по умолчанию FracsPars — t.me/addemoji/FracsPars):
+// getStickerSet отдаёт для каждого стикера обычный эмодзи и custom_emoji_id.
+// Кэш 5 минут — сет правится редко, а Telegram не любит частые запросы.
+let emojiPackCache: { at: number; list: Array<{ emoji: string; id: string }> } | null = null;
+adminRouter.get('/emoji-pack', h(async (_req, res) => {
+  if (!config.botToken) return void res.status(503).json({ error: 'no_bot', message: 'Бот не настроен (нет TELEGRAM_BOT_TOKEN).' });
+  if (emojiPackCache && Date.now() - emojiPackCache.at < 5 * 60_000) {
+    return void res.json({ pack: config.emojiPack, emojis: emojiPackCache.list });
+  }
+  const r = await tg('getStickerSet', { name: config.emojiPack });
+  if (!r?.ok) {
+    return void res.status(502).json({ error: 'set_not_found', message: `Пак «${config.emojiPack}» не найден. Проверьте EMOJI_PACK / короткое имя сета.` });
+  }
+  const list = (r.result.stickers || [])
+    .map((s: any) => ({ emoji: s.emoji || '', id: s.custom_emoji_id || '' }))
+    .filter((s: any) => s.emoji && s.id);
+  emojiPackCache = { at: Date.now(), list };
+  res.json({ pack: config.emojiPack, emojis: list });
 }));

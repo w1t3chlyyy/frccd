@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import { config } from './config.ts';
 import { cleanup, markReminded, usersToRemind } from './db.ts';
 import { notify } from './bot.ts';
+import { botText } from './botTexts.ts';
 import { safeEqual } from './util.ts';
 
 /**
@@ -18,7 +19,7 @@ export async function cronHandler(req: Request, res: Response) {
   let reminded = 0, blocked = 0;
   for (const u of await usersToRemind()) {
     const left = Math.max(1, Math.ceil((Date.parse(u.subscriptionUntil!) - Date.now()) / 86400_000));
-    const ok = await notify(u.tgId, `⏳ Подписка Fracs закончится через ${left} дн. (${new Date(u.subscriptionUntil!).toLocaleDateString('ru-RU')}). Продлить: ${config.appUrl}/app`);
+    const ok = await notify(u.tgId, await botText('subscription_expiring', { days: String(left), until: new Date(u.subscriptionUntil!).toLocaleDateString('ru-RU'), url: `${config.appUrl}/app` }));
     // Помечаем в любом случае — иначе заблокировавший бот юзер будет ретраиться каждый запуск cron.
     await markReminded(u.id, u.subscriptionUntil!);
     if (ok) reminded++; else blocked++;

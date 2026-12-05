@@ -47,7 +47,7 @@ export const config = {
 
   // Баннеры к сообщениям бота — у каждого сообщения свой баннер (HTTPS-URL).
   // Если не задан, бот берёт файл из public/ с адреса сайта:
-  //   /start → public/banner-start.gif (GIF, отправляется через sendAnimation),
+  //   /start → public/banner-start.png (PNG, отправляется через sendPhoto),
   //   отчёт о рассылке → public/banner-mail.png, База (новая карточка) → public/banner-base.png.
   bannerStartUrl: cleanToken(env.BOT_BANNER_START_URL),
   bannerMailUrl: cleanToken(env.BOT_BANNER_MAIL_URL),
@@ -55,6 +55,10 @@ export const config = {
   // Версия баннеров для кэша Telegram (подставляется в URL как ?v=...). По умолчанию —
   // время старта процесса: Telegram перекачает картинку после каждого рестарта.
   bannerVersion: cleanToken(env.BOT_BANNER_VERSION),
+
+  // Пак premium-эмодзи для сообщений (админка берёт его через getStickerSet).
+  // t.me/addemoji/FracsPars → короткое имя сета «FracsPars». Меняется env EMOJI_PACK.
+  emojiPack: cleanToken(env.EMOJI_PACK) || 'FracsPars',
 
   // ── Подарок за покупку подписки (Telegram Stars) ──
   // ID подарка из getAvailableGifts; по умолчанию бот сам ищет «мишку» (bear) в списке.

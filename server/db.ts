@@ -1177,6 +1177,9 @@ export async function getTraining(): Promise<Lesson[]> {
   return loadLocalTraining().sort((a, b) => a.order - b.order || a.createdAt.localeCompare(b.createdAt));
 }
 
+/** Псевдоним: /api отдаёт раздел «Обучение» под именем education (см. routes.ts). */
+export const getEducation = getTraining;
+
 export async function saveTraining(lessons: Lesson[]): Promise<void> {
   saveLocalTraining(lessons);
   if (useSupabase) {

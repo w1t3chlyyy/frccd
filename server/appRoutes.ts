@@ -6,6 +6,7 @@ import { requireAuth } from './auth.ts';
 import { searchTg } from './providers.ts';
 import { cleanText } from './util.ts';
 import { checkChannelSubs, businessSendPhoto, businessSendMessage, notify, notifyWithBanner, publicUrl } from './bot.ts';
+import { botText } from './botTexts.ts';
 import { createPayment, type PaymentMethod } from './payments.ts';
 import { DESIGN_VERSION, DESIGN_LIBRARIES, FRACS_DESIGN_SYSTEM } from './aiDesign.ts';
 
@@ -1499,7 +1500,8 @@ appRouter.post('/cards', h(async (req, res) => {
     // «новая карточка в базе» с инлайн-кнопкой «Открыть базу» (миниапп, та же База).
     if (a.user.tgId != null) {
       const name = String(data.name || '').trim();
-      notifyWithBanner(a.user.tgId, `🗂 Новая карточка в Базе${name ? `: «${name}»` : ''}.\nВсего карточек в Базе: ${((await cardList(a.user.id).catch(() => [] as any[])) as any[]).length}`,
+      const count = ((await cardList(a.user.id).catch(() => [] as any[])) as any[]).length;
+      notifyWithBanner(a.user.tgId, await botText('base_new_card', { name: name ? `: «${name}»` : '', count: String(count) }),
         { reply_markup: { inline_keyboard: [[{ text: '🗂 Открыть базу', web_app: { url: `${publicUrl()}/app?tab=base` } }]] } }, 'base').catch(() => { /* не мешаем сохранению */ });
     }
     res.json({ ok: true, id });
@@ -1644,12 +1646,10 @@ appRouter.post('/cards/send-report', h(async (req, res) => {
     .slice(0, 40)
     .map((f: any) => ({ name: cleanText(f?.name, 80), reason: cleanText(f?.reason, 160) }))
     .filter((f: any) => f.name || f.reason);
-  const lines = ['📤 Рассылка открыток завершена.', `Отправлено: ${sent} из ${total}.`];
-  if (failed.length) {
-    lines.push(`Не доставлено: ${failed.length}`, '',
-      failed.slice(0, 15).map((f: any) => `• ${f.name}${f.reason ? ` — ${f.reason}` : ''}`).join('\n'));
-  }
-  notifyWithBanner(a.user.tgId, lines.join('\n'), {
+  const failedBlock = failed.length
+    ? `\n\nНе доставлено: ${failed.length}\n\n${failed.slice(0, 15).map((f: any) => `• ${f.name}${f.reason ? ` — ${f.reason}` : ''}`).join('\n')}`
+    : '';
+  notifyWithBanner(a.user.tgId, await botText('mail_report', { sent: String(sent), total: String(total), failed: failedBlock }), {
     reply_markup: { inline_keyboard: [[{ text: '🗂 Открыть базу', web_app: { url: `${publicUrl()}/app?tab=base` } }]] },
   }, 'mail');
   res.json({ ok: true });
