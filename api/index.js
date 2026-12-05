@@ -1470,17 +1470,18 @@ function botBannerUrl(kind) {
   if (!v || /(^|[?&])v=/.test(url)) return url;
   return url + (url.includes("?") ? "&" : "?") + "v=" + encodeURIComponent(v);
 }
-async function notifyWithBanner(tgId, text, extra = {}, kind = "start") {
+async function notifyWithBanner(tgId, text, extra = {}, kind = "start", entities) {
   if (tgId == null || !config.botToken) return false;
   const url = botBannerUrl(kind);
   const fits = text.length <= 1024;
+  const withEnt = (e) => e.length ? { caption_entities: e, entities: e } : {};
   if (url) {
     try {
       const method = kind === "start" ? "sendAnimation" : "sendPhoto";
       const mediaField = kind === "start" ? "animation" : "photo";
-      const r = await tg(method, fits ? { chat_id: tgId, [mediaField]: url, caption: text, ...extra } : { chat_id: tgId, [mediaField]: url });
+      const r = await tg(method, fits ? { chat_id: tgId, [mediaField]: url, caption: text, ...withEnt(entities || []), ...extra } : { chat_id: tgId, [mediaField]: url });
       if (r && r.ok) {
-        if (!fits) await notify(tgId, text, extra);
+        if (!fits) await notify(tgId, text, { ...extra, ...entities?.length ? { entities } : {} });
         return true;
       }
       console.warn(`[bot] ${method} banner failed:`, r?.description || r?.error_code || r);
@@ -1488,7 +1489,7 @@ async function notifyWithBanner(tgId, text, extra = {}, kind = "start") {
       console.warn(`[bot] ${kind === "start" ? "sendAnimation" : "sendPhoto"} banner failed:`, e?.message || e);
     }
   }
-  return notify(tgId, text, extra);
+  return notify(tgId, text, { ...extra, ...entities?.length ? { entities } : {} });
 }
 async function businessSendPhoto(businessConnectionId, chatId, png, caption) {
   if (!config.botToken || !businessConnectionId) return { ok: false, error: "no_business_connection" };
@@ -1584,20 +1585,20 @@ async function subsGateKb(intent, param) {
   const channels = await getRequiredChannels();
   const rows = channels.map((ch) => {
     const url = channelUrl(ch);
-    const text = ch.startsWith("-") ? `\u{1F4E2} \u041A\u0430\u043D\u0430\u043B ${ch}` : `\u{1F4E2} @${ch}`;
+    const text = ch.startsWith("-") ? `\u041A\u0430\u043D\u0430\u043B ${ch}` : `@${ch}`;
     return url ? [{ text, url }] : [{ text, callback_data: "sub:nop" }];
   });
   const cb = intent === "login" ? `sub:check:lt:${param}` : "sub:check:ref";
-  rows.push([{ text: "\u2705 \u042F \u043F\u043E\u0434\u043F\u0438\u0441\u0430\u043B\u0441\u044F \u2014 \u043F\u0440\u043E\u0432\u0435\u0440\u0438\u0442\u044C", callback_data: cb }]);
+  rows.push([{ text: "\u042F \u043F\u043E\u0434\u043F\u0438\u0441\u0430\u043B\u0441\u044F \u2014 \u043F\u0440\u043E\u0432\u0435\u0440\u0438\u0442\u044C", callback_data: cb }]);
   return { inline_keyboard: rows };
 }
-var SUBS_GATE_TEXT = "\u0427\u0442\u043E\u0431\u044B \u043F\u0440\u043E\u0434\u043E\u043B\u0436\u0438\u0442\u044C, \u043F\u043E\u0434\u043F\u0438\u0448\u0438\u0442\u0435\u0441\u044C \u043D\u0430 \u0432\u0441\u0435 \u043A\u0430\u043D\u0430\u043B\u044B \u043D\u0438\u0436\u0435 \u2014 \u0442\u0430\u043A \u0432\u044B \u043F\u043E\u043B\u0443\u0447\u0430\u0435\u0442\u0435 \u043E\u0431\u043D\u043E\u0432\u043B\u0435\u043D\u0438\u044F \u0438 \u0432\u0430\u0436\u043D\u044B\u0435 \u043D\u043E\u0432\u043E\u0441\u0442\u0438 \u0441\u0435\u0440\u0432\u0438\u0441\u0430.\n\n\u041F\u043E\u0441\u043B\u0435 \u043F\u043E\u0434\u043F\u0438\u0441\u043A\u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 \xAB\u2705 \u042F \u043F\u043E\u0434\u043F\u0438\u0441\u0430\u043B\u0441\u044F \u2014 \u043F\u0440\u043E\u0432\u0435\u0440\u0438\u0442\u044C\xBB.";
+var SUBS_GATE_TEXT = "\u0427\u0442\u043E\u0431\u044B \u043F\u0440\u043E\u0434\u043E\u043B\u0436\u0438\u0442\u044C, \u043F\u043E\u0434\u043F\u0438\u0448\u0438\u0442\u0435\u0441\u044C \u043D\u0430 \u0432\u0441\u0435 \u043A\u0430\u043D\u0430\u043B\u044B \u043D\u0438\u0436\u0435 \u2014 \u0442\u0430\u043A \u0432\u044B \u043F\u043E\u043B\u0443\u0447\u0430\u0435\u0442\u0435 \u043E\u0431\u043D\u043E\u0432\u043B\u0435\u043D\u0438\u044F \u0438 \u0432\u0430\u0436\u043D\u044B\u0435 \u043D\u043E\u0432\u043E\u0441\u0442\u0438 \u0441\u0435\u0440\u0432\u0438\u0441\u0430.\n\n\u041F\u043E\u0441\u043B\u0435 \u043F\u043E\u0434\u043F\u0438\u0441\u043A\u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 \xAB\u042F \u043F\u043E\u0434\u043F\u0438\u0441\u0430\u043B\u0441\u044F \u2014 \u043F\u0440\u043E\u0432\u0435\u0440\u0438\u0442\u044C\xBB.";
 async function finalizeStart(chatId, user, intent, param) {
   const base = publicUrl();
   if (intent === "login") {
     const ok = await bindLoginToken(param, user.id);
     if (!ok) {
-      await notify(chatId, "\u0421\u0441\u044B\u043B\u043A\u0430 \u0443\u0441\u0442\u0430\u0440\u0435\u043B\u0430. \u0412\u0435\u0440\u043D\u0438\u0442\u0435\u0441\u044C \u043D\u0430 \u0441\u0430\u0439\u0442 \u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 \xAB\u0412\u043E\u0439\u0442\u0438 \u0447\u0435\u0440\u0435\u0437 Telegram\xBB \u0435\u0449\u0451 \u0440\u0430\u0437.", { reply_markup: docsMarkup(true) });
+      await sendBotText(chatId, "stale", {}, { reply_markup: docsMarkup(true) });
       return;
     }
     await notify(
@@ -1620,7 +1621,7 @@ async function finalizeStart(chatId, user, intent, param) {
     {
       reply_markup: {
         inline_keyboard: [
-          [{ text: "\u{1F310} \u041E\u0442\u043A\u0440\u044B\u0442\u044C \u043B\u0438\u0447\u043D\u044B\u0439 \u043A\u0430\u0431\u0438\u043D\u0435\u0442", url: `${base}/app?token=${token}` }],
+          [{ text: "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u043B\u0438\u0447\u043D\u044B\u0439 \u043A\u0430\u0431\u0438\u043D\u0435\u0442", url: `${base}/app?token=${token}` }],
           ...docsMarkup(false).inline_keyboard
         ]
       }
@@ -1631,12 +1632,123 @@ var publicUrl = () => /^https:\/\/(?!localhost\b|127\.0\.0\.1\b)/i.test(config.a
 function docsMarkup(includeCabinet = true) {
   const base = publicUrl();
   const rows = [
-    ...includeCabinet ? [[{ text: "\u{1F310} \u041B\u0438\u0447\u043D\u044B\u0439 \u043A\u0430\u0431\u0438\u043D\u0435\u0442", url: `${base}/app` }]] : [],
-    [{ text: "\u{1F512} \u041F\u043E\u043B\u0438\u0442\u0438\u043A\u0430 \u043A\u043E\u043D\u0444\u0438\u0434\u0435\u043D\u0446\u0438\u0430\u043B\u044C\u043D\u043E\u0441\u0442\u0438", url: `${base}/privacy` }],
-    [{ text: "\u{1F4C4} \u041F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044C\u0441\u043A\u043E\u0435 \u0441\u043E\u0433\u043B\u0430\u0448\u0435\u043D\u0438\u0435", url: `${base}/terms` }],
-    [{ text: "\u{1F4D1} \u041F\u0443\u0431\u043B\u0438\u0447\u043D\u0430\u044F \u043E\u0444\u0435\u0440\u0442\u0430", url: `${base}/offer` }]
+    ...includeCabinet ? [[{ text: "\u041B\u0438\u0447\u043D\u044B\u0439 \u043A\u0430\u0431\u0438\u043D\u0435\u0442", url: `${base}/app` }]] : [],
+    [{ text: "\u041F\u043E\u043B\u0438\u0442\u0438\u043A\u0430 \u043A\u043E\u043D\u0444\u0438\u0434\u0435\u043D\u0446\u0438\u0430\u043B\u044C\u043D\u043E\u0441\u0442\u0438", url: `${base}/privacy` }],
+    [{ text: "\u041F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044C\u0441\u043A\u043E\u0435 \u0441\u043E\u0433\u043B\u0430\u0448\u0435\u043D\u0438\u0435", url: `${base}/terms` }],
+    [{ text: "\u041F\u0443\u0431\u043B\u0438\u0447\u043D\u0430\u044F \u043E\u0444\u0435\u0440\u0442\u0430", url: `${base}/offer` }]
   ];
   return { inline_keyboard: rows };
+}
+var BOT_TEXTS = [
+  {
+    id: "start",
+    title: "\u041F\u0440\u0438\u0432\u0435\u0442\u0441\u0442\u0432\u0438\u0435 /start (\u0443\u0445\u043E\u0434\u0438\u0442 \u0441 GIF-\u0431\u0430\u043D\u043D\u0435\u0440\u043E\u043C)",
+    vars: "{url}",
+    def: "\u041F\u0440\u0438\u0432\u0435\u0442! \u042D\u0442\u043E \u0431\u043E\u0442 Fracs.\n\n\u0427\u0442\u043E\u0431\u044B \u0432\u043E\u0439\u0442\u0438, \u043D\u0430\u0436\u043C\u0438\u0442\u0435 \xAB\u0412\u043E\u0439\u0442\u0438 \u0447\u0435\u0440\u0435\u0437 Telegram\xBB \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 {url}.\n\n\u041F\u0435\u0440\u0435\u0434 \u043D\u0430\u0447\u0430\u043B\u043E\u043C \u0440\u0430\u0431\u043E\u0442\u044B \u0432\u044B \u043C\u043E\u0436\u0435\u0442\u0435 \u043E\u0437\u043D\u0430\u043A\u043E\u043C\u0438\u0442\u044C\u0441\u044F \u0441 \u043F\u0440\u0430\u0432\u043E\u0432\u044B\u043C\u0438 \u0434\u043E\u043A\u0443\u043C\u0435\u043D\u0442\u0430\u043C\u0438 \u043F\u043E \u043A\u043D\u043E\u043F\u043A\u0430\u043C \u043D\u0438\u0436\u0435:"
+  },
+  { id: "gate", title: "\u041F\u043E\u0434\u043F\u0438\u0441\u043A\u0430 \u043D\u0430 \u043A\u0430\u043D\u0430\u043B\u044B (\u0433\u0435\u0439\u0442)", vars: "\u2014", def: SUBS_GATE_TEXT },
+  { id: "active", title: "\xAB\u041F\u043E\u0434\u043F\u0438\u0441\u043A\u0430 \u0430\u043A\u0442\u0438\u0432\u043D\u0430\xBB (\u043F\u043E\u0441\u043B\u0435 /grant \u0438 \u043E\u043F\u043B\u0430\u0442\u044B)", vars: "{until} {url}", def: "\u2705 \u041F\u043E\u0434\u043F\u0438\u0441\u043A\u0430 Fracs \u0430\u043A\u0442\u0438\u0432\u043D\u0430 \u0434\u043E {until}. \u041A\u0430\u0431\u0438\u043D\u0435\u0442: {url}" },
+  { id: "remind", title: "\u041D\u0430\u043F\u043E\u043C\u0438\u043D\u0430\u043D\u0438\u0435 \u043E\u0431 \u043E\u043A\u043E\u043D\u0447\u0430\u043D\u0438\u0438 \u043F\u043E\u0434\u043F\u0438\u0441\u043A\u0438 (cron)", vars: "{days} {date} {url}", def: "\u23F3 \u041F\u043E\u0434\u043F\u0438\u0441\u043A\u0430 Fracs \u0437\u0430\u043A\u043E\u043D\u0447\u0438\u0442\u0441\u044F \u0447\u0435\u0440\u0435\u0437 {days} \u0434\u043D. ({date}). \u041F\u0440\u043E\u0434\u043B\u0438\u0442\u044C: {url}" },
+  { id: "stale", title: "\xAB\u0421\u0441\u044B\u043B\u043A\u0430 \u0432\u0445\u043E\u0434\u0430 \u0443\u0441\u0442\u0430\u0440\u0435\u043B\u0430\xBB", vars: "\u2014", def: "\u0421\u0441\u044B\u043B\u043A\u0430 \u0443\u0441\u0442\u0430\u0440\u0435\u043B\u0430. \u0412\u0435\u0440\u043D\u0438\u0442\u0435\u0441\u044C \u043D\u0430 \u0441\u0430\u0439\u0442 \u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 \xAB\u0412\u043E\u0439\u0442\u0438 \u0447\u0435\u0440\u0435\u0437 Telegram\xBB \u0435\u0449\u0451 \u0440\u0430\u0437." },
+  { id: "unknown", title: "\u041E\u0442\u0432\u0435\u0442 \u043D\u0430 \u043D\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043D\u0443\u044E \u043A\u043E\u043C\u0430\u043D\u0434\u0443", vars: "{url}", def: "\u041E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u043B\u0438\u0447\u043D\u044B\u0439 \u043A\u0430\u0431\u0438\u043D\u0435\u0442: {url}" }
+];
+var BOT_TEXTS_KEY = "bot_texts";
+var loadBotTexts = async () => await settingsGet(BOT_TEXTS_KEY) || {};
+var rawBotText = async (id) => {
+  const def = BOT_TEXTS.find((t) => t.id === id);
+  return (await loadBotTexts())[id] || { text: def.def };
+};
+function applyVars(st, vars) {
+  const deltas = [];
+  const text = st.text.replace(/\{(\w+)\}/g, (m, key, off) => {
+    const rep = key in vars ? vars[key] : void 0;
+    if (rep == null) return m;
+    deltas.push({ at: off, plen: m.length, delta: rep.length - m.length });
+    return rep;
+  });
+  if (!st.entities?.length) return { text };
+  const entities = st.entities.map((e) => ({ ...e }));
+  for (const e of entities) {
+    const off = Number(e.offset), len = Number(e.length);
+    let shift = 0, grow = 0;
+    for (const d of deltas) {
+      if (d.at + d.plen <= off) shift += d.delta;
+      else if (d.at >= off && d.at + d.plen <= off + len) grow += d.delta;
+    }
+    e.offset = off + shift;
+    e.length = len + grow;
+  }
+  return { text, entities };
+}
+var validEntities = (es) => (es || []).filter((e) => e && e.type && (e.type !== "custom_emoji" || e.custom_emoji_id));
+async function sendBotText(tgId, id, vars = {}, extra = {}, kind = null) {
+  const raw = await rawBotText(id);
+  const out = applyVars(raw, vars);
+  const entities = validEntities(out.entities);
+  if (kind) return notifyWithBanner(tgId, out.text, extra, kind, entities.length ? entities : void 0);
+  return notify(tgId, out.text, entities.length ? { ...extra, entities } : extra);
+}
+var textWizard = /* @__PURE__ */ new Map();
+async function textWizardPrompt(chatId, idsLeft) {
+  const id = idsLeft[0];
+  const meta = BOT_TEXTS.find((t) => t.id === id);
+  const st = await rawBotText(id);
+  const idx = BOT_TEXTS.length - idsLeft.length + 1;
+  const header = `\u0421\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F \u0431\u043E\u0442\u0430 (${idx}/${BOT_TEXTS.length}): ${meta.title}
+\u041F\u0435\u0440\u0435\u043C\u0435\u043D\u043D\u044B\u0435: ${meta.vars === "\u2014" ? "\u043D\u0435\u0442" : meta.vars}
+
+`;
+  const entities = validEntities(st.entities).map((e) => ({ ...e, offset: Number(e.offset) + header.length }));
+  const sent = await notify(chatId, header + st.text, entities.length ? { entities } : {});
+  if (!sent) return;
+  await notify(
+    chatId,
+    "\u041F\u0440\u0438\u0448\u043B\u0438\u0442\u0435 \u043D\u043E\u0432\u044B\u0439 \u0442\u0435\u043A\u0441\u0442 \u043E\u0434\u043D\u0438\u043C \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435\u043C \u2014 \u043F\u0440\u0435\u043C\u0438\u0443\u043C-\u044D\u043C\u043E\u0434\u0437\u0438 \u0441\u043E\u0445\u0440\u0430\u043D\u044F\u0442\u0441\u044F, \u043F\u0435\u0440\u0435\u043C\u0435\u043D\u043D\u044B\u0435 ({\u2026}) \u043D\u0435 \u0443\u0434\u0430\u043B\u044F\u0439\u0442\u0435, \u0447\u0442\u043E\u0431\u044B \u043F\u0440\u0438 \u043E\u0442\u043F\u0440\u0430\u0432\u043A\u0435 \u043F\u043E\u0434\u0441\u0442\u0430\u0432\u0438\u043B\u0438\u0441\u044C \u0441\u0441\u044B\u043B\u043A\u0438 \u0438 \u0434\u0430\u0442\u044B.\n\n/skip \u2014 \u043E\u0441\u0442\u0430\u0432\u0438\u0442\u044C \u043A\u0430\u043A \u0435\u0441\u0442\u044C \xB7 /cancel \u2014 \u0432\u044B\u0439\u0442\u0438."
+  );
+}
+async function saveBotText(id, text, entities) {
+  const all = await loadBotTexts();
+  all[id] = entities?.length ? { text, entities } : { text };
+  await settingsSet(BOT_TEXTS_KEY, all);
+}
+async function handleTextWizard(msg) {
+  const chatId = msg.chat.id;
+  const ids = textWizard.get(chatId);
+  if (!ids || !ids.length) {
+    textWizard.delete(chatId);
+    return false;
+  }
+  const t = (msg.text || "").trim().toLowerCase().split("@")[0];
+  if (t === "/cancel") {
+    textWizard.delete(chatId);
+    await notify(chatId, "\u041F\u0440\u0430\u0432\u043A\u0430 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0439 \u043E\u0441\u0442\u0430\u043D\u043E\u0432\u043B\u0435\u043D\u0430. \u0412\u0441\u0451, \u0447\u0442\u043E \u0432\u044B \u0443\u0441\u043F\u0435\u043B\u0438 \u043F\u0440\u0438\u0441\u043B\u0430\u0442\u044C, \u2014 \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u043E.");
+    return true;
+  }
+  if (t === "/skip") {
+    ids.shift();
+  } else if (!t.startsWith("/")) {
+    const entities = (msg.entities || []).filter((e) => e && (e.type !== "custom_emoji" || e.custom_emoji_id));
+    await saveBotText(ids[0], msg.text, entities.length ? entities : void 0);
+    const done = BOT_TEXTS.find((x) => x.id === ids[0]);
+    await notify(chatId, `\u0421\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u043E: \xAB${done.title}\xBB.`);
+    ids.shift();
+  } else {
+    textWizard.delete(chatId);
+    await notify(chatId, "\u041F\u0440\u0430\u0432\u043A\u0430 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0439 \u043E\u0441\u0442\u0430\u043D\u043E\u0432\u043B\u0435\u043D\u0430.");
+    return false;
+  }
+  if (ids.length) await textWizardPrompt(chatId, ids);
+  else {
+    textWizard.delete(chatId);
+    await notify(chatId, "\u0413\u043E\u0442\u043E\u0432\u043E \u2014 \u0432\u0441\u0435 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F \u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440\u0435\u043D\u044B. \u0418\u0437\u043C\u0435\u043D\u0451\u043D\u043D\u044B\u0435 \u0442\u0435\u043A\u0441\u0442\u044B \u0443\u0436\u0435 \u0432 \u0440\u0430\u0431\u043E\u0442\u0435; \u043F\u0440\u043E\u0432\u0435\u0440\u0438\u0442\u044C \u043C\u043E\u0436\u043D\u043E, \u043D\u0430\u043F\u0438\u0441\u0430\u0432 \u0431\u043E\u0442\u0443 \u0447\u0442\u043E-\u043D\u0438\u0431\u0443\u0434\u044C \u0438\u043B\u0438 \u043E\u0442\u043A\u0440\u044B\u0432 /start.");
+  }
+  return true;
+}
+async function startTextWizard(chatId, reset = false) {
+  if (reset) await settingsSet(BOT_TEXTS_KEY, {});
+  textWizard.set(chatId, BOT_TEXTS.map((t) => t.id));
+  await notify(chatId, reset ? "\u0412\u0441\u0435 \u0442\u0435\u043A\u0441\u0442\u044B \u0441\u0431\u0440\u043E\u0448\u0435\u043D\u044B \u043A \u0441\u0442\u0430\u043D\u0434\u0430\u0440\u0442\u043D\u044B\u043C. \u0421\u0435\u0439\u0447\u0430\u0441 \u043F\u0440\u043E\u0439\u0434\u0451\u043C \u0441\u043F\u0438\u0441\u043E\u043A \u0437\u0430\u043D\u043E\u0432\u043E." : `\u0420\u0435\u0436\u0438\u043C \u043F\u0440\u0430\u0432\u043A\u0438 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0439: ${BOT_TEXTS.length} \u0448\u0442. \u0422\u0435\u043A\u0441\u0442 \u0441 \u043F\u0440\u0435\u043C\u0438\u0443\u043C-\u044D\u043C\u043E\u0434\u0437\u0438 \u0441\u043E\u0445\u0440\u0430\u043D\u044F\u0435\u0442\u0441\u044F \u043A\u0430\u043A \u0435\u0441\u0442\u044C.`);
+  await textWizardPrompt(chatId, textWizard.get(chatId));
 }
 var fmt = (iso) => iso ? new Date(iso).toLocaleDateString("ru-RU") : "\u2014";
 var who = (u) => u.tgId == null ? `${u.username ? "@" + u.username : u.firstName} (\u0432\u0445\u043E\u0434 \u043F\u043E \u043F\u043E\u0447\u0442\u0435${u.email ? ": " + u.email : ""})` : `${u.username ? "@" + u.username : u.firstName} (id ${u.tgId})`;
@@ -1668,6 +1780,10 @@ var ADMIN_HELP = `\u0410\u0434\u043C\u0438\u043D-\u043F\u0430\u043D\u0435\u043B\
 \u041D\u043E\u0432\u044B\u0439 \u0442\u0435\u043A\u0441\u0442 \u2014 \u0438\u0437\u043C\u0435\u043D\u0438\u0442\u044C \u0443\u0440\u043E\u043A (id \u0438\u0437 /training, \u043C\u043E\u0436\u043D\u043E \u043F\u0435\u0440\u0432\u044B\u0435 8 \u0441\u0438\u043C\u0432\u043E\u043B\u043E\u0432)
 /dellesson <id> \u2014 \u0443\u0434\u0430\u043B\u0438\u0442\u044C \u0443\u0440\u043E\u043A
 
+\u0421\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F \u0431\u043E\u0442\u0430 (\u0442\u0435\u043A\u0441\u0442\u044B \u0441 \u043F\u0440\u0435\u043C\u0438\u0443\u043C-\u044D\u043C\u043E\u0434\u0437\u0438):
+/texts \u2014 \u043F\u0440\u0430\u0432\u043A\u0430 \u0432\u0441\u0435\u0445 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0439 \u043F\u043E \u043E\u0447\u0435\u0440\u0435\u0434\u0438: \u0431\u043E\u0442 \u043F\u043E\u043A\u0430\u0437\u044B\u0432\u0430\u0435\u0442 \u0442\u0435\u043A\u0443\u0449\u0438\u0439, \u0432\u044B \u043F\u0440\u0438\u0441\u044B\u043B\u0430\u0435\u0442\u0435 \u043D\u043E\u0432\u044B\u0439
+/texts reset \u2014 \u0441\u0431\u0440\u043E\u0441\u0438\u0442\u044C \u0432\u0441\u0435 \u0442\u0435\u043A\u0441\u0442\u044B \u043A \u0441\u0442\u0430\u043D\u0434\u0430\u0440\u0442\u043D\u044B\u043C
+
 \u041F\u0440\u0438\u043C\u0435\u0440\u044B:
 /setprice pro 2700
 /grant 123456789 30 pro
@@ -1692,7 +1808,8 @@ var ADMIN_CMDS = [
   "/training",
   "/addlesson",
   "/setlesson",
-  "/dellesson"
+  "/dellesson",
+  "/texts"
 ];
 function formatPlans(plans) {
   return plans.map(
@@ -1705,9 +1822,9 @@ var admUrl = () => `${publicUrl()}/admin.html`;
 function adminHomeKb() {
   return {
     inline_keyboard: [
-      [{ text: "\u{1F5A5} \u041E\u0442\u043A\u0440\u044B\u0442\u044C \u043F\u0430\u043D\u0435\u043B\u044C", web_app: { url: admUrl() } }],
-      [{ text: "\u{1F465} \u041F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u0438", callback_data: "adm:users" }, { text: "\u{1F4B0} \u0422\u0430\u0440\u0438\u0444\u044B", callback_data: "adm:plans" }],
-      [{ text: "\u{1F393} \u041E\u0431\u0443\u0447\u0435\u043D\u0438\u0435", callback_data: "adm:train" }, { text: "\u2139\uFE0F \u041A\u043E\u043C\u0430\u043D\u0434\u044B", callback_data: "adm:help" }]
+      [{ text: "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u043F\u0430\u043D\u0435\u043B\u044C", web_app: { url: admUrl() } }],
+      [{ text: "\u041F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u0438", callback_data: "adm:users" }, { text: "\u0422\u0430\u0440\u0438\u0444\u044B", callback_data: "adm:plans" }],
+      [{ text: "\u041E\u0431\u0443\u0447\u0435\u043D\u0438\u0435", callback_data: "adm:train" }, { text: "\u0421\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F", callback_data: "adm:texts" }, { text: "\u041A\u043E\u043C\u0430\u043D\u0434\u044B", callback_data: "adm:help" }]
     ]
   };
 }
@@ -1787,7 +1904,7 @@ async function handleAdminCallback(cb) {
   }
   if (data === "adm:plans") {
     const plans = await getPlans();
-    const kb = { inline_keyboard: [[{ text: "\u267B\uFE0F \u0421\u0431\u0440\u043E\u0441\u0438\u0442\u044C \u043A \u0441\u0442\u0430\u043D\u0434\u0430\u0440\u0442\u043D\u044B\u043C", callback_data: "adm:plansreset" }], [{ text: "\u2190 \u041D\u0430\u0437\u0430\u0434", callback_data: "adm:home" }]] };
+    const kb = { inline_keyboard: [[{ text: "\u0421\u0431\u0440\u043E\u0441\u0438\u0442\u044C \u043A \u0441\u0442\u0430\u043D\u0434\u0430\u0440\u0442\u043D\u044B\u043C", callback_data: "adm:plansreset" }], [{ text: "\u2190 \u041D\u0430\u0437\u0430\u0434", callback_data: "adm:home" }]] };
     await editMsg(chatId, messageId, "\u{1F4B0} \u0422\u0430\u0440\u0438\u0444\u044B:\n\n" + formatPlans(plans), kb);
     await answerCb(cbId);
     return true;
@@ -1801,9 +1918,14 @@ async function handleAdminCallback(cb) {
   if (data === "adm:train") {
     const lessons = await getTraining();
     const text = lessons.length ? "\u{1F393} \u0423\u0440\u043E\u043A\u0438:\n\n" + lessons.map((l, i) => `${i + 1}. ${l.title}`).join("\n") : "\u{1F393} \u0423\u0440\u043E\u043A\u043E\u0432 \u043F\u043E\u043A\u0430 \u043D\u0435\u0442.";
-    const kb = { inline_keyboard: [[{ text: "\u{1F5A5} \u0420\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u0432 \u043F\u0430\u043D\u0435\u043B\u0438", web_app: { url: admUrl() } }], [{ text: "\u2190 \u041D\u0430\u0437\u0430\u0434", callback_data: "adm:home" }]] };
+    const kb = { inline_keyboard: [[{ text: "\u0420\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u0432 \u043F\u0430\u043D\u0435\u043B\u0438", web_app: { url: admUrl() } }], [{ text: "\u2190 \u041D\u0430\u0437\u0430\u0434", callback_data: "adm:home" }]] };
     await editMsg(chatId, messageId, text, kb);
     await answerCb(cbId);
+    return true;
+  }
+  if (data === "adm:texts") {
+    await answerCb(cbId);
+    await startTextWizard(chatId);
     return true;
   }
   const m = data.match(/^adm:u:(\d+)$/);
@@ -1874,7 +1996,7 @@ async function handleAdminCallback(cb) {
     if (!plans.some((p) => p.id === planId)) return answerCb(cbId, `\u0422\u0430\u0440\u0438\u0444 ${planId} \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D`, true).then(() => true);
     const upd = await extendSubscription(u.id, days, planId);
     await answerCb(cbId, `\u2705 ${planId.toUpperCase()} ${days} \u0434\u043D. \u0434\u043E ${fmt(upd.subscriptionUntil)}`);
-    await notify(upd.tgId, `\u2705 \u041F\u043E\u0434\u043F\u0438\u0441\u043A\u0430 Fracs \u0430\u043A\u0442\u0438\u0432\u043D\u0430 \u0434\u043E ${fmt(upd.subscriptionUntil)}. \u041A\u0430\u0431\u0438\u043D\u0435\u0442: ${publicUrl()}/app`).catch(() => {
+    await sendBotText(upd.tgId, "active", { until: fmt(upd.subscriptionUntil), url: `${publicUrl()}/app` }).catch(() => {
     });
     if (upd.tgId != null) {
       await renderUserView(chatId, messageId, upd.tgId);
@@ -1908,6 +2030,10 @@ async function handleAdmin(chatId, text) {
   if (!ADMIN_CMDS.includes(cmd)) return false;
   if (cmd === "/admin") {
     await sendAdminMenu(chatId);
+    return true;
+  }
+  if (cmd === "/texts") {
+    await startTextWizard(chatId, (args[0] || "").toLowerCase() === "reset");
     return true;
   }
   if (cmd === "/plans") {
@@ -2075,7 +2201,7 @@ ${cmd} \u0417\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A
     }
     const u = await extendSubscription(user.id, days, planId);
     await notify(chatId, `\u2705 ${who(u)}: \u043F\u043E\u0434\u043F\u0438\u0441\u043A\u0430 \u0434\u043E ${fmt(u.subscriptionUntil)}` + (u.planId ? ` (\u0442\u0430\u0440\u0438\u0444 ${u.planId})` : ""));
-    await notify(u.tgId, `\u2705 \u041F\u043E\u0434\u043F\u0438\u0441\u043A\u0430 Fracs \u0430\u043A\u0442\u0438\u0432\u043D\u0430 \u0434\u043E ${fmt(u.subscriptionUntil)}. \u041A\u0430\u0431\u0438\u043D\u0435\u0442: ${config.appUrl}/app`);
+    await sendBotText(u.tgId, "active", { until: fmt(u.subscriptionUntil), url: `${config.appUrl}/app` });
   } else if (cmd === "/granttokens") {
     const arg = (args[1] || "").trim().toLowerCase();
     const pack = loadTokenPacks().find((p) => p.id.toLowerCase() === arg);
@@ -2127,7 +2253,7 @@ async function handleLoginConfirm(cb) {
   const token = data.startsWith("lt:ok:") ? data.slice(6) : "";
   const user = await upsertTgUser(cb.from);
   if (!await checkChannelSubs(user.tgId)) {
-    await notify(chatId, SUBS_GATE_TEXT, { reply_markup: await subsGateKb("login", token) });
+    await sendBotText(chatId, "gate", {}, { reply_markup: await subsGateKb("login", token) });
     await answerCb(cbId);
     return;
   }
@@ -2175,8 +2301,8 @@ async function handleSubCallback(cb) {
       {
         reply_markup: {
           inline_keyboard: [
-            [{ text: "\u2705 \u042D\u0442\u043E \u044F \u2014 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0434\u0438\u0442\u044C \u0432\u0445\u043E\u0434", callback_data: `lt:ok:${param}` }],
-            [{ text: "\u274C \u042D\u0442\u043E \u043D\u0435 \u044F \u2014 \u043E\u0442\u043C\u0435\u043D\u0438\u0442\u044C", callback_data: "lt:no" }]
+            [{ text: "\u042D\u0442\u043E \u044F \u2014 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0434\u0438\u0442\u044C \u0432\u0445\u043E\u0434", callback_data: `lt:ok:${param}` }],
+            [{ text: "\u042D\u0442\u043E \u043D\u0435 \u044F \u2014 \u043E\u0442\u043C\u0435\u043D\u0438\u0442\u044C", callback_data: "lt:no" }]
           ]
         }
       }
@@ -2261,6 +2387,15 @@ async function handleUpdate(update) {
   const msg = update?.message;
   if (!msg?.text || !msg.from || msg.chat?.type !== "private") return;
   if (config.adminTgId > 0 && msg.from.id === config.adminTgId) {
+    if (textWizard.has(msg.chat.id)) {
+      try {
+        if (await handleTextWizard(msg)) return;
+      } catch (e) {
+        console.error("[bot] texts wizard", e);
+        await notify(msg.chat.id, `\u041E\u0448\u0438\u0431\u043A\u0430: ${e?.message || e}`);
+        return;
+      }
+    }
     try {
       if (await handleAdmin(msg.chat.id, msg.text)) return;
     } catch (e) {
@@ -2278,7 +2413,7 @@ async function handleUpdate(update) {
     const subscribed = await checkChannelSubs(user.tgId);
     if (intent === "login") {
       if (!subscribed) {
-        await notify(msg.chat.id, SUBS_GATE_TEXT, { reply_markup: await subsGateKb("login", param) });
+        await sendBotText(msg.chat.id, "gate", {}, { reply_markup: await subsGateKb("login", param) });
         return;
       }
       await notify(
@@ -2289,8 +2424,8 @@ async function handleUpdate(update) {
         {
           reply_markup: {
             inline_keyboard: [
-              [{ text: "\u2705 \u042D\u0442\u043E \u044F \u2014 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0434\u0438\u0442\u044C \u0432\u0445\u043E\u0434", callback_data: `lt:ok:${param}` }],
-              [{ text: "\u274C \u042D\u0442\u043E \u043D\u0435 \u044F \u2014 \u043E\u0442\u043C\u0435\u043D\u0438\u0442\u044C", callback_data: "lt:no" }]
+              [{ text: "\u042D\u0442\u043E \u044F \u2014 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0434\u0438\u0442\u044C \u0432\u0445\u043E\u0434", callback_data: `lt:ok:${param}` }],
+              [{ text: "\u042D\u0442\u043E \u043D\u0435 \u044F \u2014 \u043E\u0442\u043C\u0435\u043D\u0438\u0442\u044C", callback_data: "lt:no" }]
             ]
           }
         }
@@ -2300,12 +2435,12 @@ async function handleUpdate(update) {
     if (subscribed) {
       await finalizeStart(msg.chat.id, user, intent, "");
     } else {
-      await notify(msg.chat.id, SUBS_GATE_TEXT, { reply_markup: await subsGateKb("ref", "") });
+      await sendBotText(msg.chat.id, "gate", {}, { reply_markup: await subsGateKb("ref", "") });
     }
     return;
   }
   if (!await checkChannelSubs(msg.from.id)) {
-    await notify(msg.chat.id, SUBS_GATE_TEXT, { reply_markup: await subsGateKb("ref", "") });
+    await sendBotText(msg.chat.id, "gate", {}, { reply_markup: await subsGateKb("ref", "") });
     return;
   }
   if (cmd === "/privacy") {
@@ -2328,19 +2463,10 @@ ${base}/offer`, { reply_markup: docsMarkup(false) });
     return;
   }
   if (cmd !== "/start") {
-    await notify(msg.chat.id, `\u041E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u043B\u0438\u0447\u043D\u044B\u0439 \u043A\u0430\u0431\u0438\u043D\u0435\u0442: ${base}/app`, { reply_markup: docsMarkup(true) });
+    await sendBotText(msg.chat.id, "unknown", { url: base }, { reply_markup: docsMarkup(true) });
     return;
   }
-  await notifyWithBanner(
-    msg.chat.id,
-    `\u041F\u0440\u0438\u0432\u0435\u0442! \u042D\u0442\u043E \u0431\u043E\u0442 Fracs.
-
-\u0427\u0442\u043E\u0431\u044B \u0432\u043E\u0439\u0442\u0438, \u043D\u0430\u0436\u043C\u0438\u0442\u0435 \xAB\u0412\u043E\u0439\u0442\u0438 \u0447\u0435\u0440\u0435\u0437 Telegram\xBB \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 ${base}/app.
-
-\u041F\u0435\u0440\u0435\u0434 \u043D\u0430\u0447\u0430\u043B\u043E\u043C \u0440\u0430\u0431\u043E\u0442\u044B \u0432\u044B \u043C\u043E\u0436\u0435\u0442\u0435 \u043E\u0437\u043D\u0430\u043A\u043E\u043C\u0438\u0442\u044C\u0441\u044F \u0441 \u043F\u0440\u0430\u0432\u043E\u0432\u044B\u043C\u0438 \u0434\u043E\u043A\u0443\u043C\u0435\u043D\u0442\u0430\u043C\u0438 \u043F\u043E \u043A\u043D\u043E\u043F\u043A\u0430\u043C \u043D\u0438\u0436\u0435:`,
-    { reply_markup: docsMarkup(true) },
-    "start"
-  );
+  await sendBotText(msg.chat.id, "start", { url: base }, { reply_markup: docsMarkup(true) }, "start");
 }
 async function webhookHandler(req, res) {
   const got = req.get("x-telegram-bot-api-secret-token") || "";
@@ -5169,19 +5295,28 @@ import crypto8 from "node:crypto";
 import { Router as Router4 } from "express";
 
 // server/cron.ts
-async function cronHandler(req, res) {
-  const got = (req.get("authorization") || "").replace(/^Bearer\s+/i, "");
-  if (!config.cronSecret || !safeEqual(got, config.cronSecret)) return void res.status(401).json({ error: "unauthorized" });
+async function runCronJobs() {
   await cleanup(config.searchRetentionDays);
   let reminded = 0, blocked = 0;
   for (const u of await usersToRemind()) {
     const left = Math.max(1, Math.ceil((Date.parse(u.subscriptionUntil) - Date.now()) / 864e5));
-    const ok = await notify(u.tgId, `\u23F3 \u041F\u043E\u0434\u043F\u0438\u0441\u043A\u0430 Fracs \u0437\u0430\u043A\u043E\u043D\u0447\u0438\u0442\u0441\u044F \u0447\u0435\u0440\u0435\u0437 ${left} \u0434\u043D. (${new Date(u.subscriptionUntil).toLocaleDateString("ru-RU")}). \u041F\u0440\u043E\u0434\u043B\u0438\u0442\u044C: ${config.appUrl}/app`);
+    const ok = await sendBotText(u.tgId, "remind", {
+      days: String(left),
+      date: new Date(u.subscriptionUntil).toLocaleDateString("ru-RU"),
+      url: `${config.appUrl}/app`
+    });
     await markReminded(u.id, u.subscriptionUntil);
     if (ok) reminded++;
     else blocked++;
     await new Promise((r) => setTimeout(r, 35));
   }
+  if (reminded || blocked) console.log(`[cron] \u043D\u0430\u043F\u043E\u043C\u0438\u043D\u0430\u043D\u0438\u0439: ${reminded}, \u0437\u0430\u0431\u043B\u043E\u043A\u0438\u0440\u043E\u0432\u0430\u0432\u0448\u0438\u0445 \u0431\u043E\u0442\u0430: ${blocked}`);
+  return { reminded, blocked };
+}
+async function cronHandler(req, res) {
+  const got = (req.get("authorization") || "").replace(/^Bearer\s+/i, "");
+  if (!config.cronSecret || !safeEqual(got, config.cronSecret)) return void res.status(401).json({ error: "unauthorized" });
+  const { reminded, blocked } = await runCronJobs();
   res.json({ ok: true, reminded, blocked });
 }
 

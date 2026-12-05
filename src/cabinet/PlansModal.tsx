@@ -4,19 +4,12 @@ import { api } from './api';
 import type { AppConfig } from './types';
 
 const FEATURE_LABELS: Record<string, string> = {
-  export_pro: 'Выгрузка в XLSX и JSON (2ГИС и Telegram)',
   owners: 'Поиск владельцев (руководитель / ИП, ИНН, контакты)',
   training: 'Раздел «Обучение»',
-  ai_provider: 'AI-агент и кнопка «Собрать макет» (через ваш API-ключ)',
-  ai_phrases: 'Генератор поисковых фраз FracsAI (на PRO — без своего API)',
-  fracs_ai: 'Встроенный Fracs AI (без своего API-ключа)',
-  tg_broadcast: 'Открытки и рассылка владельцам через Telegram Business',
 };
 
-export default function PlansModal({ config, initialPlanId = null, onClose, onActivated }: { config: AppConfig; initialPlanId?: string | null; onClose: () => void; onActivated: () => void }) {
-  const [selectedPlanId, setSelectedPlanId] = useState<string | null>(() =>
-    initialPlanId && config.plans.some((p) => p.id === initialPlanId) ? initialPlanId : null,
-  );
+export default function PlansModal({ config, onClose, onActivated }: { config: AppConfig; onClose: () => void; onActivated: () => void }) {
+  const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
   const [busy, setBusy] = useState('');
   const [invoiceUrl, setInvoiceUrl] = useState('');
   const [invoiceProvider, setInvoiceProvider] = useState('');
@@ -110,7 +103,7 @@ export default function PlansModal({ config, initialPlanId = null, onClose, onAc
             <ul className="mt-4 grid gap-2 text-[14px] text-[#cccccc] sm:grid-cols-3 sm:gap-x-6">
               {[
                 'Программа Fracs Parser для Windows, macOS и Linux: реальный парсинг 2ГИС на вашем ПК',
-                'Фильтры, шаблоны Telegram, выгрузка CSV / HTML (XLSX и JSON с PRO), Яндекс Карты',
+                'Фильтры, шаблоны Telegram, выгрузка HTML / CSV / XLSX / JSON, Яндекс Карты',
                 'Контакты и выгрузки по Telegram-поискам в кабинете',
               ].map((t) => (
                 <li key={t} className="flex items-start gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />{t}</li>
@@ -140,7 +133,7 @@ export default function PlansModal({ config, initialPlanId = null, onClose, onAc
                       )}
                     </div>
                     <div className="flex items-center justify-between gap-2 pt-1">
-                      <span className="font-heading text-xl font-semibold text-[#ffffff]">{p.priceRub.toLocaleString('ru-RU')} ₽</span>
+                      <span className="font-heading text-xl font-normal text-[#ffffff] tabular-nums">{p.priceRub.toLocaleString('ru-RU')} ₽</span>
                       <span className="text-[12px] font-medium text-[#F26522]">Выбрать →</span>
                     </div>
                   </button>
@@ -163,7 +156,7 @@ export default function PlansModal({ config, initialPlanId = null, onClose, onAc
                 <h3 className="font-heading text-xl font-medium text-[#ffffff]">Оплата тарифа «{selectedPlan.title}»</h3>
                 <p className="text-[13px] text-[#888888] mt-1">Доступ на {selectedPlan.days} дн. · выберите удобный способ оплаты</p>
               </div>
-              <span className="font-heading text-2xl font-semibold text-[#F26522]">
+              <span className="font-heading text-2xl font-normal text-[#F26522] tabular-nums">
                 {promoDiscount > 0 ? (
                   <>
                     <span className="line-through text-[#888888] text-base font-normal mr-2">{selectedPlan.priceRub.toLocaleString('ru-RU')} ₽</span>

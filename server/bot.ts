@@ -4,11 +4,10 @@ import {
   bindLoginToken, createLoginToken, upsertTgUser, findUser, getUser, extendSubscription, setSubscription, listRecentUsers, isSubscribed,
   setBusinessConnection, clearBusinessConnection,
   getPlans, updatePlan, resetPlans, getTraining, addLesson, updateLesson, deleteLesson, getRequiredChannels,
-  aiTokensGet, aiTokensAdd, refundBudgetWindow, type User,
+  aiTokensGet, aiTokensAdd, refundBudgetWindow, settingsGet, settingsSet, type User,
 } from './db.ts';
 import { onStarsPaid } from './gifts.ts';
 import { randomToken, safeEqual, sleep } from './util.ts';
-import { botText } from './botTexts.ts';
 
 let botUsername = config.botUsername;
 
@@ -30,37 +29,11 @@ export async function tg(method: string, body: Record<string, unknown> = {}, tim
   return r.json();
 }
 
-/** Premium-эмодзи (custom emoji) в текстах бота.
- *  Синтаксис: {👍|5368324170671202286} — обычный 👍 остаётся в тексте, а поверх него
- *  вешается entity custom_emoji с premium-версией. Если бот без username на Fragment
- *  (Telegram показывает premium-эмодзи только таким ботам), останется обычный 👍 — сообщение не ломается.
- *  Оффсеты Telegram считает в кодовых единицах UTF-16 — в JS это обычные индексы строки. */
-export function parsePremiumEmoji(text: string): { text: string; entities?: Array<{ type: string; offset: number; length: number; custom_emoji_id: string }> } {
-  const entities: Array<{ type: string; offset: number; length: number; custom_emoji_id: string }> = [];
-  let out = '';
-  let last = 0;
-  const re = /\{([^{}|]+)\|([0-9A-Za-z_-]+)\}/g;
-  for (let m; (m = re.exec(text)); ) {
-    out += text.slice(last, m.index);
-    const [_, emoji, id] = m;
-    entities.push({ type: 'custom_emoji', offset: out.length, length: emoji.length, custom_emoji_id: id });
-    out += emoji;
-    last = m.index + m[0].length;
-  }
-  out += text.slice(last);
-  return entities.length ? { text: out, entities } : { text: out };
-}
-
-/** Telegram отклонил custom_emoji (бот без username на Fragment) — повтор без них. */
-const emojiRejected = (r: any) => r && r.ok === false && /emoji/i.test(String(r.description || ''));
-
 export async function notify(tgId: number | null, text: string, extra: Record<string, unknown> = {}): Promise<boolean> {
   // Аккаунт без Telegram (вход по email-коду) уведомить некуда — молча пропускаем.
   if (tgId == null || !config.botToken) return false;
   try {
-    const p = parsePremiumEmoji(text);
-    let r = await tg('sendMessage', { chat_id: tgId, text: p.text, ...extra, ...(p.entities ? { entities: p.entities } : {}) });
-    if (emojiRejected(r)) r = await tg('sendMessage', { chat_id: tgId, text: p.text, ...extra });
+    const r = await tg('sendMessage', { chat_id: tgId, text, ...extra });
     if (r && r.ok === false) {
       // 403 — юзер заблокировал бота; 429 — Telegram rate limit. Не ретраим: markReminded сработает в любом случае,
       // чтобы cron не пытался снова слать заблокированному юзеру каждые N часов.
@@ -76,14 +49,14 @@ export async function notify(tgId: number | null, text: string, extra: Record<st
 }
 
 /** У каждого важного сообщения бота — свой баннер.
- *  kind: 'start' — приветствие /start (public/banner-start.png), 'mail' — отчёт о рассылке
- *  открыток (PNG), 'base' — «Новая карточка в Базе» (PNG); всё отправляется через sendPhoto.
+ *  kind: 'start' — приветствие /start (GIF, отправляется через sendAnimation),
+ *  'mail' — отчёт о рассылке открыток (PNG, sendPhoto), 'base' — «Новая карточка в Базе» (PNG, sendPhoto).
  *  URL баннера: env BOT_BANNER_START_URL / BOT_BANNER_MAIL_URL / BOT_BANNER_BASE_URL (HTTPS-ссылка),
  *  иначе файл из public/, деплоящегося вместе с сайтом:
- *  banner-start.png (для /start) / banner-mail.png / banner-base.png. */
+ *  banner-start.gif (для /start) / banner-mail.png / banner-base.png. */
 export type BotBannerKind = 'start' | 'mail' | 'base';
 
-/** Кэш Telegram: картинка кешируется по URL — замена файла по тому же
+/** Кэш Telegram: картинка (особенно GIF) кешируется по URL — замена файла по тому же
  *  адресу не подхватится, бот будет слать старую. Поэтому к URL добавляется версия:
  *  env BOT_BANNER_VERSION, а по умолчанию — время старта процесса (после каждого
  *  рестарта Telegram перекачает картинку заново). */
@@ -93,7 +66,7 @@ export function botBannerUrl(kind: BotBannerKind): string {
   const byEnv = kind === 'start' ? config.bannerStartUrl
     : kind === 'mail' ? config.bannerMailUrl
       : config.bannerBaseUrl;
-  const file = kind === 'start' ? 'banner-start.png'
+  const file = kind === 'start' ? 'banner-start.gif'
     : kind === 'mail' ? 'banner-mail.png'
       : 'banner-base.png';
   const url = (byEnv || `${publicUrl()}/${file}`).trim();
@@ -102,34 +75,33 @@ export function botBannerUrl(kind: BotBannerKind): string {
   return url + (url.includes('?') ? '&' : '?') + 'v=' + encodeURIComponent(v);
 }
 
-/** Сообщение с баннером: PNG сверху (sendPhoto) + текст в подписи; при сбое — обычный текст.
+/** Сообщение с баннером: для /start — sendAnimation (GIF сверху + текст в подписи),
+ *  для остальных — sendPhoto (фото сверху + текст в подписи); при сбое — обычный текст.
  *  Подпись Telegram ограничена 1024 символами: длинный текст уходит отдельным сообщением. */
-export async function notifyWithBanner(tgId: number | null, text: string, extra: Record<string, unknown> = {}, kind: BotBannerKind = 'start'): Promise<boolean> {
+export async function notifyWithBanner(tgId: number | null, text: string, extra: Record<string, unknown> = {}, kind: BotBannerKind = 'start', entities?: Record<string, unknown>[]): Promise<boolean> {
   if (tgId == null || !config.botToken) return false;
   const url = botBannerUrl(kind);
-  const p = parsePremiumEmoji(text);
-  const fits = p.text.length <= 1024; // лимит подписи в Telegram
+  const fits = text.length <= 1024; // лимит подписи в Telegram
+  const withEnt = (e: Record<string, unknown>[]) => (e.length ? { caption_entities: e, entities: e } : {});
   if (url) {
     try {
-      const r = await tg('sendPhoto', fits
-        ? { chat_id: tgId, photo: url, caption: p.text, ...extra, ...(p.entities ? { caption_entities: p.entities } : {}) }
-        : { chat_id: tgId, photo: url });
+      // GIF не проходит через sendPhoto — для /start шлём sendAnimation (Telegram сам запустит анимацию).
+      const method = kind === 'start' ? 'sendAnimation' : 'sendPhoto';
+      const mediaField = kind === 'start' ? 'animation' : 'photo';
+      const r = await tg(method, fits
+        ? { chat_id: tgId, [mediaField]: url, caption: text, ...withEnt(entities || []), ...extra }
+        : { chat_id: tgId, [mediaField]: url });
       if (r && r.ok) {
-        if (!fits) await notify(tgId, p.text, extra);
+        if (!fits) await notify(tgId, text, { ...extra, ...(entities?.length ? { entities } : {}) });
         return true;
       }
-      // Premium-эмодзи в подписи отклонены (бот без username на Fragment) — повтор без них.
-      if (emojiRejected(r) && p.entities) {
-        const r2 = await tg('sendPhoto', fits ? { chat_id: tgId, photo: url, caption: p.text, ...extra } : { chat_id: tgId, photo: url });
-        if (r2 && r2.ok) { if (!fits) await notify(tgId, p.text, extra); return true; }
-      }
       // Баннер недоступен (не загружен в public/, неверный URL и т.п.) — молча уходим в текст.
-      console.warn(`[bot] sendPhoto banner failed:`, r?.description || r?.error_code || r);
+      console.warn(`[bot] ${method} banner failed:`, r?.description || r?.error_code || r);
     } catch (e: any) {
-      console.warn(`[bot] sendPhoto banner failed:`, e?.message || e);
+      console.warn(`[bot] ${kind === 'start' ? 'sendAnimation' : 'sendPhoto'} banner failed:`, e?.message || e);
     }
   }
-  return notify(tgId, text, extra);
+  return notify(tgId, text, { ...extra, ...(entities?.length ? { entities } : {}) });
 }
 
 /** sendPhoto через Telegram Business: бот шлёт открытку (PNG) от имени пользователя
@@ -253,16 +225,17 @@ async function subsGateKb(intent: 'ref' | 'login', param: string) {
   const channels = await getRequiredChannels();
   const rows: { text: string; url?: string; callback_data?: string }[][] = channels.map((ch) => {
     const url = channelUrl(ch);
-    const text = ch.startsWith('-') ? `📢 Канал ${ch}` : `📢 @${ch}`;
+    const text = ch.startsWith('-') ? `Канал ${ch}` : `@${ch}`;
     return url ? [{ text, url }] : [{ text, callback_data: 'sub:nop' }];
   });
   const cb = intent === 'login' ? `sub:check:lt:${param}` : 'sub:check:ref';
-  rows.push([{ text: '✅ Я подписался — проверить', callback_data: cb }]);
+  rows.push([{ text: 'Я подписался — проверить', callback_data: cb }]);
   return { inline_keyboard: rows };
 }
 
-// Гейт подписки — текст редактируется в админке (вкладка «Сообщения», ключ subs_gate).
-const SUBS_GATE_TEXT = () => botText('subs_gate');
+const SUBS_GATE_TEXT =
+  'Чтобы продолжить, подпишитесь на все каналы ниже — так вы получаете обновления и важные новости сервиса.\n\n' +
+  'После подписки нажмите «Я подписался — проверить».';
 
 /** Завершение старт-флоу после прохождения подписок.
  *  login — привязываем исходный токен входа (пользователь пришёл с сайта).
@@ -272,12 +245,12 @@ async function finalizeStart(chatId: number, user: User, intent: 'ref' | 'login'
   if (intent === 'login') {
     const ok = await bindLoginToken(param, user.id);
     if (!ok) {
-      await notify(chatId, await botText('link_expired'), { reply_markup: docsMarkup(true) });
+      await sendBotText(chatId, 'stale', {}, { reply_markup: docsMarkup(true) });
       return;
     }
     await notify(
       chatId,
-      await botText('login_ok', { name: user.firstName }),
+      `✅ Готово, ${user.firstName}! Вернитесь в браузер — вход выполнится автоматически.\n\nПравовые документы сервиса доступны по кнопкам ниже:`,
       { reply_markup: docsMarkup(false) },
     );
     return;
@@ -288,11 +261,11 @@ async function finalizeStart(chatId: number, user: User, intent: 'ref' | 'login'
   await bindLoginToken(token, user.id);
   await notify(
     chatId,
-    await botText('ref_ok', { name: user.firstName }),
+    `✅ Спасибо, ${user.firstName}! Вы подписались.\n\nНажмите кнопку ниже, чтобы войти в личный кабинет:`,
     {
       reply_markup: {
         inline_keyboard: [
-          [{ text: '🌐 Открыть личный кабинет', url: `${base}/app?token=${token}` }],
+          [{ text: 'Открыть личный кабинет', url: `${base}/app?token=${token}` }],
           ...docsMarkup(false).inline_keyboard,
         ],
       },
@@ -308,13 +281,154 @@ export const publicUrl = () =>
 function docsMarkup(includeCabinet = true) {
   const base = publicUrl();
   const rows = [
-    ...(includeCabinet ? [[{ text: '🌐 Личный кабинет', url: `${base}/app` }]] : []),
-    [{ text: '🔒 Политика конфиденциальности', url: `${base}/privacy` }],
-    [{ text: '📄 Пользовательское соглашение', url: `${base}/terms` }],
-    [{ text: '📑 Публичная оферта', url: `${base}/offer` }],
+    ...(includeCabinet ? [[{ text: 'Личный кабинет', url: `${base}/app` }]] : []),
+    [{ text: 'Политика конфиденциальности', url: `${base}/privacy` }],
+    [{ text: 'Пользовательское соглашение', url: `${base}/terms` }],
+    [{ text: 'Публичная оферта', url: `${base}/offer` }],
   ];
   return { inline_keyboard: rows };
 }
+
+/* ── Редактируемые тексты сообщений бота (/texts) ──
+ * /texts: бот показывает текущий текст → админ присылает новый (премиум-эмодзи
+ * из его сообщения сохраняются как custom_emoji entities и рассылаются всем) →
+ * автоматически следующий. Хранение: app_settings key 'bot_texts'.
+ * В кнопках премиум-эмодзи не поддерживаются Bot API — только в тексте/подписи. */
+
+type StoredText = { text: string; entities?: Record<string, unknown>[] };
+
+const BOT_TEXTS: { id: string; title: string; def: string; vars: string }[] = [
+  {
+    id: 'start', title: 'Приветствие /start (уходит с GIF-баннером)', vars: '{url}',
+    def: 'Привет! Это бот Fracs.\n\nЧтобы войти, нажмите «Войти через Telegram» на странице {url}.\n\nПеред началом работы вы можете ознакомиться с правовыми документами по кнопкам ниже:',
+  },
+  { id: 'gate', title: 'Подписка на каналы (гейт)', vars: '—', def: SUBS_GATE_TEXT },
+  { id: 'active', title: '«Подписка активна» (после /grant и оплаты)', vars: '{until} {url}', def: '✅ Подписка Fracs активна до {until}. Кабинет: {url}' },
+  { id: 'remind', title: 'Напоминание об окончании подписки (cron)', vars: '{days} {date} {url}', def: '⏳ Подписка Fracs закончится через {days} дн. ({date}). Продлить: {url}' },
+  { id: 'stale', title: '«Ссылка входа устарела»', vars: '—', def: 'Ссылка устарела. Вернитесь на сайт и нажмите «Войти через Telegram» ещё раз.' },
+  { id: 'unknown', title: 'Ответ на неизвестную команду', vars: '{url}', def: 'Откройте личный кабинет: {url}' },
+];
+const BOT_TEXTS_KEY = 'bot_texts';
+
+const loadBotTexts = async (): Promise<Record<string, StoredText>> =>
+  (await settingsGet<Record<string, StoredText>>(BOT_TEXTS_KEY)) || {};
+
+const rawBotText = async (id: string): Promise<StoredText> => {
+  const def = BOT_TEXTS.find((t) => t.id === id)!;
+  return (await loadBotTexts())[id] || { text: def.def };
+};
+
+/** Подстановка переменных {var} с пересчётом offsets/length entities.
+ *  Telegram считает offset в UTF-16 code units — как length строки в JS, поэтому
+ *  сдвигаем на разницу длин «как есть». Плейсхолдер внутри entity → меняем length. */
+function applyVars(st: StoredText, vars: Record<string, string>): { text: string; entities?: Record<string, unknown>[] } {
+  const deltas: { at: number; plen: number; delta: number }[] = [];
+  const text = st.text.replace(/\{(\w+)\}/g, (m: string, key: string, off: number) => {
+    const rep = key in vars ? vars[key] : undefined;
+    if (rep == null) return m;
+    deltas.push({ at: off, plen: m.length, delta: rep.length - m.length });
+    return rep;
+  });
+  if (!st.entities?.length) return { text };
+  const entities = st.entities.map((e) => ({ ...(e as { offset: number; length: number; [k: string]: unknown }) }));
+  for (const e of entities) {
+    const off = Number(e.offset), len = Number(e.length);
+    let shift = 0, grow = 0;
+    for (const d of deltas) {
+      if (d.at + d.plen <= off) shift += d.delta; // плейсхолдер целиком до entity — сдвигаем start
+      else if (d.at >= off && d.at + d.plen <= off + len) grow += d.delta; // внутри entity — меняем length
+    }
+    e.offset = off + shift;
+    e.length = len + grow;
+  }
+  return { text, entities };
+}
+
+/** Валидные entities для отправки: custom_emoji без id выбрасываем. */
+const validEntities = (es?: Record<string, unknown>[]) =>
+  (es || []).filter((e: any) => e && e.type && (e.type !== 'custom_emoji' || e.custom_emoji_id));
+
+/** Отправка шаблона: подставляет переменные и шлёт с entities (премиум-эмодзи видны всем).
+ *  kind — с баннером (start/mail/base), null — обычным sendMessage. */
+export async function sendBotText(
+  tgId: number | null, id: string, vars: Record<string, string> = {},
+  extra: Record<string, unknown> = {}, kind: BotBannerKind | null = null,
+): Promise<boolean> {
+  const raw = await rawBotText(id);
+  const out = applyVars(raw, vars);
+  const entities = validEntities(out.entities);
+  if (kind) return notifyWithBanner(tgId, out.text, extra, kind, entities.length ? entities : undefined);
+  return notify(tgId, out.text, entities.length ? { ...extra, entities } : extra);
+}
+
+/* Wizard /texts: состояние — остаток списка id по chatId. */
+const textWizard = new Map<number, string[]>();
+
+async function textWizardPrompt(chatId: number, idsLeft: string[]) {
+  const id = idsLeft[0];
+  const meta = BOT_TEXTS.find((t) => t.id === id)!;
+  const st = await rawBotText(id);
+  const idx = BOT_TEXTS.length - idsLeft.length + 1;
+  // Шапку склеиваем с текстом, offsets entities сдвигаем на длину шапки — премиум-эмодзи видны в предпросмотре.
+  const header = `Сообщения бота (${idx}/${BOT_TEXTS.length}): ${meta.title}\nПеременные: ${meta.vars === '—' ? 'нет' : meta.vars}\n\n`;
+  const entities = validEntities(st.entities).map((e: any) => ({ ...e, offset: Number(e.offset) + header.length }));
+  const sent = await notify(chatId, header + st.text, entities.length ? { entities } : {});
+  if (!sent) return;
+  await notify(
+    chatId,
+    'Пришлите новый текст одним сообщением — премиум-эмодзи сохранятся, переменные ({…}) не удаляйте, чтобы при отправке подставились ссылки и даты.\n\n/skip — оставить как есть · /cancel — выйти.',
+  );
+}
+
+async function saveBotText(id: string, text: string, entities?: Record<string, unknown>[]) {
+  const all = await loadBotTexts();
+  all[id] = entities?.length ? { text, entities } : { text };
+  await settingsSet(BOT_TEXTS_KEY, all);
+}
+
+/** true — сообщение поглощено wizard'ом правки текстов. */
+async function handleTextWizard(msg: any): Promise<boolean> {
+  const chatId = msg.chat.id;
+  const ids = textWizard.get(chatId);
+  if (!ids || !ids.length) { textWizard.delete(chatId); return false; }
+  const t = (msg.text || '').trim().toLowerCase().split('@')[0];
+  if (t === '/cancel') {
+    textWizard.delete(chatId);
+    await notify(chatId, 'Правка сообщений остановлена. Всё, что вы успели прислать, — сохранено.');
+    return true;
+  }
+  if (t === '/skip') {
+    ids.shift();
+  } else if (!t.startsWith('/')) {
+    // Обычное сообщение — новый текст. Entities берём из сообщения (премиум-эмодзи = custom_emoji).
+    const entities = (msg.entities || []).filter((e: any) => e && (e.type !== 'custom_emoji' || e.custom_emoji_id));
+    await saveBotText(ids[0], msg.text, entities.length ? entities : undefined);
+    const done = BOT_TEXTS.find((x) => x.id === ids[0])!;
+    await notify(chatId, `Сохранено: «${done.title}».`);
+    ids.shift();
+  } else {
+    // Другая команда — выходим из wizard'а, команда обработается обычным порядком.
+    textWizard.delete(chatId);
+    await notify(chatId, 'Правка сообщений остановлена.');
+    return false;
+  }
+  if (ids.length) await textWizardPrompt(chatId, ids);
+  else {
+    textWizard.delete(chatId);
+    await notify(chatId, 'Готово — все сообщения просмотрены. Изменённые тексты уже в работе; проверить можно, написав боту что-нибудь или открыв /start.');
+  }
+  return true;
+}
+
+async function startTextWizard(chatId: number, reset = false) {
+  if (reset) await settingsSet(BOT_TEXTS_KEY, {});
+  textWizard.set(chatId, BOT_TEXTS.map((t) => t.id));
+  await notify(chatId, reset
+    ? 'Все тексты сброшены к стандартным. Сейчас пройдём список заново.'
+    : `Режим правки сообщений: ${BOT_TEXTS.length} шт. Текст с премиум-эмодзи сохраняется как есть.`);
+  await textWizardPrompt(chatId, textWizard.get(chatId)!);
+}
+
 
 /* ── админ-панель ── */
 
@@ -352,6 +466,10 @@ const ADMIN_HELP = `Админ-панель Fracs
 Новый текст — изменить урок (id из /training, можно первые 8 символов)
 /dellesson <id> — удалить урок
 
+Сообщения бота (тексты с премиум-эмодзи):
+/texts — правка всех сообщений по очереди: бот показывает текущий, вы присылаете новый
+/texts reset — сбросить все тексты к стандартным
+
 Примеры:
 /setprice pro 2700
 /grant 123456789 30 pro
@@ -364,6 +482,7 @@ const ADMIN_CMDS = [
   '/admin', '/grant', '/granttokens', '/revoke', '/user', '/users',
   '/plans', '/setprice', '/setdesc', '/settitle', '/setbadge', '/setdays', '/resetplans',
   '/training', '/addlesson', '/setlesson', '/dellesson',
+  '/texts',
 ];
 
 function formatPlans(plans: Awaited<ReturnType<typeof getPlans>>) {
@@ -384,9 +503,9 @@ const admUrl = () => `${publicUrl()}/admin.html`;
 function adminHomeKb() {
   return {
     inline_keyboard: [
-      [{ text: '🖥 Открыть панель', web_app: { url: admUrl() } }],
-      [{ text: '👥 Пользователи', callback_data: 'adm:users' }, { text: '💰 Тарифы', callback_data: 'adm:plans' }],
-      [{ text: '🎓 Обучение', callback_data: 'adm:train' }, { text: 'ℹ️ Команды', callback_data: 'adm:help' }],
+      [{ text: 'Открыть панель', web_app: { url: admUrl() } }],
+      [{ text: 'Пользователи', callback_data: 'adm:users' }, { text: 'Тарифы', callback_data: 'adm:plans' }],
+      [{ text: 'Обучение', callback_data: 'adm:train' }, { text: 'Сообщения', callback_data: 'adm:texts' }, { text: 'Команды', callback_data: 'adm:help' }],
     ],
   };
 }
@@ -475,7 +594,7 @@ async function handleAdminCallback(cb: any): Promise<boolean> {
   }
   if (data === 'adm:plans') {
     const plans = await getPlans();
-    const kb = { inline_keyboard: [[{ text: '♻️ Сбросить к стандартным', callback_data: 'adm:plansreset' }], [{ text: '← Назад', callback_data: 'adm:home' }]] };
+    const kb = { inline_keyboard: [[{ text: 'Сбросить к стандартным', callback_data: 'adm:plansreset' }], [{ text: '← Назад', callback_data: 'adm:home' }]] };
     await editMsg(chatId, messageId, '💰 Тарифы:\n\n' + formatPlans(plans), kb);
     await answerCb(cbId);
     return true;
@@ -489,9 +608,14 @@ async function handleAdminCallback(cb: any): Promise<boolean> {
   if (data === 'adm:train') {
     const lessons = await getTraining();
     const text = lessons.length ? '🎓 Уроки:\n\n' + lessons.map((l, i) => `${i + 1}. ${l.title}`).join('\n') : '🎓 Уроков пока нет.';
-    const kb = { inline_keyboard: [[{ text: '🖥 Редактировать в панели', web_app: { url: admUrl() } }], [{ text: '← Назад', callback_data: 'adm:home' }]] };
+    const kb = { inline_keyboard: [[{ text: 'Редактировать в панели', web_app: { url: admUrl() } }], [{ text: '← Назад', callback_data: 'adm:home' }]] };
     await editMsg(chatId, messageId, text, kb);
     await answerCb(cbId);
+    return true;
+  }
+  if (data === 'adm:texts') {
+    await answerCb(cbId);
+    await startTextWizard(chatId);
     return true;
   }
 
@@ -544,7 +668,7 @@ async function handleAdminCallback(cb: any): Promise<boolean> {
     ]).catch(() => {});
     const bal = await aiTokensGet(u.id).catch(() => tokens);
     await answerCb(cbId, `⚡️ +${tokens.toLocaleString('ru-RU')} ток. (баланс: ${bal.toLocaleString('ru-RU')})`);
-    await notify(u.tgId, await botText('limits_topup', { tokens: tokens.toLocaleString('ru-RU'), balance: bal.toLocaleString('ru-RU'), url: `${publicUrl()}/app` })).catch(() => {});
+    await notify(u.tgId, `⚡️ Лимиты Fracs AI пополнены: +${tokens.toLocaleString('ru-RU')} токенов (баланс: ${bal.toLocaleString('ru-RU')}). Кабинет: ${publicUrl()}/app`).catch(() => {});
     if (u.tgId != null) {
       await renderUserView(chatId, messageId, u.tgId);
     } else {
@@ -564,7 +688,7 @@ async function handleAdminCallback(cb: any): Promise<boolean> {
     if (!plans.some((p) => p.id === planId)) return answerCb(cbId, `Тариф ${planId} не найден`, true).then(() => true);
     const upd = await extendSubscription(u.id, days, planId);
     await answerCb(cbId, `✅ ${planId.toUpperCase()} ${days} дн. до ${fmt(upd.subscriptionUntil)}`);
-    await notify(upd.tgId, await botText('subscription_active', { until: fmt(upd.subscriptionUntil), url: `${publicUrl()}/app` })).catch(() => {});
+    await sendBotText(upd.tgId, 'active', { until: fmt(upd.subscriptionUntil), url: `${publicUrl()}/app` }).catch(() => {});
     if (upd.tgId != null) {
       await renderUserView(chatId, messageId, upd.tgId);
     } else {
@@ -599,6 +723,11 @@ async function handleAdmin(chatId: number, text: string): Promise<boolean> {
 
   if (cmd === '/admin') {
     await sendAdminMenu(chatId);
+    return true;
+  }
+
+  if (cmd === '/texts') {
+    await startTextWizard(chatId, (args[0] || '').toLowerCase() === 'reset');
     return true;
   }
 
@@ -770,7 +899,7 @@ async function handleAdmin(chatId: number, text: string): Promise<boolean> {
     }
     const u = await extendSubscription(user.id, days, planId);
     await notify(chatId, `✅ ${who(u)}: подписка до ${fmt(u.subscriptionUntil)}` + (u.planId ? ` (тариф ${u.planId})` : ''));
-    await notify(u.tgId, `✅ Подписка Fracs активна до ${fmt(u.subscriptionUntil)}. Кабинет: ${config.appUrl}/app`);
+    await sendBotText(u.tgId, 'active', { until: fmt(u.subscriptionUntil), url: `${config.appUrl}/app` });
   } else if (cmd === '/granttokens') {
     const arg = (args[1] || '').trim().toLowerCase();
     const pack = loadTokenPacks().find((p) => p.id.toLowerCase() === arg);
@@ -796,7 +925,7 @@ async function handleAdmin(chatId: number, text: string): Promise<boolean> {
     ]).catch(() => {});
     const bal = await aiTokensGet(user.id).catch(() => tokens);
     await notify(chatId, `⚡️ ${who(user)}: +${tokens.toLocaleString('ru-RU')} токенов Fracs AI (баланс: ${bal.toLocaleString('ru-RU')})`);
-    await notify(user.tgId, await botText('limits_topup', { tokens: tokens.toLocaleString('ru-RU'), balance: bal.toLocaleString('ru-RU'), url: `${config.appUrl}/app` }));
+    await notify(user.tgId, `⚡️ Лимиты Fracs AI пополнены: +${tokens.toLocaleString('ru-RU')} токенов (баланс: ${bal.toLocaleString('ru-RU')}). Кабинет: ${config.appUrl}/app`);
   } else if (cmd === '/revoke') {
     const u = await setSubscription(user.id, null);
     await notify(chatId, `🚫 ${who(u)}: подписка снята`);
@@ -819,7 +948,7 @@ async function handleLoginConfirm(cb: any) {
   const token = data.startsWith('lt:ok:') ? data.slice(6) : '';
   const user = await upsertTgUser(cb.from);
   if (!(await checkChannelSubs(user.tgId))) {
-    await notify(chatId, await SUBS_GATE_TEXT, { reply_markup: await subsGateKb('login', token) });
+    await sendBotText(chatId, 'gate', {}, { reply_markup: await subsGateKb('login', token) });
     await answerCb(cbId);
     return;
   }
@@ -854,8 +983,8 @@ async function handleSubCallback(cb: any) {
       {
         reply_markup: {
           inline_keyboard: [
-            [{ text: '✅ Это я — подтвердить вход', callback_data: `lt:ok:${param}` }],
-            [{ text: '❌ Это не я — отменить', callback_data: 'lt:no' }],
+            [{ text: 'Это я — подтвердить вход', callback_data: `lt:ok:${param}` }],
+            [{ text: 'Это не я — отменить', callback_data: 'lt:no' }],
           ],
         },
       },
@@ -948,6 +1077,16 @@ export async function handleUpdate(update: any) {
   if (!msg?.text || !msg.from || msg.chat?.type !== 'private') return;
 
   if (config.adminTgId > 0 && msg.from.id === config.adminTgId) {
+    // Wizard правки текстов: любое обычное сообщение админа = новый текст сообщения бота.
+    if (textWizard.has(msg.chat.id)) {
+      try {
+        if (await handleTextWizard(msg)) return;
+      } catch (e: any) {
+        console.error('[bot] texts wizard', e);
+        await notify(msg.chat.id, `Ошибка: ${e?.message || e}`);
+        return;
+      }
+    }
     try {
       if (await handleAdmin(msg.chat.id, msg.text)) return;
     } catch (e: any) {
@@ -970,7 +1109,7 @@ export async function handleUpdate(update: any) {
       // Анти-угон: токен привязывается ТОЛЬКО после явного подтверждения.
       // Иначе атакующий может подсунуть жертве ссылку /start=<токен> и забрать сессию.
       if (!subscribed) {
-        await notify(msg.chat.id, await SUBS_GATE_TEXT, { reply_markup: await subsGateKb('login', param) });
+        await sendBotText(msg.chat.id, 'gate', {}, { reply_markup: await subsGateKb('login', param) });
         return;
       }
       await notify(
@@ -981,8 +1120,8 @@ export async function handleUpdate(update: any) {
         {
           reply_markup: {
             inline_keyboard: [
-              [{ text: '✅ Это я — подтвердить вход', callback_data: `lt:ok:${param}` }],
-              [{ text: '❌ Это не я — отменить', callback_data: 'lt:no' }],
+              [{ text: 'Это я — подтвердить вход', callback_data: `lt:ok:${param}` }],
+              [{ text: 'Это не я — отменить', callback_data: 'lt:no' }],
             ],
           },
         },
@@ -992,23 +1131,23 @@ export async function handleUpdate(update: any) {
     if (subscribed) {
       await finalizeStart(msg.chat.id, user, intent, '');
     } else {
-      await notify(msg.chat.id, await SUBS_GATE_TEXT, { reply_markup: await subsGateKb('ref', '') });
+      await sendBotText(msg.chat.id, 'gate', {}, { reply_markup: await subsGateKb('ref', '') });
     }
     return;
   }
 
   // Любое другое действие — только после обязательных подписок. Отписался → блок.
   if (!(await checkChannelSubs(msg.from.id))) {
-    await notify(msg.chat.id, await SUBS_GATE_TEXT, { reply_markup: await subsGateKb('ref', '') });
+    await sendBotText(msg.chat.id, 'gate', {}, { reply_markup: await subsGateKb('ref', '') });
     return;
   }
 
   if (cmd === '/privacy') {
-    await notify(msg.chat.id, await botText('privacy', { url: `${base}/privacy` }), { reply_markup: docsMarkup(false) });
+    await notify(msg.chat.id, `🔒 Политика конфиденциальности Fracs:\n${base}/privacy`, { reply_markup: docsMarkup(false) });
     return;
   }
   if (cmd === '/terms') {
-    await notify(msg.chat.id, await botText('terms', { url: `${base}/terms` }), { reply_markup: docsMarkup(false) });
+    await notify(msg.chat.id, `📄 Пользовательское соглашение Fracs:\n${base}/terms`, { reply_markup: docsMarkup(false) });
     return;
   }
   if (cmd === '/offer') {
@@ -1016,20 +1155,15 @@ export async function handleUpdate(update: any) {
     return;
   }
   if (cmd === '/docs') {
-    await notify(msg.chat.id, await botText('docs'), { reply_markup: docsMarkup(true) });
+    await notify(msg.chat.id, 'Правовые документы сервиса Fracs:', { reply_markup: docsMarkup(true) });
     return;
   }
   if (cmd !== '/start') {
-    await notify(msg.chat.id, await botText('open_cabinet', { url: `${base}/app` }), { reply_markup: docsMarkup(true) });
+    await sendBotText(msg.chat.id, 'unknown', { url: base }, { reply_markup: docsMarkup(true) });
     return;
   }
-  // /start без параметра — приветствие с PNG-баннером (public/banner-start.png, sendPhoto)
-  await notifyWithBanner(
-    msg.chat.id,
-    await botText('start', { url: `${base}/app` }),
-    { reply_markup: docsMarkup(true) },
-    'start',
-  );
+  // /start без параметра — приветствие с GIF-баннером (public/banner-start.gif, sendAnimation)
+  await sendBotText(msg.chat.id, 'start', { url: base }, { reply_markup: docsMarkup(true) }, 'start');
 }
 
 /** Webhook Telegram. На serverless работу нужно закончить ДО ответа, иначе функцию замораживают. */
