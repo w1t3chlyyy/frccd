@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { ArrowRight, ArrowLeft, MapPin, Menu, X, Send, Plus, Minus, Check } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ArrowRight, ArrowLeft, MapPin, Menu, X, Send, Plus, Minus, Check, Flame } from 'lucide-react';
 import HalftoneFlowHero from './HalftoneFlowHero';
 
 const IMG = {
@@ -286,7 +286,23 @@ function Calculator() {
   );
 }
 
+/* ───────── общий конфиг (/api/config): один запрос на всю страницу ───────── */
+
+type EducationCfg = { priceRub: number; oldPriceRub: number; links: { vk: string; rutube: string; youtube: string } };
+type SiteConfig = { plans?: Plan[]; education?: EducationCfg; supportUsername?: string };
+
+let configPromise: Promise<SiteConfig> | null = null;
+function loadSiteConfig(): Promise<SiteConfig> {
+  if (!configPromise) {
+    configPromise = fetch('/api/config')
+      .then((r) => { if (!r.ok) throw new Error('config'); return r.json(); })
+      .catch((e) => { configPromise = null; throw e; });
+  }
+  return configPromise;
+}
+
 /* ───────── 5. Тарифы ───────── */
+
 
 type Plan = { id: string; title: string; days: number; priceRub: number; badge?: string; description?: string; features?: string[] };
 
@@ -313,18 +329,17 @@ function planRows(plans: Plan[], i: number): { text: string; on: boolean }[] {
   return rows;
 }
 
-function Pricing() {
+function Pricing({ rail = false }: { rail?: boolean }) {
   const [plans, setPlans] = useState<Plan[]>([]);
   const [state, setState] = useState<'loading' | 'ok' | 'error'>('loading');
   useEffect(() => {
-    fetch('/api/config')
-      .then((r) => r.json())
+    loadSiteConfig()
       .then((j) => { setPlans(j.plans || []); setState('ok'); })
       .catch(() => setState('error'));
   }, []);
   return (
-    <section id="pricing" className="fx-section py-24 lg:py-36 px-5 sm:px-8 lg:px-12">
-      <div className="max-w-[1320px] mx-auto">
+    <section id={rail ? undefined : 'pricing'} className={rail ? RAIL_PANEL : 'fx-section py-24 lg:py-36 px-5 sm:px-8 lg:px-12'}>
+      <div data-rail-inner className="w-full max-w-[1320px] mx-auto" style={rail ? { transform: 'scale(var(--rail-scale, 1))' } : undefined}>
         <SectionHead eyebrow="Тарифы" line1="Одна подписка —" line2="все контакты" aside="Цены и состав — те же, что в личном кабинете." />
         <div className="grid grid-cols-1 gap-6 lg:gap-8 md:grid-cols-3 items-stretch">
           {plans.map((p, i) => {
@@ -360,6 +375,200 @@ function Pricing() {
         </div>
       </div>
     </section>
+  );
+}
+
+/* ───────── 5а. Обучение ───────── */
+
+const EDU_DEFAULT: EducationCfg = { priceRub: 879, oldPriceRub: 1380, links: { vk: '', rutube: '', youtube: '' } };
+const fmtRub = (n: number) => `${String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.')}₽`;
+
+const VIDEO_ICONS: Record<keyof EducationCfg['links'], string> = {
+  vk: '/assets/education/vk-video.png',
+  rutube: '/assets/education/rutube.png',
+  youtube: '/assets/education/youtube.png',
+};
+
+function Education({ rail = false }: { rail?: boolean }) {
+  const [edu, setEdu] = useState<EducationCfg>(EDU_DEFAULT);
+  const [support, setSupport] = useState('HelpManage');
+  useEffect(() => {
+    loadSiteConfig()
+      .then((j) => {
+        if (j.education) setEdu({ ...EDU_DEFAULT, ...j.education, links: { ...EDU_DEFAULT.links, ...j.education.links } });
+        if (j.supportUsername) setSupport(j.supportUsername);
+      })
+      .catch(() => { /* остаются значения по умолчанию */ });
+  }, []);
+
+  // После покупки человека перенаправляет на саппорт (@HelpManage, SUPPORT_TG_USERNAME).
+  const buyUrl = `https://t.me/${support.replace(/^@/, '')}`;
+  const videos: { key: keyof EducationCfg['links']; label: string }[] = [
+    { key: 'vk', label: 'VK Видео' },
+    { key: 'rutube', label: 'RuTube' },
+    { key: 'youtube', label: 'YouTube' },
+  ];
+  const iconBox = 'block h-14 sm:h-[71px] shrink-0 transition-transform duration-300';
+
+  return (
+    <section id={rail ? undefined : 'education'} className={rail ? RAIL_PANEL : 'fx-section py-24 lg:py-36 px-5 sm:px-8 lg:px-12'}>
+      <div data-rail-inner className="w-full max-w-[1320px] mx-auto" style={rail ? { transform: 'scale(var(--rail-scale, 1))' } : undefined}>
+        <SectionHead eyebrow="Обучение" line1="Без знаний —" line2="нет смысла" aside="Прозрачные тарифы. Никаких сюрпризов в чеке. Только знания, практика и поддержка." />
+        <div className="grid grid-cols-1 gap-6 lg:gap-8 lg:grid-cols-[0.85fr_1fr] items-stretch">
+          {/* Поток V2 */}
+          <article className="relative min-w-0 rounded-[32px] lg:rounded-[56px] border-[3px] lg:border-[5px] border-[#F26522] bg-black p-7 sm:p-10 lg:p-12 flex flex-col">
+            <h3 className="fx-num font-heading font-medium text-white tracking-tight">Поток V2</h3>
+            <p className="mt-5 max-w-[34rem] text-[15px] sm:text-[17px] leading-snug text-white/80">
+              Полный курс обучение с наставником. В обучение входит: настройка правильного общения с клиентами ( теория + практика ), оформление профилей, правильный выход на ЛПР, разбор хуков, настройка речи и немного психологии
+            </p>
+            <div className="mt-auto pt-12 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+              <div>
+                {edu.oldPriceRub > 0 && (
+                  <p className="font-heading font-semibold tabular-nums text-[28px] sm:text-[36px] leading-none text-white/35 line-through decoration-2">
+                    <span className="sr-only">Старая цена: </span>{fmtRub(edu.oldPriceRub)}
+                  </p>
+                )}
+                <p className="mt-2 flex items-center gap-2 sm:gap-3 font-heading font-semibold tabular-nums text-white leading-none text-[48px] sm:text-[64px]">
+                  <Flame className="w-8 h-8 sm:w-11 sm:h-11 text-[#F26522] shrink-0" strokeWidth={1.5} aria-hidden="true" />
+                  <span><span className="sr-only">Цена: </span>{fmtRub(edu.priceRub)}</span>
+                </p>
+              </div>
+              <a
+                href={buyUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="group inline-flex items-center gap-4 rounded-full px-1 py-2 text-[16px] sm:text-[18px] font-medium text-white hover:text-[#F26522] transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#F26522]"
+              >
+                Приобрести
+                <ArrowRight className="w-8 h-8 transition-transform duration-300 group-hover:translate-x-1" aria-hidden="true" />
+              </a>
+            </div>
+          </article>
+
+          {/* Бесплатный видеообзор */}
+          <article
+            className="relative min-w-0 overflow-hidden rounded-[32px] lg:rounded-[56px] p-7 sm:p-10 lg:p-12 flex flex-col min-h-[420px]"
+            style={{
+              background:
+                'radial-gradient(70% 75% at 100% 100%, #c2501f 0%, rgba(194,80,31,0.55) 38%, rgba(194,80,31,0) 72%), radial-gradient(60% 55% at 100% 0%, rgba(120,50,20,0.75) 0%, rgba(120,50,20,0) 70%), #050403',
+            }}
+          >
+            <span className="absolute top-7 right-7 sm:top-9 sm:right-9 rounded-full border border-white/10 bg-white/[0.08] px-6 py-3 text-[16px] sm:text-[18px] font-medium text-white backdrop-blur-sm">Бесплатно</span>
+            <h3 className="fx-num font-heading font-medium text-white tracking-tight mt-14 sm:mt-0 sm:max-w-[70%]">Видеообзор парсера</h3>
+            <p className="mt-5 max-w-[28rem] text-[15px] sm:text-[17px] leading-snug text-white/80">Показали как выжать с парсера максимум и получить качественную информацию о клиентах</p>
+            <div className="mt-auto pt-12 flex flex-wrap items-center gap-x-5 gap-y-4">
+              <p className="flex items-center gap-3 text-[15px] sm:text-[17px] font-medium leading-tight text-white">
+                <span className="max-w-[7.5rem]">Смотрите где угодно</span>
+                <ArrowRight className="w-7 h-7 shrink-0" aria-hidden="true" />
+              </p>
+              <ul className="flex items-center gap-3 sm:gap-5">
+                {videos.map(({ key, label }) => {
+                  const href = edu.links[key];
+                  return (
+                    <li key={key}>
+                      {href ? (
+                        <a
+                          href={href}
+                          target="_blank"
+                          rel="noreferrer"
+                          aria-label={`Смотреть видеообзор: ${label}`}
+                          className={`${iconBox} hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white`}
+                        >
+                          <img src={VIDEO_ICONS[key]} alt="" className="h-full w-auto" draggable={false} />
+                        </a>
+                      ) : (
+                        <span aria-label={`${label}: ссылка пока не добавлена`} title="Ссылка скоро появится" className={`${iconBox} opacity-40 grayscale cursor-not-allowed`}>
+                          <img src={VIDEO_ICONS[key]} alt="" className="h-full w-auto" draggable={false} />
+                        </span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* ───────── Рельс: тарифы → (вправо) → обучение → дальше вниз ─────────
+   На ПК (≥1024px) секции закрепляются на экране, а вертикальная прокрутка двигает их
+   по горизонтали: тарифы уезжают влево, справа выезжает «Обучение», затем страница
+   продолжает идти вниз. На мобильных, при «уменьшении движения» и на очень низких окнах
+   секции просто идут друг под другом. */
+
+const RAIL_PANEL = 'w-1/2 shrink-0 h-full flex items-center px-12';
+
+function PricingEducationRail() {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const [rail, setRail] = useState(false);
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  const [scale, setScale] = useState(1);
+
+  // Включаем рельс только если он удобен: широкий экран, обычное движение, блоки помещаются по высоте (при необходимости слегка уменьшаются).
+  useEffect(() => {
+    const wrap = wrapRef.current;
+    if (!wrap) return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const evaluate = () => {
+      const w = document.documentElement.clientWidth;
+      const h = window.innerHeight;
+      const inner = Array.from(wrap.querySelectorAll<HTMLElement>('[data-rail-inner]'));
+      const contentH = inner.reduce((m, e) => Math.max(m, e.offsetHeight), 0) || 1;
+      const k = Math.min(1, (h - 64) / contentH); // не влезает по высоте — слегка уменьшаем блоки
+      setRail(w >= 1024 && !reduce.matches && k >= 0.72);
+      setScale(Math.round(k * 1000) / 1000);
+      setSize((o) => (o.w === w && o.h === h ? o : { w, h }));
+    };
+    evaluate();
+    const ro = new ResizeObserver(evaluate);
+    wrap.querySelectorAll('[data-rail-inner]').forEach((e) => ro.observe(e));
+    window.addEventListener('resize', evaluate);
+    reduce.addEventListener('change', evaluate);
+    return () => { ro.disconnect(); window.removeEventListener('resize', evaluate); reduce.removeEventListener('change', evaluate); };
+  }, []);
+
+  // Прогресс вертикальной прокрутки внутри обёртки → горизонтальный сдвиг дорожки.
+  useEffect(() => {
+    const wrap = wrapRef.current;
+    const track = trackRef.current;
+    if (!wrap || !track) return;
+    if (!rail) { track.style.transform = ''; return; }
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      const total = wrap.offsetHeight - window.innerHeight;
+      const p = total > 0 ? Math.min(1, Math.max(0, -wrap.getBoundingClientRect().top / total)) : 0;
+      const t = Math.min(1, Math.max(0, (p - 0.1) / 0.8)); // небольшие «паузы» в начале и в конце
+      const e = t * t * (3 - 2 * t);
+      track.style.transform = `translate3d(${-e * 50}%,0,0)`;
+    };
+    const onScroll = () => { if (!raf) raf = requestAnimationFrame(update); };
+    update();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    return () => { window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); if (raf) cancelAnimationFrame(raf); };
+  }, [rail, size.w, size.h]);
+
+  return (
+    <div ref={wrapRef} className="relative" style={rail ? { height: size.h + size.w } : undefined}>
+      {rail && (
+        <>
+          {/* Якоря меню: #pricing — начало рельса, #education — конец горизонтального хода */}
+          <div id="pricing" aria-hidden="true" className="absolute left-0 top-0 h-px w-px pointer-events-none" />
+          <div id="education" aria-hidden="true" className="absolute left-0 h-px w-px pointer-events-none" style={{ top: size.w }} />
+        </>
+      )}
+      <div className={rail ? 'sticky top-0 overflow-hidden' : undefined} style={rail ? ({ height: size.h, '--rail-scale': scale } as React.CSSProperties) : undefined}>
+        <div ref={trackRef} className={rail ? 'flex h-full w-[200%] will-change-transform' : undefined}>
+          <Pricing rail={rail} />
+          <Education rail={rail} />
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -459,7 +668,7 @@ function Footer() {
 
 export default function App() {
   const [menu, setMenu] = useState(false);
-  const links = [['Источники', '#sources'], ['Как это работает', '#how'], ['Расчёт', '#calc'], ['Тарифы', '#pricing'], ['Вопросы', '#faq']];
+  const links = [['Источники', '#sources'], ['Как это работает', '#how'], ['Расчёт', '#calc'], ['Тарифы', '#pricing'], ['Обучение', '#education'], ['Вопросы', '#faq']];
   return (
     <div className="fx-landing fx-bg min-h-screen text-white font-sans antialiased selection:bg-[#F26522] selection:text-white">
       <section className="fx-section fx-hero relative">
@@ -470,7 +679,7 @@ export default function App() {
                 <img src="/assets/aistudio/image_a4a02fc4.png" alt="Fracs" className="w-8 h-8 rounded-full object-cover ring-1 ring-white/10 group-hover:scale-105 transition-transform shrink-0" />
                 <span className="font-heading text-[15px] font-semibold tracking-tight text-white">Fracs</span>
               </a>
-              <div className="hidden md:flex gap-5">{links.map(([l, h]) => <a key={h} href={h} className="text-[13px] font-medium text-[#bbb] hover:text-white transition-colors">{l}</a>)}</div>
+              <div className="hidden md:flex gap-4 lg:gap-5">{links.map(([l, h]) => <a key={h} href={h} className="text-[13px] font-medium text-[#bbb] hover:text-white transition-colors">{l}</a>)}</div>
             </div>
             <div className="hidden md:block pr-1"><a href="/app" className="rounded-full bg-[#F26522] hover:bg-[#e05a1a] text-white text-[12px] font-medium px-4 py-2 transition-colors">Личный кабинет</a></div>
             <button onClick={() => setMenu(!menu)} aria-label="Меню" aria-expanded={menu} className="md:hidden w-8 h-8 mr-1 bg-[#F26522] hover:bg-[#e05a1a] text-white rounded-full flex items-center justify-center transition-colors">{menu ? <X className="w-3.5 h-3.5" /> : <Menu className="w-3.5 h-3.5" />}</button>
@@ -499,7 +708,7 @@ export default function App() {
       <HowItWorks />
       <Stats />
       <Calculator />
-      <Pricing />
+      <PricingEducationRail />
       <Faq />
       <Closing />
     </div>

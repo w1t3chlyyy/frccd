@@ -4,7 +4,7 @@ import { isAdminInitData } from './webapp.ts';
 import { notify, resolveChannel } from './bot.ts';
 import {
   extendSubscription, findUser, getUser, getPlans, getPromocodes, savePromoCode, deletePromoCode, togglePromoCode,
-  getTraining, addLesson, updateLesson, deleteLesson, aiTokensGet, aiTokensAdd, refundBudgetWindow,
+  getTraining, getEducation, setEducation, addLesson, updateLesson, deleteLesson, aiTokensGet, aiTokensAdd, refundBudgetWindow,
   listRecentUsers, resetPlans, setSubscription, updatePlan, getRequiredChannels, setRequiredChannels, type User,
 } from './db.ts';
 
@@ -178,6 +178,29 @@ adminRouter.post('/training/delete', h(async (req, res) => {
   if (!id) return void res.status(400).json({ error: 'bad_id' });
   const ok = await deleteLesson(id);
   res.json({ ok });
+}));
+
+/* ── блок «Обучение» на лендинге: цена и ссылки видеообзора (VK / RuTube / YouTube) ── */
+
+adminRouter.get('/education', h(async (_req, res) => {
+  res.json({ education: await getEducation() });
+}));
+
+adminRouter.post('/education', h(async (req, res) => {
+  const b = req.body || {};
+  const price = Number(b.priceRub);
+  const old = Number(b.oldPriceRub);
+  if (!(Number.isFinite(price) && price >= 0) || !(Number.isFinite(old) && old >= 0)) {
+    return void res.status(400).json({ error: 'bad_price', message: 'Укажите цену и старую цену числами (≥ 0).' });
+  }
+  const links = b.links && typeof b.links === 'object' ? b.links : {};
+  for (const k of ['vk', 'rutube', 'youtube']) {
+    const v = String(links[k] ?? '').trim();
+    if (v && /^[a-z][a-z0-9+.-]*:/i.test(v) && !/^https?:\/\//i.test(v)) {
+      return void res.status(400).json({ error: 'bad_link', message: `Ссылка «${k}» должна начинаться с http:// или https://` });
+    }
+  }
+  res.json({ education: await setEducation({ priceRub: price, oldPriceRub: old, links }) });
 }));
 
 /* ── обязательные каналы (редактируются из админки; хранятся в app_settings) ── */

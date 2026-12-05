@@ -1140,6 +1140,97 @@ export async function resetPlans(): Promise<Plan[]> {
   return defaults;
 }
 
+/* ── блок «Обучение» на лендинге («Поток V2» + бесплатный видеообзор).
+   Цена и ссылки на видеообзор редактируются из админки; хранятся в app_settings
+   (key 'education'), для работы без БД — fallback в data/education.json. ── */
+
+export type Education = {
+  priceRub: number;
+  oldPriceRub: number;
+  links: { vk: string; rutube: string; youtube: string };
+};
+
+const EDUCATION_DEFAULT: Education = { priceRub: 879, oldPriceRub: 1380, links: { vk: '', rutube: '', youtube: '' } };
+const EDUCATION_FILE = path.join(process.cwd(), 'data', 'education.json');
+let memEducation: Education | null = null;
+
+/** Только http(s)-ссылки (никаких javascript:/data:). Без схемы — добавляем https://. */
+function cleanVideoUrl(v: unknown): string {
+  const s = String(v ?? '').trim().slice(0, 500);
+  if (!s) return '';
+  const withProto = /^https?:\/\//i.test(s) ? s : /^[a-z][a-z0-9+.-]*:/i.test(s) ? '' : 'https://' + s;
+  if (!withProto) return '';
+  try {
+    const u = new URL(withProto);
+    return u.protocol === 'http:' || u.protocol === 'https:' ? u.toString() : '';
+  } catch {
+    return '';
+  }
+}
+
+function normalizeEducation(raw: any): Education {
+  const price = Math.round(Number(raw?.priceRub));
+  const old = Math.round(Number(raw?.oldPriceRub));
+  const links = raw?.links ?? {};
+  return {
+    priceRub: Number.isFinite(price) && price >= 0 ? Math.min(price, 10_000_000) : EDUCATION_DEFAULT.priceRub,
+    oldPriceRub: Number.isFinite(old) && old >= 0 ? Math.min(old, 10_000_000) : EDUCATION_DEFAULT.oldPriceRub,
+    links: { vk: cleanVideoUrl(links.vk), rutube: cleanVideoUrl(links.rutube), youtube: cleanVideoUrl(links.youtube) },
+  };
+}
+
+function loadLocalEducation(): Education {
+  if (memEducation) return { ...memEducation, links: { ...memEducation.links } };
+  try {
+    if (fs.existsSync(EDUCATION_FILE)) {
+      memEducation = normalizeEducation(JSON.parse(fs.readFileSync(EDUCATION_FILE, 'utf-8')));
+      return { ...memEducation, links: { ...memEducation.links } };
+    }
+  } catch {
+    /* битый файл — берём дефолт */
+  }
+  memEducation = normalizeEducation(EDUCATION_DEFAULT);
+  return { ...memEducation, links: { ...memEducation.links } };
+}
+
+export async function getEducation(): Promise<Education> {
+  if (useSupabase) {
+    try {
+      const r = await sb().from('app_settings').select('value').eq('key', 'education').maybeSingle();
+      if (!r.error && r.data?.value) {
+        const v = typeof r.data.value === 'string' ? JSON.parse(r.data.value) : r.data.value;
+        memEducation = normalizeEducation(v);
+        return { ...memEducation, links: { ...memEducation.links } };
+      }
+    } catch {
+      /* таблицы/ключа может не быть — используем кэш/дефолт */
+    }
+  }
+  return loadLocalEducation();
+}
+
+/** Сохранить настройки блока «Обучение» из админки. Возвращает нормализованное значение. */
+export async function setEducation(input: unknown): Promise<Education> {
+  const clean = normalizeEducation(input);
+  memEducation = clean;
+  try {
+    fs.mkdirSync(path.dirname(EDUCATION_FILE), { recursive: true });
+    fs.writeFileSync(EDUCATION_FILE, JSON.stringify(clean, null, 2), 'utf-8');
+  } catch {
+    /* read-only fs (serverless) — остаётся в памяти / в БД */
+  }
+  if (useSupabase) {
+    const r = await sb()
+      .from('app_settings')
+      .upsert({ key: 'education', value: clean, updated_at: new Date().toISOString() }, { onConflict: 'key' });
+    if (r.error) {
+      console.warn('[db] setEducation:', r.error.message);
+      throw new Error('Не удалось сохранить настройки в базе: ' + r.error.message);
+    }
+  }
+  return clean;
+}
+
 /* ── раздел «Обучение»: уроки хранятся в app_settings (key 'training'),
    как тарифы; редактируются через админку в Telegram. ── */
 

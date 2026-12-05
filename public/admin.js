@@ -320,6 +320,34 @@
     }
   });
 
+  /* ── курс: цена и ссылки видеообзора (блок «Обучение» на лендинге) ── */
+  var EDU_IDS = { vk: 'ed-vk', rutube: 'ed-rutube', youtube: 'ed-youtube' };
+  async function loadEducation() {
+    var data = await api('/education');
+    var ed = data.education || {};
+    document.getElementById('ed-price').value = ed.priceRub != null ? ed.priceRub : 879;
+    document.getElementById('ed-old').value = ed.oldPriceRub != null ? ed.oldPriceRub : 1380;
+    Object.keys(EDU_IDS).forEach(function (k) {
+      document.getElementById(EDU_IDS[k]).value = (ed.links && ed.links[k]) || '';
+    });
+  }
+  document.getElementById('ed-save').addEventListener('click', async function () {
+    var b = this; b.disabled = true;
+    try {
+      var links = {};
+      Object.keys(EDU_IDS).forEach(function (k) { links[k] = document.getElementById(EDU_IDS[k]).value.trim(); });
+      var data = await api('/education', {
+        priceRub: Number(document.getElementById('ed-price').value),
+        oldPriceRub: Number(document.getElementById('ed-old').value),
+        links: links
+      });
+      var ed = data.education;
+      Object.keys(EDU_IDS).forEach(function (k) { document.getElementById(EDU_IDS[k]).value = ed.links[k] || ''; });
+      toast('Блок «Обучение» сохранён');
+    } catch (err) { toast(err.message, true); }
+    finally { b.disabled = false; }
+  });
+
   /* ── каналы ── */
   var CHANNELS = [];
   async function loadChannels() {
@@ -514,7 +542,7 @@
       return;
     }
     try {
-      await Promise.all([loadPlans(), loadTokenPacks(), loadUsers(), loadTraining(), loadChannels(), loadPromocodes()]);
+      await Promise.all([loadPlans(), loadTokenPacks(), loadUsers(), loadTraining(), loadChannels(), loadPromocodes(), loadEducation()]);
     } catch (err) {
       toast(err.message, true);
     }
