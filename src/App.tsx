@@ -416,7 +416,7 @@ function Education({ rail = false }: { rail?: boolean }) {
         <SectionHead eyebrow="Обучение" line1="Без знаний —" line2="нет смысла" aside="Прозрачные тарифы. Никаких сюрпризов в чеке. Только знания, практика и поддержка." />
         <div className="grid grid-cols-1 gap-6 lg:gap-8 lg:grid-cols-[0.85fr_1fr] items-stretch">
           {/* Поток V2 */}
-          <article className="relative min-w-0 rounded-[32px] lg:rounded-[56px] border-[3px] lg:border-[5px] border-[#F26522] bg-black p-7 sm:p-10 lg:p-12 flex flex-col">
+          <article className="relative min-w-0 rounded-[32px] lg:rounded-[56px] border-2 border-[#F26522] bg-black p-7 sm:p-10 lg:p-12 flex flex-col">
             <h3 className="fx-num font-heading font-medium text-white tracking-tight">Поток V2</h3>
             <p className="mt-5 max-w-[34rem] text-[15px] sm:text-[17px] leading-snug text-white/80">
               Полный курс обучение с наставником. В обучение входит: настройка правильного общения с клиентами ( теория + практика ), оформление профилей, правильный выход на ЛПР, разбор хуков, настройка речи и немного психологии
@@ -477,7 +477,7 @@ function Education({ rail = false }: { rail?: boolean }) {
                           <img src={VIDEO_ICONS[key]} alt="" className="h-full w-auto" draggable={false} />
                         </a>
                       ) : (
-                        <span aria-label={`${label}: ссылка пока не добавлена`} title="Ссылка скоро появится" className={`${iconBox} opacity-40 grayscale cursor-not-allowed`}>
+                        <span aria-label={`${label}: ссылка пока не добавлена`} title="Ссылка скоро появится" className={`${iconBox} cursor-default`}>
                           <img src={VIDEO_ICONS[key]} alt="" className="h-full w-auto" draggable={false} />
                         </span>
                       )}
