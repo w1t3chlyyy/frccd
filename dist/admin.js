@@ -150,7 +150,7 @@
       var isEmail = u.tgId == null || u.tgId === 0;
       var ident = isEmail
         ? '<span class="sub"><span class="pill">почта</span> ' + esc(u.email || '—') + '</span>'
-        : '<span class="sub">@' + esc(u.username || '—') + ' <span class="pill">id ' + u.tgId + '</span></span>';
+        : '<span class="sub">@' + esc(u.username || '—') + ' <span class="pill">id ' + esc(u.tgId) + '</span></span>';
       var aiBal = Number(u.tokenBalance || 0).toLocaleString('ru-RU');
       return '<div class="card" data-uid="' + esc(u.id) + '">' +
         '<div class="uhead"><span class="name">' + esc(u.firstName || 'без имени') + '</span>' + ident + '</div>' +
@@ -507,6 +507,85 @@
     } catch (err) { toast(err.message, true); }
   });
 
+  /* ── Сообщения бота: правка текстов + premium-эмодзи ── */
+  var TEXTS = [];
+  var EMOJIS = []; // [{emoji, id}] из пака (EMOJI_PACK, по умолчанию FracsPars)
+  var lastTextArea = null; // куда вставлять эмодзи
+
+  async function loadBotTexts() {
+    var data = await api('/texts');
+    TEXTS = data.texts || [];
+    renderTexts();
+  }
+  async function loadEmojiPack() {
+    var box = document.getElementById('bt-emoji');
+    try {
+      var data = await api('/emoji-pack');
+      EMOJIS = data.emojis || [];
+      document.getElementById('bt-pack').textContent = data.pack || '';
+      box.innerHTML = EMOJIS.length
+        ? EMOJIS.map(function (e, i) {
+            return '<button type="button" class="btn" data-emoji-i="' + i + '" style="padding:0;font-size:22px;line-height:1;aspect-ratio:1">' + esc(e.emoji) + '</button>';
+          }).join('')
+        : '<span style="font-size:12px;color:var(--muted)">Пак пуст или недоступен.</span>';
+    } catch (err) {
+      box.innerHTML = '<span style="font-size:12px;color:var(--muted)">Пак не загрузился: ' + esc(err.message) + '</span>';
+    }
+  }
+  function renderTexts() {
+    var box = document.getElementById('bt-list');
+    box.innerHTML = TEXTS.map(function (t) {
+      return '<div class="card" data-key="' + esc(t.key) + '">' +
+        '<div class="uhead"><span class="name">' + esc(t.title) + '</span>' +
+        (t.custom ? '<span class="pill" style="color:var(--accent)">изменено</span>' : '<span class="pill">стандарт</span>') + '</div>' +
+        (t.vars ? '<div style="font-size:12px;color:var(--muted);margin:4px 0">Переменные: ' + esc(t.vars) + '</div>' : '') +
+        '<textarea data-ta="1">' + esc(t.text) + '</textarea>' +
+        '<div class="row" style="margin-top:8px">' +
+        '<button class="btn primary sm" data-act="save">Сохранить</button>' +
+        '<button class="btn sm" data-act="reset">Сбросить</button></div></div>';
+    }).join('');
+  }
+  // Куда вставлять premium-эмодзи: последнее поле, где был курсор.
+  document.getElementById('bt-list').addEventListener('focusin', function (e) {
+    if (e.target.matches('textarea')) lastTextArea = e.target;
+  });
+  document.getElementById('bt-emoji').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-emoji-i]');
+    if (!b) return;
+    var item = EMOJIS[Number(b.dataset.emojiI)];
+    var ta = lastTextArea;
+    if (!item || !ta) { toast('Сначала поставьте курсор в текст сообщения', true); return; }
+    var marker = '{' + item.emoji + '|' + item.id + '}';
+    var at = ta.selectionStart != null ? ta.selectionStart : ta.value.length;
+    ta.value = ta.value.slice(0, at) + marker + ta.value.slice(ta.selectionEnd || at);
+    ta.focus();
+    ta.selectionStart = ta.selectionEnd = at + marker.length;
+  });
+  document.getElementById('bt-list').addEventListener('click', async function (e) {
+    var b = e.target.closest('[data-act]');
+    if (!b) return;
+    var card = b.closest('[data-key]');
+    var key = card.getAttribute('data-key');
+    var t = TEXTS.find(function (x) { return x.key === key; });
+    b.disabled = true;
+    try {
+      if (b.dataset.act === 'save') {
+        var text = card.querySelector('textarea').value;
+        var data = await api('/texts/save', { key: key, text: text });
+        TEXTS = data.texts || [];
+        renderTexts();
+        toast('Сообщение сохранено');
+      } else if (b.dataset.act === 'reset') {
+        if (!confirm('Вернуть сообщение к стандартному тексту?')) { b.disabled = false; return; }
+        var d2 = await api('/texts/save', { key: key, text: '' });
+        TEXTS = d2.texts || [];
+        renderTexts();
+        toast('Возвращён стандартный текст');
+      }
+    } catch (err) { toast(err.message, true); }
+    finally { b.disabled = false; }
+  });
+
   /* ── старт ── */
   (async function init() {
     if (!initData) {
@@ -526,7 +605,7 @@
       return;
     }
     try {
-      await Promise.all([loadPlans(), loadTokenPacks(), loadUsers(), loadTraining(), loadChannels(), loadPromocodes(), loadStars()]);
+      await Promise.all([loadPlans(), loadTokenPacks(), loadUsers(), loadTraining(), loadChannels(), loadPromocodes(), loadStars(), loadBotTexts(), loadEmojiPack()]);
     } catch (err) {
       toast(err.message, true);
     }

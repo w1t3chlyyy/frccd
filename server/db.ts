@@ -594,7 +594,9 @@ export async function rateLimit(key: string, max: number, windowMs: number, fail
 }
 
 /** Потребляет `cost` единиц сложности из оконного бюджета `key` (таблица `rate_limits`).
- *  Позволяет оценивать лимит Fracs AI по сложности задачи, а не плоским числом запросов. */
+ *  Позволяет оценивать лимит Fracs AI по сложности задачи, а не плоским числом запросов.
+ *  В Supabase списание атомарное — через RPC budget_consume (supabase/schema.sql):
+ *  параллельные запросы не могут превысить max (select-then-upsert имел TOCTOU). */
 export async function consumeBudgetWindow(
   key: string,
   cost: number,
@@ -603,6 +605,35 @@ export async function consumeBudgetWindow(
   failClosed = true,
 ): Promise<{ allowed: boolean; used: number; resetAt: number }> {
   const safeCost = Math.max(1, Math.round(cost));
+  const now = Date.now();
+  if (useSupabase) {
+    try {
+      const r = await sb().rpc('budget_consume', { p_key: key, p_cost: safeCost, p_max: max, p_window_ms: windowMs });
+      if (r.error) throw new Error(r.error.message);
+      const d = Array.isArray(r.data) ? r.data[0] : r.data;
+      if (!d || typeof d.allowed !== 'boolean') throw new Error('budget_consume: bad payload');
+      return { allowed: d.allowed, used: Math.max(0, Number(d.used) || 0), resetAt: Date.parse(d.reset_at) || now + windowMs };
+    } catch (e: any) {
+      const msg = String(e?.message || e);
+      // RPC ещё не развёрнут (миграция не применена) — работаем по старой схеме.
+      if (!/budget_consume|function|schema cache/i.test(msg)) {
+        console.error('[db] consumeBudgetWindow:', msg);
+        return { allowed: !failClosed, used: 0, resetAt: now + windowMs };
+      }
+      return await legacyConsumeBudgetWindow(key, safeCost, max, windowMs, failClosed);
+    }
+  }
+  return legacyConsumeBudgetWindow(key, safeCost, max, windowMs, failClosed);
+}
+
+/** Прежняя логика (select-then-upsert) — fallback, если RPC budget_consume не развёрнут. */
+async function legacyConsumeBudgetWindow(
+  key: string,
+  safeCost: number,
+  max: number,
+  windowMs: number,
+  failClosed: boolean,
+): Promise<{ allowed: boolean; used: number; resetAt: number }> {
   const now = Date.now();
   if (useSupabase) {
     try {
@@ -666,6 +697,15 @@ export async function refundBudgetWindow(key: string, cost: number): Promise<voi
   const safeCost = Math.max(1, Math.round(cost));
   const now = Date.now();
   if (useSupabase) {
+    try {
+      // Атомарный возврат через RPC (supabase/schema.sql); при отсутствии RPC — старый путь.
+      const r = await sb().rpc('budget_refund', { p_key: key, p_cost: safeCost });
+      if (!r.error) return;
+      const msg = String((r.error as any)?.message || r.error);
+      if (!/budget_refund|function|schema cache/i.test(msg)) return;
+    } catch {
+      /* ignore refund error */
+    }
     try {
       const r = await sb().from('rate_limits').select('n,reset_at').eq('key', key).maybeSingle();
       if (r.error || !r.data) return;

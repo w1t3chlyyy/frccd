@@ -14,6 +14,7 @@ import {
 import { getBotUsername, checkChannelSubs } from './bot.ts';
 import { verifyInitData } from './webapp.ts';
 import { randomToken } from './util.ts';
+import { limit } from './security.ts';
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
@@ -118,7 +119,9 @@ authRouter.post('/start', h(async (req, res) => {
   res.json({ token, url: `https://t.me/${username}?start=${token}` });
 }));
 
-authRouter.get('/status', h(async (req, res) => {
+authRouter.get('/status', limit('auth-status', 480, 10 * 60_000), h(async (req, res) => {
+  // 480/10 мин: клиент опрашивает статус каждые 1,5 с (до ~400 запросов за TTL токена),
+  // лимит отсекает нагрузку на БД и не ломает легитимный опрос входа.
   const token = String(req.query.token || '');
   const t = await getLoginToken(token);
   if (!t) return void res.json({ status: 'expired' });

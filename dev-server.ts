@@ -19,7 +19,9 @@ async function main() {
     app.use(vite.middlewares);
   }
 
-  app.listen(config.port, '0.0.0.0', () => console.log(`Fracs: ${config.appUrl} (${config.isProd ? 'production' : 'dev'})`));
+  // В dev слушаем только localhost: Vite-middleware работает без CSP и не должен светить
+  // исходники в локальную сеть. На VPS/в проде — все интерфейсы.
+  app.listen(config.port, config.isProd ? '0.0.0.0' : '127.0.0.1', () => console.log(`Fracs: ${config.appUrl} (${config.isProd ? 'production' : 'dev'})`));
 }
 
 main();

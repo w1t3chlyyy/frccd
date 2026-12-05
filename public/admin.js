@@ -150,7 +150,7 @@
       var isEmail = u.tgId == null || u.tgId === 0;
       var ident = isEmail
         ? '<span class="sub"><span class="pill">почта</span> ' + esc(u.email || '—') + '</span>'
-        : '<span class="sub">@' + esc(u.username || '—') + ' <span class="pill">id ' + u.tgId + '</span></span>';
+        : '<span class="sub">@' + esc(u.username || '—') + ' <span class="pill">id ' + esc(u.tgId) + '</span></span>';
       var aiBal = Number(u.tokenBalance || 0).toLocaleString('ru-RU');
       return '<div class="card" data-uid="' + esc(u.id) + '">' +
         '<div class="uhead"><span class="name">' + esc(u.firstName || 'без имени') + '</span>' + ident + '</div>' +

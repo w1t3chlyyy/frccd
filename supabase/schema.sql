@@ -91,6 +91,47 @@ begin
   return v_n <= p_max;
 end $$;
 
+-- Атомарное списание `p_cost` единиц из оконного бюджета `p_key` (Fracs AI).
+-- Одним UPDATE без select-then-upsert: параллельные запросы не могут превысить p_max
+-- (TOCTOU в старой read-modify-write логике на клиенте). false — бюджет исчерпан.
+create or replace function public.budget_consume(p_key text, p_cost int, p_max int, p_window_ms int)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_n int;
+  v_reset timestamptz;
+begin
+  update rate_limits as r set
+    n = case when r.reset_at < now() then p_cost else r.n + p_cost end,
+    reset_at = case when r.reset_at < now() then now() + make_interval(secs => p_window_ms / 1000.0) else r.reset_at end
+  where r.key = p_key and (r.reset_at < now() or r.n + p_cost <= p_max)
+  returning n, reset_at into v_n, v_reset;
+  if v_n is not null then
+    return jsonb_build_object('allowed', true, 'used', v_n, 'reset_at', to_jsonb(v_reset));
+  end if;
+  -- Нет строки или бюджет исчерпан: создаём строку (если её не было) и возвращаем состояние.
+  insert into rate_limits as r (key, n, reset_at)
+  values (p_key, p_cost, now() + make_interval(secs => p_window_ms / 1000.0))
+  on conflict (key) do update set
+    n = case when r.reset_at < now() then p_cost else r.n end,
+    reset_at = case when r.reset_at < now() then now() + make_interval(secs => p_window_ms / 1000.0) else r.reset_at end
+  returning n, reset_at into v_n, v_reset;
+  return jsonb_build_object('allowed', v_n <= p_max, 'used', v_n, 'reset_at', to_jsonb(v_reset));
+end $$;
+
+-- Атомарный возврат списанных единиц (отмена запроса): относительный UPDATE внутри БД.
+create or replace function public.budget_refund(p_key text, p_cost int)
+returns void
+language sql
+security definer
+set search_path = public
+as $$
+  update rate_limits set n = greatest(0, n - greatest(p_cost, 1)) where key = p_key and reset_at > now();
+$$;
+
 -- Доступ только через service_role с сервера. RLS включён без политик: anon/authenticated ничего не видят.
 alter table public.users enable row level security;
 alter table public.login_tokens enable row level security;
@@ -102,3 +143,7 @@ alter table public.app_settings enable row level security;
 
 revoke all on function public.rate_limit(text, int, int) from public, anon, authenticated;
 grant execute on function public.rate_limit(text, int, int) to service_role;
+revoke all on function public.budget_consume(text, int, int, int) from public, anon, authenticated;
+grant execute on function public.budget_consume(text, int, int, int) to service_role;
+revoke all on function public.budget_refund(text, int) from public, anon, authenticated;
+grant execute on function public.budget_refund(text, int) to service_role;

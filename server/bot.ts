@@ -49,14 +49,14 @@ export async function notify(tgId: number | null, text: string, extra: Record<st
 }
 
 /** У каждого важного сообщения бота — свой баннер.
- *  kind: 'start' — приветствие /start (GIF, отправляется через sendAnimation),
+ *  kind: 'start' — приветствие /start (PNG, отправляется через sendPhoto),
  *  'mail' — отчёт о рассылке открыток (PNG, sendPhoto), 'base' — «Новая карточка в Базе» (PNG, sendPhoto).
  *  URL баннера: env BOT_BANNER_START_URL / BOT_BANNER_MAIL_URL / BOT_BANNER_BASE_URL (HTTPS-ссылка),
  *  иначе файл из public/, деплоящегося вместе с сайтом:
- *  banner-start.gif (для /start) / banner-mail.png / banner-base.png. */
+ *  banner-start.png (для /start) / banner-mail.png / banner-base.png. */
 export type BotBannerKind = 'start' | 'mail' | 'base';
 
-/** Кэш Telegram: картинка (особенно GIF) кешируется по URL — замена файла по тому же
+/** Кэш Telegram: картинка кешируется по URL — замена файла по тому же
  *  адресу не подхватится, бот будет слать старую. Поэтому к URL добавляется версия:
  *  env BOT_BANNER_VERSION, а по умолчанию — время старта процесса (после каждого
  *  рестарта Telegram перекачает картинку заново). */
@@ -66,7 +66,7 @@ export function botBannerUrl(kind: BotBannerKind): string {
   const byEnv = kind === 'start' ? config.bannerStartUrl
     : kind === 'mail' ? config.bannerMailUrl
       : config.bannerBaseUrl;
-  const file = kind === 'start' ? 'banner-start.gif'
+  const file = kind === 'start' ? 'banner-start.png'
     : kind === 'mail' ? 'banner-mail.png'
       : 'banner-base.png';
   const url = (byEnv || `${publicUrl()}/${file}`).trim();
@@ -75,8 +75,7 @@ export function botBannerUrl(kind: BotBannerKind): string {
   return url + (url.includes('?') ? '&' : '?') + 'v=' + encodeURIComponent(v);
 }
 
-/** Сообщение с баннером: для /start — sendAnimation (GIF сверху + текст в подписи),
- *  для остальных — sendPhoto (фото сверху + текст в подписи); при сбое — обычный текст.
+/** Сообщение с баннером: sendPhoto (фото сверху + текст в подписи); при сбое — обычный текст.
  *  Подпись Telegram ограничена 1024 символами: длинный текст уходит отдельным сообщением. */
 export async function notifyWithBanner(tgId: number | null, text: string, extra: Record<string, unknown> = {}, kind: BotBannerKind = 'start', entities?: Record<string, unknown>[]): Promise<boolean> {
   if (tgId == null || !config.botToken) return false;
@@ -85,9 +84,9 @@ export async function notifyWithBanner(tgId: number | null, text: string, extra:
   const withEnt = (e: Record<string, unknown>[]) => (e.length ? { caption_entities: e, entities: e } : {});
   if (url) {
     try {
-      // GIF не проходит через sendPhoto — для /start шлём sendAnimation (Telegram сам запустит анимацию).
-      const method = kind === 'start' ? 'sendAnimation' : 'sendPhoto';
-      const mediaField = kind === 'start' ? 'animation' : 'photo';
+      // Все баннеры — PNG, уходят через sendPhoto.
+      const method = 'sendPhoto';
+      const mediaField = 'photo';
       const r = await tg(method, fits
         ? { chat_id: tgId, [mediaField]: url, caption: text, ...withEnt(entities || []), ...extra }
         : { chat_id: tgId, [mediaField]: url });
@@ -98,7 +97,7 @@ export async function notifyWithBanner(tgId: number | null, text: string, extra:
       // Баннер недоступен (не загружен в public/, неверный URL и т.п.) — молча уходим в текст.
       console.warn(`[bot] ${method} banner failed:`, r?.description || r?.error_code || r);
     } catch (e: any) {
-      console.warn(`[bot] ${kind === 'start' ? 'sendAnimation' : 'sendPhoto'} banner failed:`, e?.message || e);
+      console.warn(`[bot] sendPhoto banner failed:`, e?.message || e);
     }
   }
   return notify(tgId, text, { ...extra, ...(entities?.length ? { entities } : {}) });
@@ -299,7 +298,7 @@ type StoredText = { text: string; entities?: Record<string, unknown>[] };
 
 const BOT_TEXTS: { id: string; title: string; def: string; vars: string }[] = [
   {
-    id: 'start', title: 'Приветствие /start (уходит с GIF-баннером)', vars: '{url}',
+    id: 'start', title: 'Приветствие /start (уходит с PNG-баннером)', vars: '{url}',
     def: 'Привет! Это бот Fracs.\n\nЧтобы войти, нажмите «Войти через Telegram» на странице {url}.\n\nПеред началом работы вы можете ознакомиться с правовыми документами по кнопкам ниже:',
   },
   { id: 'gate', title: 'Подписка на каналы (гейт)', vars: '—', def: SUBS_GATE_TEXT },
@@ -1162,7 +1161,7 @@ export async function handleUpdate(update: any) {
     await sendBotText(msg.chat.id, 'unknown', { url: base }, { reply_markup: docsMarkup(true) });
     return;
   }
-  // /start без параметра — приветствие с GIF-баннером (public/banner-start.gif, sendAnimation)
+  // /start без параметра — приветствие с PNG-баннером (public/banner-start.png, sendPhoto)
   await sendBotText(msg.chat.id, 'start', { url: base }, { reply_markup: docsMarkup(true) }, 'start');
 }
 

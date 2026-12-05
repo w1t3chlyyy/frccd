@@ -1678,10 +1678,12 @@ export const demoPage: RequestHandler = async (req, res) => {
     );
     res.set({
       'Content-Type': 'text/html; charset=utf-8',
-      // sandbox: страница живёт в «чужом» origin. allow-same-origin нужен самому review.html
-      // (его JS читает <script type="application/json"> и грузит srcdoc iframe); сгенерированный
-      // сайт при этом остаётся изолированным — у внутреннего iframe выставлен свой sandbox без allow-same-origin.
-      'Content-Security-Policy': 'sandbox allow-scripts allow-forms allow-popups allow-same-origin',
+      // sandbox БЕЗ allow-same-origin: страница получает opaque origin и не может исполнять
+      // same-origin запросы к /api/* с куками посетителя (иначе произвольный HTML подписчика
+      // исполнялся бы в origin сайта — stored XSS). Этого достаточно для review.html: его JS
+      // читает <script type="application/json"> через DOM и грузит srcdoc iframe; сгенерированный
+      // сайт внутри iframe изолирован своим sandbox без allow-same-origin.
+      'Content-Security-Policy': 'sandbox allow-scripts allow-forms allow-popups',
       'X-Robots-Tag': 'noindex, nofollow',
       'Referrer-Policy': 'no-referrer',
       'Cache-Control': 'public, max-age=300',

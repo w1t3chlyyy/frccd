@@ -34,10 +34,16 @@ const freeProviders = FREE_DEFS
   }))
   .filter((d) => d.key);
 
+const hostOf = (u: string) => { try { return new URL(u.trim()).host; } catch { return ''; } };
+const extraOrigins = (env.EXTRA_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
+
 export const config = {
   isProd,
   port,
   appUrl: (cleanToken(env.APP_URL) || vercelUrl || `http://localhost:${port}`).replace(/\/$/, ''),
+  // Доверенные хосты сайта (csrfGuard): Host-заголовок должен совпадать с одним из настроенных,
+  // а не просто «эхом» Origin — защита от DNS-rebinding.
+  allowedHosts: [...new Set([(cleanToken(env.APP_URL) || vercelUrl || `http://localhost:${port}`), vercelUrl, ...extraOrigins].map(hostOf).filter(Boolean))],
   sessionSecret: env.SESSION_SECRET || crypto.randomBytes(32).toString('hex'),
 
   supabaseUrl: cleanToken(env.SUPABASE_URL).replace(/\/$/, ''),
@@ -162,7 +168,10 @@ export const config = {
 if (isProd) {
   const missing = ['SESSION_SECRET', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY'].filter((k) => !env[k]);
   if (missing.length) console.warn(`[config] Переменные не заданы (работаем в fallback-режиме): ${missing.join(', ')}`);
-  if (env.SESSION_SECRET && env.SESSION_SECRET.length < 32) console.warn('[config] SESSION_SECRET рекомендуется ≥ 32 символов');
+  // SESSION_SECRET обязателен: без него каждая инстанция генерирует свой ephemeral-ключ —
+  // сессии и OTP невалидны между инстансами, а ошибка конфигурации не видна. Fail-closed.
+  if (!env.SESSION_SECRET) throw new Error('[config] SESSION_SECRET не задан — запуск в production запрещён. Сгенерируйте: openssl rand -hex 32');
+  if (env.SESSION_SECRET.length < 32) console.warn('[config] SESSION_SECRET рекомендуется ≥ 32 символов');
 }
 
 export interface Plan {

@@ -424,11 +424,11 @@ function Education({ rail = false }: { rail?: boolean }) {
             <div className="mt-auto pt-12 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
               <div>
                 {edu.oldPriceRub > 0 && (
-                  <p className="font-heading font-semibold tabular-nums text-[28px] sm:text-[36px] leading-none text-white/35 line-through decoration-2">
+                  <p className="font-heading font-normal tabular-nums text-[28px] sm:text-[36px] leading-none text-white/35 line-through decoration-2">
                     <span className="sr-only">Старая цена: </span>{fmtRub(edu.oldPriceRub)}
                   </p>
                 )}
-                <p className="mt-2 flex items-center gap-2 sm:gap-3 font-heading font-semibold tabular-nums text-white leading-none text-[48px] sm:text-[64px]">
+                <p className="mt-2 flex items-center gap-2 sm:gap-3 font-heading font-normal tabular-nums text-white leading-none text-[48px] sm:text-[64px]">
                   <Flame className="w-8 h-8 sm:w-11 sm:h-11 text-[#F26522] shrink-0" strokeWidth={1.5} aria-hidden="true" />
                   <span><span className="sr-only">Цена: </span>{fmtRub(edu.priceRub)}</span>
                 </p>
