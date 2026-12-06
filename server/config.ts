@@ -49,6 +49,10 @@ export const config = {
   supabaseUrl: cleanToken(env.SUPABASE_URL).replace(/\/$/, ''),
   supabaseKey: cleanToken(env.SUPABASE_SERVICE_ROLE_KEY),
   cronSecret: cleanToken(env.CRON_SECRET),
+  // CRM endpoint and shared secret are server-only. Empty URL disables the immediate ping.
+  crmIntegrationEnabled: env.CRM_INTEGRATION_ENABLED === 'true',
+  crmHookUrl: cleanToken(env.CRM_HOOK_URL),
+  crmHookSecret: cleanToken(env.FRCCD_HOOK_SECRET),
   searchRetentionDays: Number(env.SEARCH_RETENTION_DAYS || 30),
 
   // Баннеры к сообщениям бота — у каждого сообщения свой баннер (HTTPS-URL).

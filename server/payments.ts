@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { config, loadTokenPacks } from './config.ts';
 import {
-  claimPayment, extendSubscription, findActivePromoCode, findPaymentByProviderId, getPlans, getUser, incrementPromoUse, insertPayment,
+  activatePaidSubscription, isAdminTg, useSupabase, claimPayment, extendSubscription, findActivePromoCode, findPaymentByProviderId, getPlans, getUser, incrementPromoUse, insertPayment,
   newId, aiTokensAdd, revertPayment, setPaymentProviderId, type PaymentRecord, type User,
 } from './db.ts';
 import { type PromoCode } from './config.ts';
@@ -9,6 +9,7 @@ import { notify } from './bot.ts';
 import { botText } from './botTexts.ts';
 import { maybeSendGift } from './gifts.ts';
 import { safeEqual } from './util.ts';
+import { pingCrm } from './crm.ts';
 
 export type PaymentMethod = 'cryptobot' | 'xrocket';
 
@@ -53,12 +54,22 @@ async function activate(p: PaymentRecord) {
   }
   const plan = plans.find((x) => x.id === p.planId);
   if (!user || !plan) return;
+  if (useSupabase && config.crmIntegrationEnabled) {
+    // RPC атомарно фиксирует оплату, подписку и событие для CRM.
+    const updated = await activatePaidSubscription(p.id, plan.days, !isAdminTg(user.tgId));
+    if (!updated) return;
+    // Сбой CRM не отменяет уже выданную подписку: событие останется в очереди.
+    await pingCrm({payment_id:p.id});
+    try { await notify(user.tgId, await botText('subscription_active', { until: new Date(updated.subscriptionUntil!).toLocaleDateString('ru-RU'), url: `${config.appUrl}/app` })); }
+    catch (e) { console.error('[pay] subscription notification failed:',e); }
+    void maybeSendGift(updated).catch((e) => console.error('[gifts] maybeSendGift:', e));
+    return;
+  }
+  // Автономный dev-режим не подключён к CRM.
   if (!(await claimPayment(p.id))) return;
   try {
     const updated = await extendSubscription(user.id, plan.days, plan.id);
     await notify(user.tgId, await botText('subscription_active', { until: new Date(updated.subscriptionUntil!).toLocaleDateString('ru-RU'), url: `${config.appUrl}/app` }));
-    // Подарок за подписку («мишка» с подписью): шлём сразу, если хватает звёзд,
-    // иначе юзер встаёт в очередь, а админу выставляется счёт (см. server/gifts.ts).
     void maybeSendGift(updated).catch((e) => console.error('[gifts] maybeSendGift:', e));
   } catch (e) {
     await revertPayment(p.id);

@@ -49,6 +49,10 @@ var config = {
   supabaseUrl: cleanToken(env.SUPABASE_URL).replace(/\/$/, ""),
   supabaseKey: cleanToken(env.SUPABASE_SERVICE_ROLE_KEY),
   cronSecret: cleanToken(env.CRON_SECRET),
+  // CRM endpoint and shared secret are server-only. Empty URL disables the immediate ping.
+  crmIntegrationEnabled: env.CRM_INTEGRATION_ENABLED === "true",
+  crmHookUrl: cleanToken(env.CRM_HOOK_URL),
+  crmHookSecret: cleanToken(env.FRCCD_HOOK_SECRET),
   searchRetentionDays: Number(env.SEARCH_RETENTION_DAYS || 30),
   // Баннеры к сообщениям бота — у каждого сообщения свой баннер (HTTPS-URL).
   // Если не задан, бот берёт файл из public/ с адреса сайта:
@@ -570,6 +574,12 @@ async function findPaymentByProviderId(providerId) {
     if (p.providerId === providerId) return { ...p };
   }
   return null;
+}
+async function activatePaidSubscription(id, days, extend) {
+  if (!useSupabase) throw new Error("\u0414\u043B\u044F \u0438\u043D\u0442\u0435\u0433\u0440\u0430\u0446\u0438\u0438 CRM \u043D\u0443\u0436\u0435\u043D Supabase");
+  const r = await sb().rpc("fracs_activate_paid_subscription", { p_payment_id: id, p_days: days, p_extend: extend });
+  const row = check(r, "activatePaidSubscription");
+  return row ? userOf(row) : null;
 }
 async function claimPayment(id) {
   if (useSupabase) {
@@ -3189,6 +3199,27 @@ async function saveBotText2(key, text) {
 
 // server/payments.ts
 import crypto6 from "node:crypto";
+
+// server/crm.ts
+async function pingCrm(body) {
+  const url = config.crmHookUrl, secret = config.crmHookSecret;
+  if (!url || !secret) return false;
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password) throw new Error("CRM_HOOK_URL \u0434\u043E\u043B\u0436\u0435\u043D \u0431\u044B\u0442\u044C HTTPS");
+    const res = await fetch(parsed, { method: "POST", headers: { "content-type": "application/json", "x-hook-secret": secret }, body: JSON.stringify(body), signal: AbortSignal.timeout(3500) });
+    if (!res.ok) {
+      console.error("[crm] delivery failed:", res.status);
+      return false;
+    }
+    return true;
+  } catch (e) {
+    console.error("[crm] delivery unavailable:", e instanceof Error ? e.name : "error");
+    return false;
+  }
+}
+
+// server/payments.ts
 var CRYPTOBOT_API = "https://pay.crypt.bot/api";
 var XROCKET_API = "https://pay.xrocket.tg";
 var XROCKET_PAY_API = "https://pay.api.xrocket.exchange";
@@ -3224,6 +3255,18 @@ async function activate(p) {
   }
   const plan = plans.find((x) => x.id === p.planId);
   if (!user || !plan) return;
+  if (useSupabase && config.crmIntegrationEnabled) {
+    const updated = await activatePaidSubscription(p.id, plan.days, !isAdminTg(user.tgId));
+    if (!updated) return;
+    await pingCrm({ payment_id: p.id });
+    try {
+      await notify(user.tgId, await botText("subscription_active", { until: new Date(updated.subscriptionUntil).toLocaleDateString("ru-RU"), url: `${config.appUrl}/app` }));
+    } catch (e) {
+      console.error("[pay] subscription notification failed:", e);
+    }
+    void maybeSendGift(updated).catch((e) => console.error("[gifts] maybeSendGift:", e));
+    return;
+  }
   if (!await claimPayment(p.id)) return;
   try {
     const updated = await extendSubscription(user.id, plan.days, plan.id);
@@ -5491,6 +5534,7 @@ function searchCities(q, limit2 = 8) {
 
 // server/cron.ts
 async function runCronJobs() {
+  await pingCrm({ drain: true });
   await cleanup(config.searchRetentionDays);
   let reminded = 0, blocked = 0;
   for (const u of await usersToRemind()) {

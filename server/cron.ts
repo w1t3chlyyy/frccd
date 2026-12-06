@@ -3,6 +3,7 @@ import { config } from './config.ts';
 import { cleanup, markReminded, usersToRemind } from './db.ts';
 import { sendBotText } from './bot.ts';
 import { safeEqual } from './util.ts';
+import { pingCrm } from './crm.ts';
 
 /**
  * Раз в час (cron-job.org для Vercel; встроенный таймер в dev-server.ts для VPS):
@@ -11,6 +12,8 @@ import { safeEqual } from './util.ts';
  * HTTP-вызов: GET /api/cron/cleanup с заголовком  Authorization: Bearer <CRON_SECRET>
  */
 export async function runCronJobs(): Promise<{ reminded: number; blocked: number }> {
+  // Повтор отложенных событий CRM не мешает прочим задачам cron.
+  await pingCrm({drain:true});
   await cleanup(config.searchRetentionDays);
 
   let reminded = 0, blocked = 0;

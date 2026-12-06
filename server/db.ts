@@ -536,6 +536,14 @@ export async function cancelPayment(id: string) {
   if (p && p.status === 'pending') p.status = 'canceled';
 }
 
+/** Подписка, подтверждённый платёж и событие CRM фиксируются одной транзакцией. */
+export async function activatePaidSubscription(id: string, days: number, extend: boolean): Promise<User | null> {
+  if (!useSupabase) throw new Error('Для интеграции CRM нужен Supabase');
+  const r = await sb().rpc('fracs_activate_paid_subscription', {p_payment_id:id,p_days:days,p_extend:extend});
+  const row = check(r, 'activatePaidSubscription');
+  return row ? userOf(row) : null;
+}
+
 /** Атомарно переводит платёж pending → succeeded. null — уже обработан (идемпотентность). */
 export async function claimPayment(id: string): Promise<PaymentRecord | null> {
   if (useSupabase) {
