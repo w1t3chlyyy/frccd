@@ -383,6 +383,12 @@ function Pricing({ rail = false }: { rail?: boolean }) {
 const EDU_DEFAULT: EducationCfg = { priceRub: 879, oldPriceRub: 1380, links: { vk: '', rutube: '', youtube: '' } };
 const fmtRub = (n: number) => `${String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.')}₽`;
 
+const VIDEO_LINKS: Record<keyof EducationCfg['links'], string> = {
+  vk: 'https://vkvideo.ru/video-243891143_456239017',
+  rutube: 'https://rutube.ru/video/1a4a4fc2e530ea7a1fa5a369c2c93eb9/',
+  youtube: 'https://www.youtube.com/watch?v=4TIfbx92Zc0&t=40s',
+};
+
 const VIDEO_ICONS: Record<keyof EducationCfg['links'], string> = {
   vk: '/assets/education/vk-video.png',
   rutube: '/assets/education/rutube.png',
@@ -462,28 +468,19 @@ function Education({ rail = false }: { rail?: boolean }) {
                 <ArrowRight className="w-7 h-7 shrink-0" aria-hidden="true" />
               </p>
               <ul className="flex items-center gap-3 sm:gap-5">
-                {videos.map(({ key, label }) => {
-                  const href = edu.links[key];
-                  return (
-                    <li key={key}>
-                      {href ? (
-                        <a
-                          href={href}
-                          target="_blank"
-                          rel="noreferrer"
-                          aria-label={`Смотреть видеообзор: ${label}`}
-                          className={`${iconBox} hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white`}
-                        >
-                          <img src={VIDEO_ICONS[key]} alt="" className="h-full w-auto" draggable={false} />
-                        </a>
-                      ) : (
-                        <span aria-label={`${label}: ссылка пока не добавлена`} title="Ссылка скоро появится" className={`${iconBox} cursor-default`}>
-                          <img src={VIDEO_ICONS[key]} alt="" className="h-full w-auto" draggable={false} />
-                        </span>
-                      )}
-                    </li>
-                  );
-                })}
+                {videos.map(({ key, label }) => (
+                  <li key={key}>
+                    <a
+                      href={VIDEO_LINKS[key]}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label={`Смотреть видеообзор: ${label}`}
+                      className={`${iconBox} hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white`}
+                    >
+                      <img src={VIDEO_ICONS[key]} alt="" className="h-full w-auto" draggable={false} />
+                    </a>
+                  </li>
+                ))}
               </ul>
             </div>
           </article>
