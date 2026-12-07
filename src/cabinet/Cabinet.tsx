@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Database, Loader2, LogOut, Map, Send } from 'lucide-react';
+import { ArrowLeft, Database, Gift, Loader2, LogOut, Map, Send } from 'lucide-react';
 import { api } from './api';
 import AppPanel from './gis/AppPanel';
 import BasePanel from './gis/BasePanel';
 import PlansModal from './PlansModal';
+import Roulette from './Roulette';
 import AsciiFlower from './AsciiFlower';
 import type { AppConfig, Me } from './types';
 
@@ -278,19 +279,21 @@ export default function Cabinet() {
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [me, setMe] = useState<Me | null>(null);
   const [plansOpen, setPlansOpen] = useState(false);
+  // Промокод приза рулетки: открываем окно подписки сразу с применённой скидкой.
+  const [plansPromo, setPlansPromo] = useState<string | undefined>(undefined);
   const [paidBanner, setPaidBanner] = useState(false);
   // Вкладка кабинета: «Карты 2ГИС» (программа) или «База» (миниапп-просмотр карточек).
   // Кнопка «Открыть базу» в боте ведёт на /app?tab=base — открываем сразу Базу.
   // ВАЖНО: хук объявлен до любых условных return, иначе число хуков
   // меняется между рендерами → React error #310.
-  const [tab, setTab] = useState<'app' | 'base'>(() => {
+  const [tab, setTab] = useState<'app' | 'base' | 'bonus'>(() => {
     const p = new URLSearchParams(window.location.search);
     const t = p.get('tab');
-    if (t === 'base') {
+    if (t === 'base' || t === 'bonus') {
       p.delete('tab');
       const rest = p.toString();
       window.history.replaceState({}, '', '/app' + (rest ? `?${rest}` : ''));
-      return 'base';
+      return t;
     }
     return 'app';
   });
@@ -356,14 +359,15 @@ export default function Cabinet() {
 
   const subscribed = !!me.subscription?.active;
   const logout = async () => { await api.logout(); setMe({ user: null }); };
-  const openPlans = () => setPlansOpen(true);
+  const openPlans = () => { setPlansPromo(undefined); setPlansOpen(true); };
+  const closePlans = () => { setPlansOpen(false); setPlansPromo(undefined); };
 
   // Не вошёл — полноэкранный экран входа: слева форма, справа ASCII-цветок.
   if (!me.user) {
     return (
       <div className="ember-cabinet ember-login min-h-screen text-[#ffffff] font-sans antialiased">
         <LoginScreen onDone={refresh} />
-        {plansOpen && <PlansModal config={config} onClose={() => setPlansOpen(false)} onActivated={async () => { await refresh(); setPlansOpen(false); }} />}
+        {plansOpen && <PlansModal config={config} onClose={closePlans} onActivated={async () => { await refresh(); closePlans(); }} />}
       </div>
     );
   }
@@ -420,6 +424,12 @@ export default function Cabinet() {
           >
             <Database className="w-4 h-4" /> База
           </button>
+          <button
+            onClick={() => setTab('bonus')}
+            className={`px-4 py-2 rounded-full text-[13px] font-medium flex items-center gap-2 transition-colors cursor-pointer ${tab === 'bonus' ? 'bg-[#F26522] text-white' : 'text-[#888888] hover:text-white'}`}
+          >
+            <Gift className="w-4 h-4" /> Бонусы
+          </button>
         </div>
 
         {/* Главная карточка */}
@@ -429,7 +439,12 @@ export default function Cabinet() {
               <Loader2 className="w-4 h-4 animate-spin text-[#F26522]" /> Ждём подтверждения оплаты…
             </p>
           )}
-          {subscribed ? (
+          {tab === 'bonus' ? (
+            <Roulette
+              onSubscriptionChanged={() => { refresh().catch(() => {}); }}
+              onUsePromo={(code) => { setPlansPromo(code); setPlansOpen(true); }}
+            />
+          ) : subscribed ? (
             tab === 'base' ? <BasePanel /> : <AppPanel />
           ) : (
             <div className="text-center py-10">
@@ -453,8 +468,9 @@ export default function Cabinet() {
       {plansOpen && (
         <PlansModal
           config={config}
-          onClose={() => setPlansOpen(false)}
-          onActivated={async () => { await refresh(); setPlansOpen(false); }}
+          initialPromo={plansPromo}
+          onClose={closePlans}
+          onActivated={async () => { await refresh(); closePlans(); }}
         />
       )}
     </div>

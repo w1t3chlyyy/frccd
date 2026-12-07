@@ -1,4 +1,4 @@
-import type { AppConfig, CityItem, Me, SearchView } from './types';
+import type { AppConfig, CityItem, Me, RouletteState, SearchView, SpinResult } from './types';
 
 export class ApiError extends Error {
   status: number;
@@ -52,6 +52,9 @@ export const api = {
   /** Валидация промокода: возвращает скидку (%) или 0, если код не действителен. */
   validatePromo: (code: string) =>
     post<{ ok: boolean; discountPercent: number; code?: string }>('/promo/validate', { code }),
+  /** Рулетка бонусов: состояние и прокрут (раз в 24 часа, исход решает сервер). */
+  roulette: () => req<RouletteState>('/roulette'),
+  rouletteSpin: () => post<SpinResult>('/roulette/spin'),
   /** Заявка на подписку: админ получает уведомление в Telegram */
   requestPlan: (planId: string) => post<{ ok: boolean }>('/payments/request', { planId }),
 };

@@ -8,7 +8,7 @@ const FEATURE_LABELS: Record<string, string> = {
   training: 'Раздел «Обучение»',
 };
 
-export default function PlansModal({ config, onClose, onActivated }: { config: AppConfig; onClose: () => void; onActivated: () => void }) {
+export default function PlansModal({ config, onClose, onActivated, initialPromo }: { config: AppConfig; onClose: () => void; onActivated: () => void; initialPromo?: string }) {
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
   const [busy, setBusy] = useState('');
   const [invoiceUrl, setInvoiceUrl] = useState('');
@@ -40,6 +40,21 @@ export default function PlansModal({ config, onClose, onActivated }: { config: A
       setPromoMsg(e.message || 'Ошибка проверки промокода');
     } finally { setPromoBusy(false); }
   };
+
+  // Открыто из «Моих бонусов» рулетки: код приза подставляем и проверяем сразу.
+  useEffect(() => {
+    if (!initialPromo) return;
+    setPromoInput(initialPromo);
+    api.validatePromo(initialPromo).then((r) => {
+      if (r.ok && r.discountPercent > 0) {
+        setPromoCode(r.code || initialPromo.toUpperCase());
+        setPromoDiscount(r.discountPercent);
+        setPromoMsg(`−${r.discountPercent}% применено`);
+      } else {
+        setPromoMsg('Промокод не действителен или исчерпан');
+      }
+    }).catch(() => {});
+  }, [initialPromo]);
 
   const selectedPlan = config.plans.find((p) => p.id === selectedPlanId) || null;
   const supportUser = (config.supportUsername || 'HelpManage').replace(/^@/, '');

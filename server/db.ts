@@ -1456,7 +1456,7 @@ export async function togglePromoCode(id: string): Promise<PromoCode | null> {
 }
 
 /** Найти активный, не истёкший, с неисчерпанным лимитом промокод по коду. */
-export async function findActivePromoCode(rawCode: string): Promise<PromoCode | null> {
+export async function findActivePromoCode(rawCode: string, userId?: string): Promise<PromoCode | null> {
   const code = normalizeCode(rawCode);
   if (!code) return null;
   const list = await getPromocodes();
@@ -1465,6 +1465,8 @@ export async function findActivePromoCode(rawCode: string): Promise<PromoCode | 
   if (!promo || !promo.active) return null;
   if (promo.validUntil && Date.parse(promo.validUntil) < now) return null;
   if (promo.maxUses > 0 && promo.usedCount >= promo.maxUses) return null;
+  // Призовой код рулетки (note = «roulette:<userId>») работает только у выигравшего.
+  if (String(promo.note || '').startsWith('roulette:') && promo.note !== `roulette:${userId ?? ''}`) return null;
   return promo;
 }
 
@@ -1481,8 +1483,8 @@ export async function incrementPromoUse(id: string): Promise<void> {
  * Публичная валидация промокода для кабинета: возвращает скидку или null.
  * Не инкрементирует usedCount — это делает createPayment после успешного создания счёта.
  */
-export async function validatePromoCode(rawCode: string): Promise<{ discountPercent: number; code: string } | null> {
-  const promo = await findActivePromoCode(rawCode);
+export async function validatePromoCode(rawCode: string, userId?: string): Promise<{ discountPercent: number; code: string } | null> {
+  const promo = await findActivePromoCode(rawCode, userId);
   if (!promo) return null;
   return { discountPercent: promo.discountPercent, code: promo.code };
 }

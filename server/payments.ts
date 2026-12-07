@@ -110,7 +110,7 @@ export async function createPayment(
   // Промокод: валидируем и применяем скидку до создания счёта.
   let promo: PromoCode | null = null;
   if (promoCode) {
-    promo = await findActivePromoCode(promoCode);
+    promo = await findActivePromoCode(promoCode, user.id);
     if (!promo) throw Object.assign(new Error('Промокод не действителен или исчерпан'), { status: 400 });
     amountRub = Math.max(1, Math.round(amountRub * (1 - promo.discountPercent / 100)));
   }

@@ -12,6 +12,7 @@ import { getRows, headRows, searchMaps, searchTg, summarize } from './providers.
 import type { MapsRow, TgRow } from './providers.ts';
 import { createPayment, handleCryptoBotWebhook, handleXRocketWebhook, type PaymentMethod } from './payments.ts';
 import { cronHandler } from './cron.ts';
+import { rouletteState, spinRoulette, RouletteCooldownError } from './roulette.ts';
 import { cleanText, norm } from './util.ts';
 
 export const api = Router();
@@ -502,8 +503,25 @@ api.post('/promo/validate', requireAuth, h(async (req, res) => {
   if (!(await rateLimit(`promo:${req.user!.id}`, 20, 60_000))) return void res.status(429).json({ error: 'rate_limited' });
   const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
   if (!code) return void res.json({ ok: false, discountPercent: 0 });
-  const result = await validatePromoCode(code);
+  const result = await validatePromoCode(code, req.user!.id);
   res.json({ ok: Boolean(result), discountPercent: result?.discountPercent ?? 0, code: result?.code ?? null });
+}));
+
+/** Рулетка бонусов: состояние (можно ли крутить, мои призы) и прокрут — раз в 24 часа, исход решает сервер. */
+api.get('/roulette', requireAuth, h(async (req, res) => {
+  res.json(await rouletteState(req.user!.id));
+}));
+
+api.post('/roulette/spin', requireAuth, h(async (req, res) => {
+  try {
+    res.json(await spinRoulette(req.user!.id));
+  } catch (e: any) {
+    if (e instanceof RouletteCooldownError) {
+      return void res.status(429).json({ error: 'cooldown', message: 'Следующая попытка будет доступна позже.', nextSpinAt: e.nextSpinAt });
+    }
+    console.error('[roulette]', e);
+    res.status(500).json({ error: 'roulette', message: 'Не удалось прокрутить рулетку. Попробуйте позже.' });
+  }
 }));
 
 /** Заявка на подписку или пакет токенов по реквизитам: уведомляем админа в Telegram, клиент переходит в @HelpManage. */

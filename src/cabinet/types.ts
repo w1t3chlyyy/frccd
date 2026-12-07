@@ -36,3 +36,18 @@ export interface SearchView {
   /** Полные строки одноразового Maps trial; API отдаёт их только при первом успешном poll. */
   trialRows?: MapsRow[];
 }
+
+export type DuckId = 'shrug' | 'thinking' | 'surprised' | 'nod' | 'detective';
+export interface RoulettePrize {
+  id: string;
+  kind: 'discount' | 'tariff';
+  title: string;
+  createdAt: string;
+  status: 'active' | 'used' | 'expired' | 'activated';
+  code?: string;
+  percent?: number;
+  expiresAt?: string;
+  days?: number;
+}
+export interface RouletteState { canSpin: boolean; nextSpinAt: string | null; winChance: number; prizes: RoulettePrize[] }
+export interface SpinResult { reels: [DuckId, DuckId, DuckId]; win: boolean; prize: RoulettePrize | null; nextSpinAt: string }
