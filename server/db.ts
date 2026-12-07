@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { config, PLANS, ALL_FEATURES, type Plan, type PromoCode } from './config.ts';
+import { isRouletteNote, verifyRouletteCode } from './promoSecurity.ts';
 
 export interface User {
   id: string;
@@ -1465,8 +1466,8 @@ export async function findActivePromoCode(rawCode: string, userId?: string): Pro
   if (!promo || !promo.active) return null;
   if (promo.validUntil && Date.parse(promo.validUntil) < now) return null;
   if (promo.maxUses > 0 && promo.usedCount >= promo.maxUses) return null;
-  // Призовой код рулетки (note = «roulette:<userId>») работает только у выигравшего.
-  if (String(promo.note || '').startsWith('roulette:') && promo.note !== `roulette:${userId ?? ''}`) return null;
+  // Призовой код рулетки: проверяем HMAC-подпись и владельца (см. promoSecurity.ts).
+  if (isRouletteNote(promo.note) && !verifyRouletteCode(promo, userId)) return null;
   return promo;
 }
 

@@ -2,8 +2,9 @@ import crypto from 'node:crypto';
 import { config, loadTokenPacks } from './config.ts';
 import {
   activatePaidSubscription, isAdminTg, useSupabase, claimPayment, extendSubscription, findActivePromoCode, findPaymentByProviderId, getPlans, getUser, incrementPromoUse, insertPayment,
-  newId, aiTokensAdd, revertPayment, setPaymentProviderId, type PaymentRecord, type User,
+  newId, aiTokensAdd, revertPayment, setPaymentProviderId, consumeBudgetWindow, type PaymentRecord, type User,
 } from './db.ts';
+import { isRouletteNote } from './promoSecurity.ts';
 import { type PromoCode } from './config.ts';
 import { notify } from './bot.ts';
 import { botText } from './botTexts.ts';
@@ -112,6 +113,11 @@ export async function createPayment(
   if (promoCode) {
     promo = await findActivePromoCode(promoCode, user.id);
     if (!promo) throw Object.assign(new Error('Промокод не действителен или исчерпан'), { status: 400 });
+    // Призовой код одноразовый: атомарно «занимаем» его, чтобы два параллельных запроса не применили один код дважды.
+    if (isRouletteNote(promo.note)) {
+      const claim = await consumeBudgetWindow(`promo-claim:${promo.id}`, 1, 1, 8 * 86400_000, true);
+      if (!claim.allowed) throw Object.assign(new Error('Промокод не действителен или исчерпан'), { status: 400 });
+    }
     amountRub = Math.max(1, Math.round(amountRub * (1 - promo.discountPercent / 100)));
   }
   const title = pack ? `Токены Fracs AI: ${pack.title}` : `Подписка Fracs: ${plan!.title}`;

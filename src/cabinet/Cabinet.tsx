@@ -266,7 +266,7 @@ function LoginScreen({ onDone }: { onDone: () => void }) {
 
 function ChannelsRequired({ onRetry }: { onRetry: () => void }) {
   return (
-    <div className="max-w-md mx-auto ember-card rounded-3xl p-8 text-center">
+    <div className="max-w-md mx-auto p-8 text-center">
       <img src="/assets/aistudio/image_a4a02fc4.png" alt="Fracs" className="w-14 h-14 rounded-2xl mx-auto mb-4 object-cover shadow-sm" />
       <h1 className="font-heading text-2xl font-medium text-[#ffffff]">Подпишитесь на каналы</h1>
       <p className="text-[14px] text-[#cccccc] mt-2">Доступ к кабинету открыт только при подписке на обязательные каналы Fracs. Откройте бота, подпишитесь на все каналы и вернитесь сюда.</p>
@@ -351,7 +351,7 @@ export default function Cabinet() {
 
   if (!config || !me) {
     return (
-      <div className="ember-cabinet min-h-screen ember-bg flex items-center justify-center">
+      <div className="ember-cabinet min-h-screen flex items-center justify-center">
         <Loader2 className="w-6 h-6 animate-spin text-[#888888]" />
       </div>
     );
@@ -375,7 +375,7 @@ export default function Cabinet() {
   // Нет подписки на обязательные каналы — просим подписаться.
   if (me.channelsRequired) {
     return (
-      <div className="ember-cabinet min-h-screen ember-bg text-[#ffffff] font-sans antialiased flex items-center justify-center px-4 py-10">
+      <div className="ember-cabinet min-h-screen text-[#ffffff] font-sans antialiased flex items-center justify-center px-4 py-10">
         <ChannelsRequired onRetry={refresh} />
       </div>
     );
@@ -383,9 +383,9 @@ export default function Cabinet() {
 
   // Залогинен — кабинет: чёрный фон, белый текст, оранжевый акцент.
   return (
-    <div className="ember-cabinet min-h-screen ember-bg text-[#ffffff] font-sans antialiased">
-      <header className="sticky top-0 z-10 px-3 sm:px-6 pt-3">
-        <div className="ember-glass rounded-full px-3 sm:px-4 py-2.5 flex items-center justify-between gap-3">
+    <div className="ember-cabinet min-h-screen text-[#ffffff] font-sans antialiased">
+      <header className="sticky top-0 z-10 bg-[rgba(0,0,0,0.85)] backdrop-blur-md border-b border-[rgba(255,255,255,0.08)]">
+        <div className="max-w-6xl mx-auto px-3 sm:px-6 py-3 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <img src="/assets/aistudio/image_a4a02fc4.png" alt="Fracs" className="w-9 h-9 rounded-full object-cover shadow-xs" />
             <span className="font-heading text-[15px] font-semibold tracking-tight text-[#ffffff] whitespace-nowrap">Fracs</span>
@@ -396,7 +396,7 @@ export default function Cabinet() {
           <div className="flex items-center gap-2 sm:gap-3 pr-0.5">
             <span className="hidden md:inline text-[13px] text-[#cccccc]">{me.user.username ? `@${me.user.username}` : me.user.firstName}</span>
             {subscribed ? (
-              <span className="text-[12px] font-medium text-[#F26522] bg-[rgba(242,101,34,0.15)] border border-[rgba(242,101,34,0.3)] rounded-full px-3 py-1.5 whitespace-nowrap">
+              <span className="text-[12px] font-medium text-[#F26522] bg-transparent border border-[rgba(242,101,34,0.3)] rounded-full px-3 py-1.5 whitespace-nowrap">
                 до {me.subscription?.until ? new Date(me.subscription.until).toLocaleDateString('ru-RU') : '—'}
               </span>
             ) : (
@@ -411,31 +411,31 @@ export default function Cabinet() {
 
       <main className="px-3 sm:px-6 pb-12 pt-4 max-w-6xl mx-auto">
         {/* Табы-пилюли */}
-        <div className="ember-glass rounded-full p-1 inline-flex gap-1 mb-4">
+        <div className="flex gap-1 mb-8 border-b border-[rgba(255,255,255,0.08)] overflow-x-auto">
           <button
             onClick={() => setTab('app')}
-            className={`px-4 py-2 rounded-full text-[13px] font-medium flex items-center gap-2 transition-colors cursor-pointer ${tab === 'app' ? 'bg-[#F26522] text-white' : 'text-[#888888] hover:text-white'}`}
+            className={`px-4 py-3 -mb-px text-[13px] font-medium flex items-center gap-2 border-b-2 whitespace-nowrap transition-colors cursor-pointer ${tab === 'app' ? 'border-[#F26522] text-white' : 'border-transparent text-[#888888] hover:text-white'}`}
           >
             <Map className="w-4 h-4" /> Программа
           </button>
           <button
             onClick={() => setTab('base')}
-            className={`px-4 py-2 rounded-full text-[13px] font-medium flex items-center gap-2 transition-colors cursor-pointer ${tab === 'base' ? 'bg-[#F26522] text-white' : 'text-[#888888] hover:text-white'}`}
+            className={`px-4 py-3 -mb-px text-[13px] font-medium flex items-center gap-2 border-b-2 whitespace-nowrap transition-colors cursor-pointer ${tab === 'base' ? 'border-[#F26522] text-white' : 'border-transparent text-[#888888] hover:text-white'}`}
           >
             <Database className="w-4 h-4" /> База
           </button>
           <button
             onClick={() => setTab('bonus')}
-            className={`px-4 py-2 rounded-full text-[13px] font-medium flex items-center gap-2 transition-colors cursor-pointer ${tab === 'bonus' ? 'bg-[#F26522] text-white' : 'text-[#888888] hover:text-white'}`}
+            className={`px-4 py-3 -mb-px text-[13px] font-medium flex items-center gap-2 border-b-2 whitespace-nowrap transition-colors cursor-pointer ${tab === 'bonus' ? 'border-[#F26522] text-white' : 'border-transparent text-[#888888] hover:text-white'}`}
           >
             <Gift className="w-4 h-4" /> Бонусы
           </button>
         </div>
 
         {/* Главная карточка */}
-        <div className="ember-card rounded-3xl p-5 sm:p-8">
+        <div>
           {paidBanner && (
-            <p className="mb-4 text-[13px] text-[#cccccc] bg-[rgba(255,255,255,0.05)] border border-[rgba(255,255,255,0.1)] rounded-2xl px-4 py-3 flex items-center gap-2">
+            <p className="mb-4 text-[13px] text-[#cccccc] border-l-2 border-[#F26522] pl-4 py-2 flex items-center gap-2">
               <Loader2 className="w-4 h-4 animate-spin text-[#F26522]" /> Ждём подтверждения оплаты…
             </p>
           )}

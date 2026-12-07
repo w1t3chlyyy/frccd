@@ -4,6 +4,7 @@ import {
   getPromocodes, savePromocodes, extendSubscription, getUser, isSubscribed, newId,
 } from './db.ts';
 import type { PromoCode } from './config.ts';
+import { issueRouletteCode, rouletteNote, verifyRouletteCode, isRouletteNote } from './promoSecurity.ts';
 
 /* ── Рулетка в кабинете: одна попытка раз в 24 часа ──────────────────────────
  * Исход определяется ТОЛЬКО на сервере. Клиент лишь анимирует готовый результат.
@@ -76,7 +77,6 @@ function rollPrize(): PrizeDef {
 
 const key = (userId: string) => `roulette:${userId}`;
 const cdKey = (userId: string) => `roulette-cd:${userId}`;
-const noteOf = (userId: string) => `roulette:${userId}`;
 
 /* Промокоды хранятся одним списком — сериализуем изменения внутри процесса. */
 let promoLock: Promise<unknown> = Promise.resolve();
@@ -92,24 +92,24 @@ async function createDiscountPromo(userId: string, percent: number): Promise<Pro
     const now = Date.now();
     // Чистим старые призовые коды (использованные или истёкшие более суток назад), чтобы список не раздувался.
     const fresh = list.filter((p) => {
-      if (!String(p.note || '').startsWith('roulette:')) return true;
+      if (!isRouletteNote(p.note)) return true;
       if (p.maxUses > 0 && p.usedCount >= p.maxUses) return false;
       if (p.validUntil && Date.parse(p.validUntil) < now - 86400_000) return false;
       return true;
     });
+    const validUntil = new Date(now + DISCOUNT_TTL_DAYS * 86400_000).toISOString();
     let code = '';
-    do { code = 'FRACS-' + crypto.randomBytes(4).toString('hex').toUpperCase(); } while (fresh.some((p) => p.code === code));
+    do { code = issueRouletteCode(userId, percent, validUntil); } while (fresh.some((p) => p.code === code));
     const promo: PromoCode = {
       id: newId(), code, discountPercent: percent, maxUses: 1, usedCount: 0,
-      validUntil: new Date(now + DISCOUNT_TTL_DAYS * 86400_000).toISOString(),
-      active: true, note: noteOf(userId), createdAt: new Date(now).toISOString(),
+      validUntil, active: true, note: rouletteNote(userId), createdAt: new Date(now).toISOString(),
     };
     await savePromocodes([...fresh, promo]);
     return promo;
   });
 }
 
-async function viewPrizes(prizes: RoulettePrize[]): Promise<RoulettePrizeView[]> {
+async function viewPrizes(prizes: RoulettePrize[], userId: string): Promise<RoulettePrizeView[]> {
   const needPromos = prizes.some((p) => p.kind === 'discount');
   const promos = needPromos ? await getPromocodes().catch(() => [] as PromoCode[]) : [];
   const now = Date.now();
@@ -117,7 +117,7 @@ async function viewPrizes(prizes: RoulettePrize[]): Promise<RoulettePrizeView[]>
     if (p.kind === 'tariff') return { ...p, status: 'activated' };
     const promo = promos.find((x) => x.code === p.code);
     if (promo && promo.maxUses > 0 && promo.usedCount >= promo.maxUses) return { ...p, status: 'used' };
-    if (!promo || !promo.active || (p.expiresAt && Date.parse(p.expiresAt) < now)) return { ...p, status: 'expired' };
+    if (!promo || !promo.active || !verifyRouletteCode(promo, userId) || (p.expiresAt && Date.parse(p.expiresAt) < now)) return { ...p, status: 'expired' };
     return { ...p, status: 'active' };
   });
 }
@@ -129,7 +129,7 @@ export async function rouletteState(userId: string): Promise<{ canSpin: boolean;
     canSpin: !locked,
     nextSpinAt: locked ? new Date(cd.resetAt).toISOString() : null,
     winChance: WIN_CHANCE,
-    prizes: await viewPrizes(saved?.prizes ?? []),
+    prizes: await viewPrizes(saved?.prizes ?? [], userId),
   };
 }
 
@@ -166,7 +166,7 @@ export async function spinRoulette(userId: string): Promise<SpinResult> {
       const saved = await settingsGet<{ prizes: RoulettePrize[] }>(key(userId));
       await settingsSet(key(userId), { prizes: [prize, ...(saved?.prizes ?? [])].slice(0, KEEP_PRIZES) });
     }
-    const [view] = prize ? await viewPrizes([prize]) : [null];
+    const [view] = prize ? await viewPrizes([prize], userId) : [null];
     return { reels, win, prize: view, nextSpinAt: new Date(gate.resetAt).toISOString() };
   } catch (e) {
     // Приз не выдан — возвращаем попытку.

@@ -107,7 +107,7 @@ export default function PlansModal({ config, onClose, onActivated, initialPromo 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div onClick={onClose} className="absolute inset-0 bg-black/70" />
-      <div role="dialog" aria-modal="true" aria-label="Подписка" className="relative z-10 ember-glass rounded-2xl w-full max-w-lg sm:max-w-2xl lg:max-w-5xl max-h-[calc(100dvh-2rem)] overflow-y-auto p-6 sm:p-8 shadow-2xl">
+      <div role="dialog" aria-modal="true" aria-label="Подписка" className="relative z-10 bg-[#0a0a0a] border border-[rgba(255,255,255,0.14)] rounded-xl w-full max-w-lg sm:max-w-2xl lg:max-w-5xl max-h-[calc(100dvh-2rem)] overflow-y-auto p-6 sm:p-8 shadow-2xl">
         <button type="button" onClick={onClose} aria-label="Закрыть" className="absolute top-4 right-4 w-8 h-8 rounded-full bg-[rgba(255,255,255,0.08)] hover:bg-[rgba(255,255,255,0.16)] text-[#cccccc] flex items-center justify-center cursor-pointer">
           <X className="w-4 h-4" />
         </button>
@@ -121,7 +121,7 @@ export default function PlansModal({ config, onClose, onActivated, initialPromo 
                 'Фильтры, шаблоны Telegram, выгрузка HTML / CSV / XLSX / JSON, Яндекс Карты',
                 'Контакты и выгрузки по Telegram-поискам в кабинете',
               ].map((t) => (
-                <li key={t} className="flex items-start gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />{t}</li>
+                <li key={t} className="flex items-start gap-2"><CheckCircle2 className="w-4 h-4 text-[#F26522] shrink-0 mt-0.5" />{t}</li>
               ))}
             </ul>
 
@@ -142,7 +142,7 @@ export default function PlansModal({ config, onClose, onActivated, initialPromo 
                       {extras.length > 0 && (
                         <ul className="mt-2 space-y-1">
                           {extras.map((f) => (
-                            <li key={f} className="flex items-start gap-1.5 text-[12px] text-[#cccccc]"><CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />{FEATURE_LABELS[f]}</li>
+                            <li key={f} className="flex items-start gap-1.5 text-[12px] text-[#cccccc]"><CheckCircle2 className="w-3.5 h-3.5 text-[#F26522] shrink-0 mt-0.5" />{FEATURE_LABELS[f]}</li>
                           ))}
                         </ul>
                       )}
@@ -204,13 +204,13 @@ export default function PlansModal({ config, onClose, onActivated, initialPromo 
                   {promoBusy ? 'Проверка…' : promoDiscount > 0 ? 'Изменить' : 'Применить'}
                 </button>
                 {promoMsg && (
-                  <span className={`text-[12px] ${promoDiscount > 0 ? 'text-emerald-400' : 'text-[#F26522]'}`}>{promoMsg}</span>
+                  <span className={`text-[12px] ${promoDiscount > 0 ? 'text-[#ffffff]' : 'text-[#F26522]'}`}>{promoMsg}</span>
                 )}
               </div>
             )}
 
             {invoiceUrl ? (
-              <div className="rounded-2xl border border-[rgba(242,101,34,0.4)] bg-[rgba(242,101,34,0.08)] p-5 space-y-4">
+              <div className="rounded-2xl border border-[rgba(242,101,34,0.4)] bg-transparent p-5 space-y-4">
                 <p className="text-[14px] text-[#ffffff]">
                   Счёт на оплату через <strong>{invoiceProvider}</strong> сформирован. Нажмите кнопку ниже, чтобы завершить оплату:
                 </p>
@@ -235,7 +235,7 @@ export default function PlansModal({ config, onClose, onActivated, initialPromo 
                   className="flex flex-col justify-between gap-3 p-5 rounded-2xl border border-[rgba(255,255,255,0.14)] bg-[rgba(255,255,255,0.03)] hover:border-[#F26522] text-left transition-colors cursor-pointer disabled:opacity-60"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#229ed9]/15 text-[#229ed9]">
+                    <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[rgba(255,255,255,0.08)] text-[#ffffff]">
                       <Send className="w-4 h-4" />
                     </span>
                     {busy === 'cryptobot' && <Loader2 className="w-4 h-4 animate-spin text-[#F26522]" />}
@@ -274,7 +274,7 @@ export default function PlansModal({ config, onClose, onActivated, initialPromo 
                   className="flex flex-col justify-between gap-3 p-5 rounded-2xl border border-[rgba(255,255,255,0.14)] bg-[rgba(255,255,255,0.03)] hover:border-[#F26522] text-left transition-colors"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
+                    <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[rgba(255,255,255,0.08)] text-[#F26522]">
                       <CreditCard className="w-4 h-4" />
                     </span>
                     <ExternalLink className="w-4 h-4 text-[#888888]" />

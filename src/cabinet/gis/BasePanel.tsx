@@ -57,7 +57,7 @@ function OwnerModal({ card, onClose }: { card: CardRecord; onClose: () => void }
       <div className="w-full max-w-md rounded-3xl border border-[rgba(255,255,255,0.12)] bg-[#141414] p-6" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
           <h3 className="flex items-center gap-2 font-heading text-[17px] font-semibold text-white">
-            <User className="h-4.5 w-4.5 text-[#4ade80]" /> Владелец — {card.data.name || '—'}
+            <User className="h-4.5 w-4.5 text-[#ffffff]" /> Владелец — {card.data.name || '—'}
           </h3>
           <button onClick={onClose} className="rounded-full bg-[rgba(255,255,255,0.08)] p-1.5 text-[#888888] transition-colors hover:text-white cursor-pointer" aria-label="Закрыть">
             <X className="h-4 w-4" />
@@ -162,26 +162,26 @@ export default function BasePanel() {
                       <button
                         type="button"
                         onClick={() => setOwnerCard(c)}
-                        className="inline-flex cursor-pointer items-center gap-1.5 self-start rounded-lg border border-[rgba(74,222,128,0.3)] bg-[rgba(74,222,128,0.1)] px-2.5 py-1.5 text-[12px] font-medium text-[#4ade80] transition-colors hover:bg-[rgba(74,222,128,0.2)]"
+                        className="inline-flex cursor-pointer items-center gap-1.5 self-start rounded-lg border border-[rgba(255,255,255,0.3)] bg-transparent px-2.5 py-1.5 text-[12px] font-medium text-[#ffffff] transition-colors hover:bg-[rgba(74,222,128,0.2)]"
                       >
                         <User className="h-3.5 w-3.5" /> Владелец{ow.name ? ' · ' + ow.name : ''}
                       </button>
                     )}
                     <div className="mt-1 flex flex-wrap gap-2 border-t border-dashed border-[rgba(255,255,255,0.1)] pt-3">
                       {safeHref(d.url) && (
-                        <a href={safeHref(d.url)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-[rgba(242,101,34,0.4)] bg-[rgba(242,101,34,0.1)] px-2.5 py-1.5 text-[12px] font-semibold text-[#F26522] no-underline transition-colors hover:bg-[rgba(242,101,34,0.2)]">
+                        <a href={safeHref(d.url)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-[rgba(242,101,34,0.4)] bg-transparent px-2.5 py-1.5 text-[12px] font-semibold text-[#F26522] no-underline transition-colors hover:bg-transparent">
                           <Building2 className="h-3.5 w-3.5" /> 2ГИС
                         </a>
                       )}
                       {safeHref(d.ymaps) && (
-                        <a href={safeHref(d.ymaps)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-[rgba(255,92,92,0.3)] bg-[rgba(255,92,92,0.08)] px-2.5 py-1.5 text-[12px] font-semibold text-[#ff5c5c] no-underline transition-colors hover:bg-[rgba(255,92,92,0.16)]">
+                        <a href={safeHref(d.ymaps)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-[rgba(242,101,34,0.4)] bg-transparent px-2.5 py-1.5 text-[12px] font-semibold text-[#F26522] no-underline transition-colors hover:bg-[rgba(255,92,92,0.16)]">
                           <ExternalLink className="h-3.5 w-3.5" /> Яндекс
                         </a>
                       )}
                       <button
                         type="button"
                         onClick={() => del(c.id)}
-                        className="ml-auto inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[rgba(255,255,255,0.12)] bg-transparent px-2.5 py-1.5 text-[12px] font-semibold text-[#e5484d] transition-colors hover:bg-[rgba(248,113,113,0.12)]"
+                        className="ml-auto inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[rgba(255,255,255,0.12)] bg-transparent px-2.5 py-1.5 text-[12px] font-semibold text-[#F26522] transition-colors hover:bg-[rgba(248,113,113,0.12)]"
                       >
                         <Trash2 className="h-3.5 w-3.5" /> Удалить
                       </button>

@@ -145,7 +145,7 @@ h1.font-serif-h, h2.font-serif-h, h3.font-serif-h, h4.font-serif-h, h5.font-seri
 .ember-cabinet .bg-white,
 .ember-cabinet .bg-\[\#F9F9F9\],
 .ember-cabinet .bg-\[\#F2F2F2\] {
-  background: linear-gradient(180deg, rgba(20,20,20,0.92), rgba(18, 13, 10, 0.92));
+  background: #0a0a0a;
   border-color: rgba(255,255,255,0.1);
 }
 .ember-cabinet .bg-\[\#EFEFEF\] { background-color: transparent; }
@@ -157,7 +157,7 @@ h1.font-serif-h, h2.font-serif-h, h3.font-serif-h, h4.font-serif-h, h5.font-seri
 }
 .ember-cabinet .bg-gray-900,
 .ember-cabinet .bg-gray-800 {
-  background: linear-gradient(180deg, rgba(26,26,26,0.9), rgba(16,16,16,0.9));
+  background: #0a0a0a;
   border-color: rgba(255,255,255,0.1);
 }
 .ember-cabinet .bg-orange-50,
@@ -165,7 +165,7 @@ h1.font-serif-h, h2.font-serif-h, h3.font-serif-h, h4.font-serif-h, h5.font-seri
   background: rgba(255,255,255,0.08);
   border-color: rgba(255,255,255,0.18);
 }
-.ember-cabinet .bg-emerald-50 { background: rgba(16, 185, 129, 0.1); border-color: rgba(16, 185, 129, 0.22); }
+.ember-cabinet .bg-emerald-50 { background: rgba(255,255,255,0.06); border-color: rgba(255,255,255,0.18); }
 
 .ember-cabinet .text-gray-900,
 .ember-cabinet .text-gray-800 { color: #ffffff; }
@@ -176,7 +176,8 @@ h1.font-serif-h, h2.font-serif-h, h3.font-serif-h, h4.font-serif-h, h5.font-seri
 .ember-cabinet .text-amber-700,
 .ember-cabinet .text-amber-600,
 .ember-cabinet .text-orange-700 { color: #ffffff; }
-.ember-cabinet .text-emerald-700 { color: #34d399; }
+.ember-cabinet .text-emerald-700,
+.ember-cabinet .text-emerald-400 { color: #ffffff; }
 
 .ember-cabinet .border-gray-200,
 .ember-cabinet .border-gray-100,
@@ -193,7 +194,7 @@ h1.font-serif-h, h2.font-serif-h, h3.font-serif-h, h4.font-serif-h, h5.font-seri
   color: #ffffff;
 }
 .ember-cabinet input::placeholder,
-.ember-cabinet textarea::placeholder { color: rgba(160, 140, 124, 0.6); }
+.ember-cabinet textarea::placeholder { color: #666666; }
 .ember-cabinet input:focus,
 .ember-cabinet select:focus,
 .ember-cabinet textarea:focus { border-color: #F26522; outline: 0; }
@@ -202,8 +203,8 @@ h1.font-serif-h, h2.font-serif-h, h3.font-serif-h, h4.font-serif-h, h5.font-seri
 .ember-cabinet .hover\:bg-gray-200:hover { background: rgba(255,255,255,0.1); }
 .ember-cabinet .hover\:text-gray-900:hover,
 .ember-cabinet .hover\:text-gray-700:hover { color: #ffffff; }
-.ember-cabinet .from-white\/30 { --tw-gradient-from: rgba(16, 12, 10, 0.3); }
-.ember-cabinet .via-white\/85 { --tw-gradient-via: rgba(16, 12, 10, 0.9); }
+.ember-cabinet .from-white\/30 { --tw-gradient-from: rgba(0, 0, 0, 0.3); }
+.ember-cabinet .via-white\/85 { --tw-gradient-via: rgba(0, 0, 0, 0.9); }
 .ember-cabinet .to-white { --tw-gradient-to: #000000; }
 
 /* —— Лендинг: тёмная система в духе макета (чистый чёрный, оранжевый акцент #F26522) —— */
