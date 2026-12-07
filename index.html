@@ -1,23 +1,148 @@
 <!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Fracs — Автоматизированная лидогенерация для B2B</title>
-    <meta name="description" content="Fracs: системный поток горячих B2B-клиентов. Поиск компаний без сайтов в 2ГИС и точечный аутрич через Telegram без слива рекламного бюджета." />
-    <meta property="og:title" content="Fracs — Автоматизированная лидогенерация для B2B" />
-    <meta property="og:description" content="Fracs: системный поток горячих B2B-клиентов. Поиск компаний без сайтов в 2ГИС и точечный аутрич через Telegram без слива рекламного бюджета." />
-    <meta property="og:type" content="website" />
-    <meta name="twitter:card" content="summary_large_image" />
-    <link rel="icon" type="image/png" href="/assets/aistudio/image_a4a02fc4.png" />
-    <link rel="apple-touch-icon" href="/assets/aistudio/image_a4a02fc4.png" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Jost:ital,wght@0,300..800;1,300..800&family=Montserrat:ital,wght@0,300..800;1,300..800&display=swap" rel="stylesheet" />
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
-  </body>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fracs — кабинет</title>
+<style>
+:root{color-scheme:dark;--bg:#0a0a0a;--side:#141414;--card:#1a1a1a;--inner:#222;--line:#303030;--text:#ededed;--muted:#aaa;--accent:#f26522;--green:#55d99a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+button{font:inherit;cursor:pointer}button:focus-visible,a:focus-visible{outline:2px solid #ffad79;outline-offset:3px}button:disabled{cursor:not-allowed;opacity:.7}
+.shell{min-height:100vh;display:grid;grid-template-columns:230px minmax(0,1fr)}
+.sidebar{background:var(--side);padding:28px 16px;display:flex;flex-direction:column;border-right:1px solid #252525}
+.brand{display:flex;align-items:center;gap:11px;font-weight:750;font-size:19px;letter-spacing:-.4px;padding:0 10px 35px}.mark{display:grid;place-items:center;width:36px;height:36px;border-radius:11px;background:var(--accent);color:#fff;font-size:18px}
+.navlabel{font-size:12px;letter-spacing:.1em;color:#a5a5a5;font-weight:700;text-transform:uppercase;padding:0 12px 10px}
+nav{display:grid;gap:4px}.nav{border:0;border-radius:9px;text-align:left;background:transparent;color:#b8b8b8;padding:11px 12px;display:flex;align-items:center;gap:12px;min-height:46px}.nav:hover{background:#242424;color:white}.nav.active{background:#352116;color:#ff9d69;font-weight:650}.nav svg{width:19px;height:19px;flex:none}
+.sidebar-bottom{margin-top:auto;padding:24px 12px 0;color:#a7a7a7;font-size:13px}
+.main{min-width:0}.topbar{height:78px;border-bottom:1px solid #252525;padding:0 40px;display:flex;align-items:center;justify-content:space-between;gap:12px;color:#aaa}.topbar strong{color:#ededed;font-weight:600}.topright{display:flex;align-items:center;gap:12px}.avatar{display:grid;place-items:center;width:34px;height:34px;background:#333;border-radius:50%;color:#ddd;font-weight:700}
+.wrap{max-width:1200px;margin:auto;padding:26px 40px 60px}.demo{background:#312418;color:#f9c4a3;padding:10px 14px;border-radius:8px;font-size:13px;margin-bottom:27px}.page[hidden]{display:none}.eyebrow{text-transform:uppercase;color:#ff8b4d;letter-spacing:.1em;font-size:12px;font-weight:750;margin:0 0 9px}.title-row{display:flex;justify-content:space-between;gap:25px;align-items:end;margin-bottom:27px}h1{margin:0;font-size:30px;line-height:1.2;letter-spacing:-.8px}h2{font-size:19px;line-height:1.3;margin:0}h3{font-size:16px;margin:0}p{margin:0}.subtitle{color:var(--muted);margin-top:9px;max-width:650px}.primary,.secondary{min-height:46px;border-radius:9px;padding:0 18px;font-weight:650}.primary{background:var(--accent);color:#fff;border:1px solid var(--accent)}.primary:hover:not(:disabled){background:#ff7936}.secondary{background:#292929;color:#ededed;border:1px solid #3e3e3e}.secondary:hover:not(:disabled){background:#373737}
+.roulette{background:var(--card);border-radius:12px;padding:26px}.roulette-head{display:flex;justify-content:space-between;align-items:center;gap:20px;margin-bottom:24px}.roulette-head p{color:var(--muted);margin-top:6px}.reels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.reel{height:245px;display:grid;place-items:center;background:#111;border:1px solid #303030;border-radius:10px;overflow:hidden}.reel img{width:min(82%,190px);height:190px;object-fit:contain}.reel.spinning img{animation:shake .16s linear infinite}@keyframes shake{0%{transform:translateY(-9px);filter:blur(2px)}50%{transform:translateY(9px);filter:blur(2px)}100%{transform:translateY(-9px);filter:blur(2px)}}
+.under-reels{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:21px;color:#aaa}.result{min-height:24px;color:#ddd}.result.win{color:#80e4b1}.hint{font-size:13px;color:#aaa}.section-heading{display:flex;align-items:end;justify-content:space-between;gap:12px;margin:36px 0 15px}.section-heading p{color:#aaa;font-size:14px;margin-top:4px}.empty{background:var(--card);padding:22px 24px;border-radius:10px;color:#aaa}.bonus-list{display:grid;gap:10px}.bonus{background:var(--card);padding:16px 20px;border-radius:10px;display:flex;align-items:center;gap:14px}.bonus .detail{flex:1}.bonus .detail p{font-size:13px;color:#aaa;margin-top:3px}.badge{color:#85e9b7;background:#193629;border-radius:6px;padding:5px 9px;font-size:12px;white-space:nowrap}
+.plan-status{display:flex;justify-content:space-between;gap:20px;align-items:center;background:var(--card);border-radius:12px;padding:24px}.plan-status .status-text{color:#aaa;margin-top:6px}.plans{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.plan{background:var(--card);padding:22px;border-radius:10px;display:flex;flex-direction:column;min-height:240px}.plan .price{font-size:25px;font-weight:700;margin:20px 0 5px}.plan .desc{color:#aaa;font-size:14px;flex:1}.plan button{margin-top:20px}.history{background:var(--card);padding:23px;border-radius:10px;color:#aaa}.base-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.base-card{background:var(--card);padding:22px;border-radius:10px;min-height:180px}.base-card p{color:#aaa;margin-top:10px;font-size:14px}.base-icon{display:grid;place-items:center;width:40px;height:40px;border-radius:9px;background:#342216;color:#ff9c62;font-size:20px;margin-bottom:18px}
+.confetti{position:fixed;z-index:5;top:-12px;width:9px;height:14px;pointer-events:none;animation:fall 2.7s ease-in forwards}@keyframes fall{to{transform:translate(var(--x),110vh) rotate(720deg);opacity:0}}
+@media(max-width:800px){.shell{display:block}.sidebar{padding:16px;border:0;border-bottom:1px solid #252525}.brand{padding:0 0 15px}.navlabel,.sidebar-bottom{display:none}nav{display:flex;gap:5px}.nav{flex:1;justify-content:center;font-size:14px;padding:10px 5px}.nav svg{width:17px}.topbar{height:62px;padding:0 20px}.wrap{padding:22px 20px 48px}.plans,.base-grid{grid-template-columns:1fr}.plan{min-height:unset}.reel{height:180px}.reel img{height:150px}.roulette{padding:18px}.title-row{align-items:start;flex-direction:column}.roulette-head{align-items:start;flex-direction:column}}
+@media(max-width:440px){.reels{gap:6px}.reel{height:118px}.reel img{height:105px;width:90%}h1{font-size:27px}.bonus{align-items:flex-start;flex-wrap:wrap}.bonus .detail{min-width:60%}.under-reels{align-items:start;flex-direction:column}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar">
+    <div class="brand"><span class="mark">F</span> Fracs</div>
+    <div class="navlabel">Личный кабинет</div>
+    <nav aria-label="Разделы кабинета">
+      <button class="nav" data-page="program"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Программа</button>
+      <button class="nav" data-page="base"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h16M4 10h16M4 15h12M4 20h9"/></svg>База</button>
+      <button class="nav active" data-page="bonuses"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M12 10v11M3 7h18v3H3zM12 7c-1.5-5-7-5-7-2 0 1.5 2 2 7 2Zm0 0c1.5-5 7-5 7-2 0 1.5-2 2-7 2Z"/></svg>Бонусы</button>
+    </nav>
+    <div class="sidebar-bottom">Fracs · демо-кабинет</div>
+  </aside>
+  <main class="main">
+    <header class="topbar"><strong>Личный кабинет</strong><div class="topright"><span>Демо-аккаунт</span><span class="avatar">F</span></div></header>
+    <div class="wrap">
+      <div class="demo">⚠ UI-прототип: данные и операции демонстрационные, оплата и подписка не изменяются.</div>
+      <section id="bonuses" class="page">
+        <div class="title-row"><div><p class="eyebrow">Бонусы Fracs</p><h1>Немного удачи каждый день</h1><p class="subtitle">Испытайте удачу и получите бонус к подписке.</p></div></div>
+        <div class="roulette">
+          <div class="roulette-head"><div><h2>Ежедневная рулетка</h2><p>Соберите три одинаковых символа — и бонус ваш.</p></div><button id="spin" class="primary">Мне повезёт!</button></div>
+          <div class="reels" aria-label="Символы рулетки">
+            <div class="reel"><img src="assets/duck-1.webp" alt="Уточка с поднятым пальцем"></div>
+            <div class="reel"><img src="assets/duck-2.webp" alt="Уточка с солнцем"></div>
+            <div class="reel"><img src="assets/duck-3.webp" alt="Уточка-детектив"></div>
+          </div>
+          <div class="under-reels"><div class="result" id="result" role="status" aria-live="polite">Одна попытка раз в 24 часа</div><div class="hint">Бонусы появятся после выигрыша</div></div>
+        </div>
+        <div class="section-heading"><div><h2>Мои бонусы</h2><p>Полученные награды и их статус</p></div></div>
+        <div id="bonus-list" class="bonus-list"></div>
+      </section>
+      <section id="program" class="page" hidden>
+        <div class="title-row"><div><p class="eyebrow">Программа Fracs</p><h1>Подписка и тарифы</h1><p class="subtitle">Управляйте доступом к инструментам Fracs.</p></div></div>
+        <div class="plan-status"><div><h2>Текущая подписка</h2><p class="status-text" id="subscription">Нет активной подписки · демо</p></div><span class="badge">Демонстрация</span></div>
+        <div class="section-heading"><div><h2>Выберите тариф</h2><p>Тарифы из проекта, стоимость за 30 дней</p></div></div>
+        <div class="plans">
+          <article class="plan"><h3>Start</h3><div class="price">1 800 ₽</div><p class="desc">Telegram и карты 2ГИС, база карточек и выгрузки.</p><button class="secondary choose" data-plan="Start">Выбрать Start</button></article>
+          <article class="plan"><h3>PRO</h3><div class="price">2 700 ₽</div><p class="desc">Всё из Start, поиск владельцев, обучение и AI со своим ключом.</p><button class="secondary choose" data-plan="PRO">Выбрать PRO</button></article>
+          <article class="plan"><h3>Ultra</h3><div class="price">4 500 ₽</div><p class="desc">Всё из PRO и встроенный Fracs AI.</p><button class="secondary choose" data-plan="Ultra">Выбрать Ultra</button></article>
+        </div>
+        <div class="section-heading"><div><h2>История платежей</h2><p>Операции по подписке</p></div></div>
+        <div class="history">В демонстрационном кабинете платежей нет.</div>
+      </section>
+      <section id="base" class="page" hidden>
+        <div class="title-row"><div><p class="eyebrow">База Fracs</p><h1>Всё необходимое для работы</h1><p class="subtitle">Материалы и инструменты в одном месте.</p></div></div>
+        <div class="base-grid">
+          <article class="base-card"><div class="base-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 9h16M4 14h16"/></svg></div><h3>База карточек</h3><p>Работайте с собранными данными и выгрузками.</p></article>
+          <article class="base-card"><div class="base-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6c3-2 6-2 9 0v14c-3-2-6-2-9 0zM21 6c-3-2-6-2-9 0v14c3-2 6-2 9 0z"/></svg></div><h3>Обучение</h3><p>Разбирайтесь в возможностях программы шаг за шагом.</p></article>
+          <article class="base-card"><div class="base-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 19 19 5M9 5h10v10"/></svg></div><h3>Инструменты</h3><p>Переходите к возможностям вашего тарифа.</p></article>
+        </div>
+        <p class="hint" style="margin-top:18px">Раздел демонстрационный: материалы не подключены.</p>
+      </section>
+    </div>
+  </main>
+</div>
+<script>
+(() => {
+  const key='fracs-cabinet-prototype-v1';
+  const prizes=[{name:'+14 дней подписки',type:'days',amount:14},{name:'Скидка 30% на продление',type:'discount',amount:30},{name:'+7 дней подписки',type:'days',amount:7}];
+  let state={next:0,bonuses:[],plan:null,until:null,discount:false};
+  try{state={...state,...JSON.parse(localStorage.getItem(key)||'{}')}; if(!Array.isArray(state.bonuses))state.bonuses=[]}catch(e){}
+  const save=()=>{try{localStorage.setItem(key,JSON.stringify(state))}catch(e){}};
+  const button=document.querySelector('#spin'), result=document.querySelector('#result'), reels=[...document.querySelectorAll('.reel')], imgs=reels.map(x=>x.querySelector('img'));
+  const names=['Уточка с поднятым пальцем','Уточка с солнцем','Уточка-детектив'];
+  let spinning=false;
+  function setDuck(i,n){imgs[i].src=`assets/duck-${n+1}.webp`;imgs[i].alt=names[n]}
+  function tick(){
+    const remain=Math.max(0,state.next-Date.now());
+    if(spinning)return;
+    button.disabled=remain>0;
+    if(remain){let t=Math.ceil(remain/1000),h=Math.floor(t/3600),m=Math.floor(t%3600/60),s=t%60;button.textContent=`Следующая попытка ${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`}
+    else button.textContent='Мне повезёт!';
+  }
+  function render(){
+    const container=document.querySelector('#bonus-list');container.replaceChildren();
+    document.querySelector('.under-reels .hint').textContent=state.bonuses.length?'Ваши бонусы — ниже':'Бонусы появятся после выигрыша';
+    if(!state.bonuses.length){let e=document.createElement('div');e.className='empty';e.textContent='Пока пусто. Выигранные бонусы появятся здесь.';container.append(e)}
+    [...state.bonuses].reverse().forEach(b=>{
+      let el=document.createElement('div');el.className='bonus';
+      let detail=document.createElement('div');detail.className='detail';
+      let title=document.createElement('h3');title.textContent=b.name;let sub=document.createElement('p');sub.textContent=b.used?'Применён в демо':'Доступен для применения';
+      detail.append(title,sub);el.append(detail);
+      if(b.used){let tag=document.createElement('span');tag.className='badge';tag.textContent='Применён';el.append(tag)}
+      else {let apply=document.createElement('button');apply.className='secondary';apply.textContent='Применить';apply.onclick=()=>{if(b.type==='days'&&!state.plan){result.textContent='Для применения дней сначала выберите демо-тариф в разделе «Программа».';return}if(b.type==='discount'&&state.discount){result.textContent='В демо уже выбрана скидка на продление.';return}b.used=true;if(b.type==='days'){let base=Math.max(Date.now(),state.until||0);state.until=base+b.amount*86400000}else state.discount=true;save();render();result.textContent='Бонус применён в демо. Реальная подписка не изменена.'};el.append(apply)}
+      container.append(el);
+    });
+    const subscription=document.querySelector('#subscription');subscription.textContent=state.plan?`${state.plan} · до ${new Date(state.until).toLocaleDateString('ru-RU')} · демо${state.discount?' · скидка 30% на следующее демо-продление':''}`:'Нет активной подписки · демо';
+    document.querySelectorAll('.choose').forEach(b=>{b.textContent=state.plan===b.dataset.plan?'Продлить в демо':'Выбрать '+b.dataset.plan});
+  }
+  document.querySelectorAll('.nav').forEach(btn=>btn.onclick=()=>{document.querySelectorAll('.nav').forEach(x=>x.classList.toggle('active',x===btn));document.querySelectorAll('.page').forEach(p=>p.hidden=p.id!==btn.dataset.page)});
+  document.querySelectorAll('.choose').forEach(b=>b.onclick=()=>{
+    let same=state.plan===b.dataset.plan;state.plan=b.dataset.plan;
+    state.until=(same?Math.max(Date.now(),state.until||0):Date.now())+30*86400000;
+    let usedDiscount=state.discount;state.discount=false;save();render();
+    alert(`Демо: тариф ${state.plan} ${same?'продлён':'выбран'} на 30 дней${usedDiscount?' со скидкой 30%':''}. Реальный платёж не выполнен.`);
+  });
+  function confetti(){if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;for(let i=0;i<60;i++){let c=document.createElement('i');c.className='confetti';c.style.left=Math.random()*100+'vw';c.style.background=['#f26522','#ffc36a','#fff','#70dca5'][i%4];c.style.setProperty('--x',(Math.random()*180-90)+'px');c.style.animationDelay=Math.random()*.6+'s';document.body.append(c);setTimeout(()=>c.remove(),3500)}}
+  button.onclick=()=>{
+    if(spinning||Date.now()<state.next)return;
+    spinning=true;state.next=Date.now()+86400000;save();button.disabled=true;button.textContent='Крутим…';result.className='result';result.textContent='Удача уже близко…';
+    const r=Math.random();let win=r<.08?0:r<.15?1:r<.20?2:-1;
+    let final;
+    if(win>=0)final=[win,win,win];
+    else {final=[0,1,2].map(()=>Math.floor(Math.random()*3));if(final[0]===final[1]&&final[1]===final[2])final[2]=(final[2]+1+Math.floor(Math.random()*2))%3}
+    reels.forEach(x=>x.classList.add('spinning'));
+    const timers=reels.map((_,i)=>setInterval(()=>setDuck(i,Math.floor(Math.random()*3)),110));
+    reels.forEach((reel,i)=>setTimeout(()=>{
+      clearInterval(timers[i]);reel.classList.remove('spinning');setDuck(i,final[i]);
+      if(i===2){
+        spinning=false;
+        if(win>=0){const p=prizes[win];state.bonuses.push({...p,id:Date.now()+'-'+Math.random(),used:false});save();render();result.className='result win';result.textContent='Поздравляем! Ваш приз: '+p.name;confetti()}
+        else result.textContent='В этот раз не совпало. Попробуйте снова через 24 часа.';
+        tick();
+      }
+    },1300+i*650));
+  };
+  render();tick();setInterval(tick,1000);
+})();
+</script>
+</body>
 </html>
-
