@@ -162,8 +162,10 @@ appRouter.post('/verify', h(async (req, res) => {
     const signed = signLicenseResponse(response, String(req.body.key), nonce);
     // Верхнеуровневые поля сохраняют совместимость со старыми клиентами.
     return void res.json({ ok: true, ...response, ...signed });
-  } catch {
-    console.error('[license] Ed25519 signing unavailable: check FRACS_LICENSE_PRIVATE_KEY');
+  } catch (err) {
+    const allowed = new Set(['private_key_missing', 'private_key_invalid', 'private_key_not_ed25519', 'public_key_missing', 'public_key_invalid', 'public_key_not_ed25519', 'key_pair_mismatch']);
+    const reason = err instanceof Error && allowed.has(err.message) ? err.message : 'unknown';
+    console.error('[license] Ed25519 signing unavailable:', reason);
     return void res.status(503).json({ ok: false, reason: 'signing_unavailable' });
   }
 }));
