@@ -412,7 +412,7 @@ export default function Cabinet() {
             onClick={() => setTab('app')}
             className={`px-4 py-2 rounded-full text-[13px] font-medium flex items-center gap-2 transition-colors cursor-pointer ${tab === 'app' ? 'bg-[#F26522] text-white' : 'text-[#888888] hover:text-white'}`}
           >
-            <Map className="w-4 h-4" /> Карты 2ГИС
+            <Map className="w-4 h-4" /> Программа
           </button>
           <button
             onClick={() => setTab('base')}
