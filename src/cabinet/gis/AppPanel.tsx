@@ -19,7 +19,7 @@ async function fetchInfo(): Promise<Info> {
 
 const STEPS: [string, string][] = [
   ['Скачайте и распакуйте', 'Выберите свою систему ниже и распакуйте архив в любую папку.'],
-  ['Установите браузер', 'Нужен Google Chrome (или Microsoft Edge на Windows). Парсер управляет им, как обычный пользователь.'],
+  ['Установите браузер', 'Нужен актуальный Google Chrome (или Microsoft Edge на Windows).'],
   ['Запустите FracsParser', 'Откроется окно консоли и страница программы в браузере. Не закрывайте консоль, пока идёт парсинг.'],
   ['Вставьте ключ', 'Один раз введите ключ из блока ниже. Дальше программа работает, пока активна подписка.'],
 ];
@@ -44,7 +44,7 @@ export default function AppPanel() {
   return (
     <div>
       <h2 className="font-heading text-2xl font-medium tracking-[-0.02em] text-gray-900 sm:text-3xl">Программа Fracs Parser</h2>
-      <p className="mt-2 max-w-2xl text-[14px] text-gray-600">Реальный парсинг 2ГИС работает на вашем компьютере: без лимитов сервера, с фильтрами, шаблонами Telegram, выгрузкой HTML/CSV/XLSX/JSON и проходом по Яндекс Картам.</p>
+      <p className="mt-2 max-w-2xl text-[14px] text-gray-600">Программа работает на вашем компьютере: без лимитов сервера, с фильтрами, шаблонами сообщений и выгрузкой в HTML, CSV, XLSX и JSON.</p>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1.1fr_1fr]">
         <div className="border-t border-[rgba(255,255,255,0.1)] pt-5">

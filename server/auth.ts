@@ -111,7 +111,7 @@ authRouter.post('/start', h(async (req, res) => {
   if (!username) {
     return void res.status(503).json({
       error: 'bot_not_configured',
-      message: 'Бот не настроен на сервере: проверьте TELEGRAM_BOT_TOKEN и TELEGRAM_BOT_USERNAME',
+      message: 'Вход через Telegram временно недоступен. Попробуйте позже или войдите по почте.',
     });
   }
   const token = randomToken(24);
@@ -283,7 +283,7 @@ authRouter.post('/email/start', h(async (req, res) => {
     }
   }
 
-  return void res.status(503).json({ error: 'email_auth_unavailable', message: 'Отправка почты на сервере не настроена. Войдите через Telegram или задайте RESEND_API_KEY / SUPABASE_URL.' });
+  return void res.status(503).json({ error: 'email_auth_unavailable', message: 'Вход по почте временно недоступен. Войдите через Telegram.' });
 }));
 
 authRouter.post('/email/verify', h(async (req, res) => {

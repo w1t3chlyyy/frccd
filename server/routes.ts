@@ -270,7 +270,7 @@ api.post('/search/maps', requireAuth, h(async (req, res) => {
     res.json(view(rec, req.user!));
   } catch (e: any) {
     console.error('[maps]', e);
-    res.status(502).json({ error: 'provider', message: `Не удалось получить данные: ${e?.message || 'ошибка источника'}` });
+    res.status(502).json({ error: 'provider', message: 'Не удалось получить данные. Попробуйте позже или измените запрос.' });
   }
 }));
 
@@ -281,7 +281,7 @@ api.post('/search/maps/trial/start', requireAuth, h(async (req, res) => {
   if (await hasUsedTrial(user.id, 'maps')) return void trialUsed(res);
   if (!(await gate(req, res))) return;
   if (!config.mapsWorkerUrl || !config.mapsWorkerToken) {
-    return void res.status(503).json({ error: 'worker_unconfigured', message: 'Реальный пробный парсинг пока не настроен. Администратору нужно подключить Chrome-worker.' });
+    return void res.status(503).json({ error: 'worker_unconfigured', message: 'Пробный поиск временно недоступен. Попробуйте позже.' });
   }
 
   const suppliedUrls: unknown[] = Array.isArray(req.body?.urls) ? req.body.urls : [];
@@ -320,17 +320,17 @@ api.post('/search/maps/trial/start', requireAuth, h(async (req, res) => {
     if (!workerResponse.ok) {
       return void res.status(workerResponse.status === 409 ? 409 : 502).json({
         error: 'worker_start_failed',
-        message: workerResult.error || 'Chrome-worker не смог запустить задачу.',
+        message: 'Пробный поиск временно недоступен. Попробуйте позже.',
       });
     }
     if (typeof workerResult.jobId !== 'string' || !workerResult.jobId) {
-      return void res.status(502).json({ error: 'worker_bad_response', message: 'Chrome-worker вернул некорректный ответ.' });
+      return void res.status(502).json({ error: 'worker_bad_response', message: 'Пробный поиск временно недоступен. Попробуйте позже.' });
     }
     const ticket = signTrialTicket({ userId: user.id, jobId: workerResult.jobId, seed, niche, cityLabel, createdAt: Date.now() });
     res.json({ ticket, status: 'running' });
   } catch (e: any) {
     console.error('[maps worker start]', e);
-    res.status(502).json({ error: 'worker_unreachable', message: 'Не удалось подключиться к Chrome-worker. Попробуйте позже.' });
+    res.status(502).json({ error: 'worker_unreachable', message: 'Пробный поиск временно недоступен. Попробуйте позже.' });
   }
 }));
 
@@ -342,7 +342,7 @@ api.post('/search/maps/trial/status', requireAuth, h(async (req, res) => {
     .find((record) => record.seed === ticket.seed && !record.demo && record.rowsTotal > 0);
   if (existing) return void res.json({ status: 'done', result: await fullTrialView(existing, req.user!) });
   if (!config.mapsWorkerUrl || !config.mapsWorkerToken) {
-    return void res.status(503).json({ error: 'worker_unconfigured', message: 'Chrome-worker не настроен.' });
+    return void res.status(503).json({ error: 'worker_unconfigured', message: 'Пробный поиск временно недоступен. Попробуйте позже.' });
   }
 
   try {
@@ -354,7 +354,7 @@ api.post('/search/maps/trial/status', requireAuth, h(async (req, res) => {
     if (!workerResponse.ok) {
       return void res.status(workerResponse.status === 404 ? 404 : 502).json({
         error: 'worker_status_failed',
-        message: workerResult.error || 'Не удалось получить состояние Chrome-worker.',
+        message: 'Не удалось получить состояние поиска. Попробуйте позже.',
       });
     }
     if (workerResult.status === 'running') {
@@ -364,7 +364,7 @@ api.post('/search/maps/trial/status', requireAuth, h(async (req, res) => {
       return void res.json({ status: 'error', error: workerResult.error || 'Chrome-парсер завершился с ошибкой.', logs: workerResult.logs || [] });
     }
     if (!['done', 'stopped'].includes(workerResult.status) || !Array.isArray(workerResult.records)) {
-      return void res.status(502).json({ error: 'worker_bad_response', message: 'Chrome-worker вернул некорректный результат.' });
+      return void res.status(502).json({ error: 'worker_bad_response', message: 'Не удалось получить состояние поиска. Попробуйте позже.' });
     }
 
     const rows: MapsRow[] = workerResult.records.map((record: any, index: number) => {
@@ -409,7 +409,7 @@ api.post('/search/maps/trial/status', requireAuth, h(async (req, res) => {
     res.json({ status: 'done', result: { ...view(rec, req.user!), trialRows: rows } });
   } catch (e: any) {
     console.error('[maps worker status]', e);
-    res.status(502).json({ error: 'worker_unreachable', message: 'Не удалось получить результаты Chrome-парсинга.' });
+    res.status(502).json({ error: 'worker_unreachable', message: 'Не удалось получить результаты поиска. Попробуйте позже.' });
   }
 }));
 
@@ -441,7 +441,7 @@ api.post('/search/tg', requireAuth, h(async (req, res) => {
     res.json(view(rec, req.user!));
   } catch (e: any) {
     console.error('[tg]', e);
-    res.status(502).json({ error: 'provider', message: `Не удалось получить данные: ${e?.message || 'ошибка источника'}` });
+    res.status(502).json({ error: 'provider', message: 'Не удалось получить данные. Попробуйте позже или измените запрос.' });
   }
 }));
 

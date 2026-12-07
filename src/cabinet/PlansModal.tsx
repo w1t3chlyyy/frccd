@@ -117,7 +117,7 @@ export default function PlansModal({ config, onClose, onActivated, initialPromo 
             <h3 className="font-heading text-xl font-medium text-[#ffffff]">Подписка Fracs</h3>
             <ul className="mt-4 grid gap-2 text-[14px] text-[#cccccc] sm:grid-cols-3 sm:gap-x-6">
               {[
-                'Программа Fracs Parser для Windows, macOS и Linux: реальный парсинг 2ГИС на вашем ПК',
+                'Программа Fracs Parser для Windows, macOS и Linux: сбор карточек компаний прямо на вашем ПК',
                 'Фильтры, шаблоны Telegram, выгрузка HTML / CSV / XLSX / JSON, Яндекс Карты',
                 'Контакты и выгрузки по Telegram-поискам в кабинете',
               ].map((t) => (
