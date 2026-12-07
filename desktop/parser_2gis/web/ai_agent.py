@@ -1120,6 +1120,70 @@ def _discover_card_photos(card_url: str, ymaps_url: str = '') -> list[str]:
     return found[:_MAX_CARD_PHOTOS]
 
 
+def _extract_card_facts(card_url: str = '', ymaps_url: str = '') -> str:
+    """Достаёт только публичные метаданные прямой карточки карт."""
+    facts: dict[str, str] = {}
+    for page_url in (card_url, ymaps_url):
+        u = (page_url or '').strip()
+        if not u:
+            continue
+        host = (urllib.parse.urlsplit(u).hostname or '').lower()
+        allowed = (host == '2gis.ru' or host.endswith('.2gis.ru')
+                   or host == '2gis.com' or host.endswith('.2gis.com')
+                   or host == 'yandex.ru' or host.endswith('.yandex.ru')
+                   or host == 'yandex.com' or host.endswith('.yandex.com'))
+        if not allowed:
+            continue
+        got = _safe_http_get(u, max_bytes=2_000_000, timeout=7)
+        if not got:
+            continue
+        raw, _ = got
+        text = raw.decode('utf-8', errors='replace')
+        for blob in re.findall(r'<script[^>]+type=["\']application/ld\+json["\'][^>]*>(.*?)</script>',
+                               text, re.I | re.S):
+            try:
+                data = json.loads(_html.unescape(blob.strip()))
+            except Exception:
+                continue
+            for node in (data if isinstance(data, list) else [data]):
+                if not isinstance(node, dict):
+                    continue
+                if node.get('name') and 'name' not in facts:
+                    facts['name'] = str(node['name']).strip()
+                addr = node.get('address')
+                if isinstance(addr, dict):
+                    bits = [addr.get(k) for k in ('streetAddress', 'addressLocality', 'addressRegion')]
+                    addr_text = ', '.join(str(x).strip() for x in bits if x)
+                else:
+                    addr_text = str(addr or '').strip()
+                if addr_text and 'address' not in facts:
+                    facts['address'] = addr_text
+                if node.get('telephone') and 'phone' not in facts:
+                    facts['phone'] = str(node['telephone']).strip()
+                if node.get('url') and 'website' not in facts:
+                    candidate = str(node['url']).strip()
+                    if candidate and 'yandex.' not in candidate and '2gis.' not in candidate:
+                        facts['website'] = candidate
+        pairs = re.findall(r'<meta[^>]+(?:property|name)=["\']([^"\']+)["\'][^>]+content=["\']([^"\']*)["\']',
+                           text, re.I)
+        meta = {k.lower(): _html.unescape(v).strip() for k, v in pairs if v.strip()}
+        title = meta.get('og:title') or meta.get('twitter:title')
+        if title and 'name' not in facts:
+            facts['name'] = re.sub(r'\s+', ' ', title).strip()
+        desc = meta.get('og:description') or meta.get('description')
+        if desc and 'description' not in facts:
+            facts['description'] = re.sub(r'\s+', ' ', desc).strip()[:500]
+    if not facts:
+        return ''
+    labels = {'name': 'Название', 'address': 'Адрес', 'phone': 'Телефон',
+              'website': 'Сайт', 'description': 'Описание'}
+    lines = ['ДАННЫЕ, ПОЛУЧЕННЫЕ ИЗ ПУБЛИЧНОЙ КАРТОЧКИ КАРТ (используй только как факты):']
+    for key in ('name', 'address', 'phone', 'website', 'description'):
+        if facts.get(key):
+            lines.append(f'- {labels[key]}: {facts[key]}')
+    return '\n'.join(lines)
+
+
 _STOCK_QUERY_RULES: tuple[tuple[tuple[str, ...], str], ...] = (
     (('кофе', 'кофейн', 'эспрессо', 'латте', 'капучин', 'бариста'), 'specialty coffee espresso latte cafe'),
     (('пекар', 'выпечк', 'хлеб', 'круассан', 'кондитер', 'торт', 'десерт'), 'artisan bakery croissant bread pastry'),
@@ -2875,6 +2939,21 @@ class AiAgentManager:
                             if isinstance(u, str) and str(u).strip().startswith(('http://', 'https://'))][:_MAX_CARD_PHOTOS]
         clean_card_url = (card_url or '').strip()
         clean_ymaps_url = (ymaps_url or '').strip()
+        if not clean_card_url and not clean_ymaps_url:
+            for candidate in re.findall(r'https?://[^\s<>"\']+', prompt or '', re.I):
+                candidate = candidate.rstrip('),.;!?')
+                parsed = urllib.parse.urlsplit(candidate)
+                host, path = (parsed.hostname or '').lower(), parsed.path or ''
+                if ((host == '2gis.ru' or host.endswith('.2gis.ru')
+                     or host == '2gis.com' or host.endswith('.2gis.com'))
+                        and '/firm/' in path):
+                    clean_card_url = candidate
+                    break
+                if ((host == 'yandex.ru' or host.endswith('.yandex.ru')
+                     or host == 'yandex.com' or host.endswith('.yandex.com'))
+                        and '/maps/' in path):
+                    clean_ymaps_url = candidate
+                    break
         job = AiJob(job_id=job_id, prompt=prompt or '', base_prompt=prompt or '', model=job_model,
                     provider=provider or 'Z.ai', photo_urls=clean_photo_urls,
                     card_url=clean_card_url, ymaps_url=clean_ymaps_url)
@@ -2993,6 +3072,15 @@ class AiAgentManager:
                     break
 
             llm_prompt = job.prompt
+            card_facts = _extract_card_facts(job.card_url, job.ymaps_url)
+            if card_facts:
+                llm_prompt += (
+                    '\n\n' + card_facts +
+                    '\nЕсли в этих данных чего-то нет, не выдумывай это и не подставляй шаблонные факты.'
+                )
+                self._log(job, 'Получил публичные данные из ссылки на карточку.')
+            elif job.card_url or job.ymaps_url:
+                self._log(job, 'Публичные поля карточки не отдались — использую только доступные фото и ссылку.')
             if job.is_edit and prev_html:
                 llm_prompt = (
                     f'РЕЖИМ ПРАВКИ ТЕКУЩЕГО МАКЕТА.\n'

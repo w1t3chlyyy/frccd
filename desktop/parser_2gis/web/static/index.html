@@ -2564,6 +2564,20 @@
   }
 
   var pendingCardMeta=null;
+  function directMapCardMeta(text){
+    var m=String(text||'').match(/https?:\/\/[^\s<>"']+/ig)||[];
+    for(var i=0;i<m.length;i++){
+      var raw=m[i].replace(/[),.;!?]+$/,'');
+      try{
+        var u=new URL(raw), h=(u.hostname||'').toLowerCase(), p=u.pathname||'';
+        if((h==='2gis.ru'||h.endsWith('.2gis.ru')||h==='2gis.com'||h.endsWith('.2gis.com'))
+            && /\/firm\//i.test(p)) return {name:'',photos:[],card_url:raw,ymaps_url:''};
+        if((h==='yandex.ru'||h.endsWith('.yandex.ru')||h==='yandex.com'||h.endsWith('.yandex.com'))
+            && /\/maps\//i.test(p)) return {name:'',photos:[],card_url:'',ymaps_url:raw};
+      }catch(e){}
+    }
+    return null;
+  }
   function startAgent(prompt,silent,cardMeta,isEditFlag){
     if(!silent){
       addMsg('user',prompt||'Сгенерируй сайт по карточкам бизнеса');
@@ -2628,6 +2642,14 @@
   function aiChatSend(v,forceNew){
     lastRetryAction={kind:'chat',v:v,forceNew:Boolean(forceNew)};
     activeBotTurn=null;
+    /* Прямая ссылка на карточку — уже полноценное задание для сборки. */
+    var directMeta=directMapCardMeta(v);
+    if(directMeta&&!forceNew){
+      chatHistory.push({role:'user',content:v});
+      threadStart=chatHistory.length;
+      startAgent(v,false,directMeta,false);
+      return;
+    }
     ensureActiveBotTurn('thinking','Думаю',['Думаю над запросом…']);
     var ep1=chatEpoch;
     resolveReadyProvider(false).then(function(info){
