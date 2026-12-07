@@ -119,7 +119,7 @@ def _build_config(data: dict[str, Any]) -> Configuration:
     """Build a Configuration from the web request payload."""
     config = Configuration()
     config.chrome.headless = bool(data.get('headless', True))
-    config.parser.max_records = max(1, int(data.get('max_records', 100)))
+    config.parser.max_records = min(50, max(1, int(data.get('max_records', 40))))
     config.writer.csv.clean = bool(data.get('clean', True))
 
     adv = data.get('advanced', {}) or {}

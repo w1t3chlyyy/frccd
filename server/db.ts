@@ -1486,3 +1486,48 @@ export async function validatePromoCode(rawCode: string): Promise<{ discountPerc
   if (!promo) return null;
   return { discountPercent: promo.discountPercent, code: promo.code };
 }
+
+/* Очередь подарков: уникальный получатель, атомарное резервирование перед Telegram. */
+export interface GiftDelivery { tg_id: number; user_id: string | null; name: string; status: string; last_error: string | null }
+export async function manualPaidGrant(requestId: string, userId: string, days: number, planId: string, gift: boolean): Promise<{user: User; created: boolean}> {
+  if (!useSupabase) throw new Error('Для подтверждения оплаты необходим Supabase');
+  const r = await sb().rpc('fracs_confirm_manual_paid_grant', {p_request_id: requestId, p_user_id: userId, p_days: days, p_plan_id: planId, p_gift: gift});
+  const data = check(r, 'manualPaidGrant');
+  if (!data?.user) throw new Error('Не удалось подтвердить оплату');
+  return {user: userOf(data.user), created: !!data.created};
+}
+export async function giftEnqueue(user: User): Promise<void> {
+  if (!useSupabase || !user.tgId) throw new Error('Для очереди подарков необходим Supabase и Telegram ID');
+  const r = await sb().from('fracs_gift_delivery').upsert({tg_id:user.tgId,user_id:user.id,name:user.firstName || ''}, {onConflict:'tg_id',ignoreDuplicates:true});
+  check(r, 'giftEnqueue');
+}
+export async function giftPending(limit = 50): Promise<GiftDelivery[]> {
+  if (!useSupabase) throw new Error('Для очереди подарков необходим Supabase');
+  const r = await sb().from('fracs_gift_delivery').select('*').eq('status','pending').order('created_at').limit(limit);
+  return check(r, 'giftPending') || [];
+}
+export async function giftGet(tgId: number): Promise<GiftDelivery | null> {
+  const r = await sb().from('fracs_gift_delivery').select('*').eq('tg_id',tgId).maybeSingle();
+  return check(r, 'giftGet') || null;
+}
+export async function giftRetryFailed(tgId: number): Promise<boolean> {
+  const r = await sb().from('fracs_gift_delivery').update({status:'pending',last_error:null,updated_at:new Date().toISOString()}).eq('tg_id',tgId).eq('status','failed').select('tg_id');
+  return (check(r, 'giftRetryFailed') || []).length === 1;
+}
+export async function giftClaim(tgId: number): Promise<boolean> {
+  const r = await sb().from('fracs_gift_delivery').update({status:'sending',updated_at:new Date().toISOString()}).eq('tg_id',tgId).eq('status','pending').select('tg_id');
+  return (check(r, 'giftClaim') || []).length === 1;
+}
+export async function giftFinish(tgId: number, status: 'sent'|'failed'|'uncertain', error?: string): Promise<void> {
+  const r = await sb().from('fracs_gift_delivery').update({status,last_error:error?.slice(0,500) || null,updated_at:new Date().toISOString()}).eq('tg_id',tgId).eq('status','sending').select('tg_id');
+  if ((check(r, 'giftFinish') || []).length !== 1) throw new Error('Не удалось сохранить итог отправки подарка');
+}
+export async function giftAttention(): Promise<GiftDelivery[]> {
+  const r = await sb().from('fracs_gift_delivery').select('*').in('status',['sending','failed','uncertain']).order('updated_at').limit(100);
+  return check(r, 'giftAttention') || [];
+}
+export async function giftSentCount(): Promise<number> {
+  const r = await sb().from('fracs_gift_delivery').select('tg_id', {count:'exact',head:true}).eq('status','sent');
+  if (r.error) throw new Error(`[db] giftSentCount: ${r.error.message}`);
+  return r.count || 0;
+}

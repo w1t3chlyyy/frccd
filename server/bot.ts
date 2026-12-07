@@ -1,12 +1,12 @@
 import type { Request, Response } from 'express';
 import { config, loadTokenPacks } from './config.ts';
 import {
-  bindLoginToken, createLoginToken, upsertTgUser, findUser, getUser, extendSubscription, setSubscription, listRecentUsers, isSubscribed,
+  bindLoginToken, createLoginToken, upsertTgUser, findUser, getUser, extendSubscription, setSubscription, listRecentUsers, isSubscribed, isAdminTg,
   setBusinessConnection, clearBusinessConnection,
   getPlans, updatePlan, resetPlans, getTraining, addLesson, updateLesson, deleteLesson, getRequiredChannels,
-  aiTokensGet, aiTokensAdd, refundBudgetWindow, settingsGet, settingsSet, type User,
+  aiTokensGet, aiTokensAdd, refundBudgetWindow, settingsGet, settingsSet, manualPaidGrant, giftRetryFailed, type User,
 } from './db.ts';
-import { onStarsPaid } from './gifts.ts';
+import { onStarsPaid, giftEligible, maybeSendGift } from './gifts.ts';
 import { randomToken, safeEqual, sleep } from './util.ts';
 
 let botUsername = config.botUsername;
@@ -460,6 +460,8 @@ const ADMIN_HELP = `Админ-панель Fracs
 
 Пользователи:
 /grant <@username|id> [дней] [тариф] — выдать или продлить подписку (по умолчанию 30 дней, тариф month)
+/grantpaid <@username|id|email> <дней> <тариф> — подтвердить оплату по реквизитам и выдать подписку с подарком
+/giftretry <@username|id> — повторить только отклонённую Telegram отправку подарка
 /granttokens <@username|id|email> <токены|packId> — выдать лимиты Fracs AI (напр. 500000, 500k, tokens_500k)
 /revoke <@username|id> — снять подписку
 /user <@username|id> — статус пользователя
@@ -497,7 +499,7 @@ const ADMIN_HELP = `Админ-панель Fracs
 Откройте нишу, введите город…`;
 
 const ADMIN_CMDS = [
-  '/admin', '/grant', '/granttokens', '/revoke', '/user', '/users',
+  '/admin', '/grant', '/grantpaid', '/giftretry', '/granttokens', '/revoke', '/user', '/users',
   '/plans', '/setprice', '/setdesc', '/settitle', '/setbadge', '/setdays', '/resetplans',
   '/training', '/addlesson', '/setlesson', '/dellesson',
   '/texts',
@@ -733,7 +735,7 @@ async function handleAdminCallback(cb: any): Promise<boolean> {
 }
 
 /** Команды админа. true — команда обработана. */
-async function handleAdmin(chatId: number, text: string): Promise<boolean> {
+async function handleAdmin(chatId: number, text: string, messageId: number): Promise<boolean> {
   const trimmed = text.trim();
   const [raw, ...args] = trimmed.split(/\s+/);
   const cmd = raw.split('@')[0].toLowerCase();
@@ -901,6 +903,27 @@ async function handleAdmin(chatId: number, text: string): Promise<boolean> {
   if (cmd === '/user') {
     const bal = await aiTokensGet(user.id).catch(() => 0);
     await notify(chatId, `${who(user)}\nПодписка: ${isSubscribed(user) ? 'до ' + fmt(user.subscriptionUntil) : 'нет'}\nТокены Fracs AI: ${bal.toLocaleString('ru-RU')}\nРегистрация: ${fmt(user.createdAt)}`);
+  } else if (cmd === '/giftretry') {
+    if (!user.tgId || !(await giftRetryFailed(user.tgId))) { await notify(chatId, 'Нет отклонённой отправки. Статусы sending/uncertain нельзя повторять автоматически — сначала проверьте Telegram.'); return true; }
+    const result = await maybeSendGift(user);
+    await notify(chatId, result === 'sent' ? '🎁 Подарок отправлен.' : '🎁 Подарок не отправлен: проверьте очередь и сообщения об ошибках.');
+  } else if (cmd === '/grantpaid') {
+    const days = Number(args[1]);
+    const planId = args[2];
+    const plans = await getPlans();
+    if (!Number.isInteger(days) || days < 1 || days > 3650 || !planId || !plans.some(p => p.id === planId)) {
+      await notify(chatId, 'Формат: /grantpaid <id|@username|email> <дней> <тариф>. Укажите существующий тариф.');
+      return true;
+    }
+    if (isAdminTg(user.tgId)) { await notify(chatId, 'Администратору подписка не нужна.'); return true; }
+    const result = await manualPaidGrant(`${chatId}:${messageId}`, user.id, days, planId, giftEligible(user));
+    if (!result.created) { await notify(chatId, 'Это подтверждение уже обработано. Повторного продления нет.'); return true; }
+    await notify(chatId, `✅ Оплата подтверждена. ${who(result.user)}: подписка до ${fmt(result.user.subscriptionUntil)} (${planId}).`);
+    await sendBotText(result.user.tgId, 'active', {until:fmt(result.user.subscriptionUntil), url:`${config.appUrl}/app`}).catch(() => {});
+    const gift = await maybeSendGift(result.user);
+    if (gift === 'sent') await notify(chatId, '🎁 Мишка отправлен.');
+    if (gift === 'pending') await notify(chatId, '🎁 Подарок в очереди или требует проверки.');
+    if (gift === 'skipped') await notify(chatId, '🎁 Подарок уже учтён либо пользователь исключён/без Telegram.');
   } else if (cmd === '/grant') {
     const days = Math.round(Number(args[1] ?? 30));
     if (!(days > 0 && days <= 3650)) {
@@ -1047,7 +1070,7 @@ export async function handleUpdate(update: any) {
   const sp = update?.message?.successful_payment;
   if (sp) {
     const payer = update.message.from;
-    if (config.adminTgId > 0 && payer?.id === config.adminTgId && sp.currency === 'XTR') {
+    if (config.adminTgId > 0 && payer?.id === config.adminTgId && sp.currency === 'XTR' && ['gift_topup','stars_topup'].includes(sp.invoice_payload)) {
       try {
         await onStarsPaid(Number(sp.total_amount));
       } catch (e: any) {
@@ -1109,7 +1132,7 @@ export async function handleUpdate(update: any) {
       }
     }
     try {
-      if (await handleAdmin(msg.chat.id, msg.text)) return;
+      if (await handleAdmin(msg.chat.id, msg.text, msg.message_id)) return;
     } catch (e: any) {
       console.error('[bot] admin', e);
       await notify(msg.chat.id, `Ошибка: ${e?.message || e}`);

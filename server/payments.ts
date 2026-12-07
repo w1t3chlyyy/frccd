@@ -62,7 +62,7 @@ async function activate(p: PaymentRecord) {
     await pingCrm({payment_id:p.id});
     try { await notify(user.tgId, await botText('subscription_active', { until: new Date(updated.subscriptionUntil!).toLocaleDateString('ru-RU'), url: `${config.appUrl}/app` })); }
     catch (e) { console.error('[pay] subscription notification failed:',e); }
-    void maybeSendGift(updated).catch((e) => console.error('[gifts] maybeSendGift:', e));
+    await maybeSendGift(updated).catch((e) => console.error('[gifts] maybeSendGift:', e));
     return;
   }
   // Автономный dev-режим не подключён к CRM.
@@ -70,7 +70,7 @@ async function activate(p: PaymentRecord) {
   try {
     const updated = await extendSubscription(user.id, plan.days, plan.id);
     await notify(user.tgId, await botText('subscription_active', { until: new Date(updated.subscriptionUntil!).toLocaleDateString('ru-RU'), url: `${config.appUrl}/app` }));
-    void maybeSendGift(updated).catch((e) => console.error('[gifts] maybeSendGift:', e));
+    await maybeSendGift(updated).catch((e) => console.error('[gifts] maybeSendGift:', e));
   } catch (e) {
     await revertPayment(p.id);
     throw e;

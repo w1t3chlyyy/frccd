@@ -276,6 +276,9 @@ def check(force: bool = False) -> dict:
                     min_ver = res.get('minVersion') or res.get('min_version')
                     if min_ver and _ver_lt(APP_VERSION, min_ver):
                         state['update_required'] = True
+                        state['ok'] = False
+                        state['reason'] = 'update_required'
+                        state['features'] = []
                         state['latest_version'] = res.get('latestVersion') or res.get('latest_version') or min_ver
                         state['download_url'] = _abs_download_url(res.get('download_url'))
                 else:
@@ -321,10 +324,16 @@ def check(force: bool = False) -> dict:
                         cs = _cache.get('state')
                         if min_ver and _ver_lt(APP_VERSION, min_ver):
                             state['update_required'] = True
+                            state['ok'] = False
+                            state['reason'] = 'update_required'
+                            state['features'] = []
                             state['latest_version'] = signed.get('latestVersion') or min_ver
                             state['download_url'] = _abs_download_url('')
                         elif isinstance(cs, dict) and cs.get('update_required'):
                             state['update_required'] = True
+                            state['ok'] = False
+                            state['reason'] = 'update_required'
+                            state['features'] = []
                             state['latest_version'] = cs.get('latest_version', '')
                             state['download_url'] = _abs_download_url(cs.get('download_url'))
                     else:
@@ -346,10 +355,16 @@ def activate(key: str) -> dict:
     now = time.time()
     if not res.get('ok') or not _is_until_active(res.get('until'), now):
         reason = res.get('reason') or ('expired' if res.get('ok') else 'invalid')
-        _save({'key': key} if reason == 'expired' else {})
+        # Preserve an expired or outdated key so renewal / reinstall can reuse it.
+        _save({'key': key} if reason in ('expired', 'update_required', 'channels_required') else {})
         with _lock:
             _cache.update(at=0.0, state=None)
-        return {'ok': False, 'reason': reason}
+        result = {'ok': False, 'reason': reason}
+        if reason == 'update_required':
+            result.update(update_required=True, current_version=APP_VERSION, site=_site(),
+                          latest_version=res.get('latest_version') or res.get('latestVersion') or '',
+                          download_url=_abs_download_url(res.get('download_url')))
+        return result
     _save({
         'key': key,
         'checked_at': now,

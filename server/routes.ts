@@ -529,7 +529,7 @@ api.post('/payments/request', requireAuth, h(async (req, res) => {
       config.adminTgId,
       pack
         ? `🧾 Заявка на токены Fracs AI (реквизиты)\n${whoLabel}\nПакет: ${pack.title}, ${pack.priceRub} ₽\n\nВыдать: /granttokens ${targetGrant} ${pack.tokens}`
-        : `🧾 Заявка на подписку (реквизиты)\n${whoLabel}\nТариф: ${plan!.title}, ${plan!.priceRub} ₽\n\nВыдать: /grant ${targetGrant} ${plan!.days} ${plan!.id}`,
+        : `🧾 Заявка на подписку (реквизиты)\n${whoLabel}\nТариф: ${plan!.title}, ${plan!.priceRub} ₽\n\nПосле проверки перевода подтвердить и выдать: /grantpaid ${targetGrant} ${plan!.days} ${plan!.id}`,
     );
   }
   res.json({ ok: true });

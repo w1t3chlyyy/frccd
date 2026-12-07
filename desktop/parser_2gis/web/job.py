@@ -16,6 +16,16 @@ from ..yandex import YandexCaptcha, YandexMaps
 from ..owners import Owners, OwnersCaptcha
 from .history import History
 
+def _license_problem(state: dict[str, Any]) -> str:
+    if state.get('update_required'):
+        return 'Необходимо обновить программу. Работа остановлена.'
+    if state.get('reason') == 'offline':
+        return 'Не удалось проверить подписку. Работа остановлена.'
+    return 'Подписка недоступна или закончилась. Работа программы остановлена.'
+
+class ParseLimitReached(Exception):
+    """Global result limit reached for this run."""
+
 class LicenseExpiredError(RuntimeError):
     """Подписка закончилась во время выполнения задачи."""
 
@@ -29,9 +39,10 @@ class CollectorWriter(FileWriter):
     Used by the web dashboard so results can be rendered as cards and later
     exported to any format on demand.
     """
-    def __init__(self, writer_options, require_license: bool = True) -> None:
+    def __init__(self, writer_options, require_license: bool = True, max_docs: int = 50) -> None:
         super().__init__('', writer_options)
         self._require_license = require_license
+        self._max_docs = min(50, max(1, max_docs))
         self.docs: list[Any] = []
         # District/sheet label for the URL currently being parsed; kept aligned
         # with `docs` so the export can split results onto separate sheets.
@@ -45,8 +56,10 @@ class CollectorWriter(FileWriter):
         pass
 
     def write(self, catalog_doc: Any) -> None:
-        if self._require_license and not fracs_license.check().get('ok'):
-            raise LicenseExpiredError('Подписка закончилась. Работа программы остановлена.')
+        if self._require_license:
+            state = fracs_license.check()
+            if not state.get('ok') or state.get('update_required'):
+                raise LicenseExpiredError(_license_problem(state))
         if not self._check_catalog_doc(catalog_doc):
             return
         self.docs.append(catalog_doc)
@@ -55,6 +68,8 @@ class CollectorWriter(FileWriter):
             record = extract_record(catalog_doc)
             logger.info('Парсинг [%d] > %s', len(self.docs),
                         record['name'] if record else '...')
+        if len(self.docs) >= self._max_docs:
+            raise ParseLimitReached()
 
 
 class _ListLogHandler(logging.Handler):
@@ -105,7 +120,7 @@ class ParseJob:
             self.logs = []
             self.error = None
             self._cancelled = False
-            self.collector = CollectorWriter(config.writer, require_license=require_license)
+            self.collector = CollectorWriter(config.writer, require_license=require_license, max_docs=config.parser.max_records)
 
         self._urls = list(urls)
         self._thread = threading.Thread(target=self._run, args=(config, urls, labels or {}, require_license, save_history),
@@ -152,13 +167,16 @@ class ParseJob:
             enricher = YandexMaps(config.chrome)
             self._parser = enricher  # `stop()` closes it
             expired = False
+            license_error = ''
 
             def _should_stop() -> bool:
-                nonlocal expired
+                nonlocal expired, license_error
                 if self._cancelled:
                     return True
-                if not fracs_license.check().get('ok'):
+                state = fracs_license.check()
+                if not state.get('ok') or state.get('update_required'):
                     expired = True
+                    license_error = _license_problem(state)
                     return True
                 return False
 
@@ -166,7 +184,7 @@ class ParseJob:
                                     _should_stop, config.chrome.headless,
                                     add_site_to_record=not remove_with_website)
             if expired:
-                self.error = 'Подписка закончилась. Работа программы остановлена.'
+                self.error = license_error
                 self.status = 'error'
                 logger.error('%s', self.error)
                 return
@@ -244,19 +262,22 @@ class ParseJob:
             self._parser = worker
 
             expired = False
+            license_error = ''
 
             def stop() -> bool:
-                nonlocal expired
+                nonlocal expired, license_error
                 if self._cancelled:
                     return True
-                if not fracs_license.check().get('ok'):
+                state = fracs_license.check()
+                if not state.get('ok') or state.get('update_required'):
                     expired = True
+                    license_error = _license_problem(state)
                     return True
                 return False
 
             st = worker.enrich(self.collector.docs, only_missing, stop, config.chrome.headless)
             if expired:
-                self.error, self.status = 'Подписка закончилась. Работа программы остановлена.', 'error'
+                self.error, self.status = license_error, 'error'
                 return
             self.status = 'stopped' if self._cancelled else 'done'
             logger.info('Владельцы: проверено %d из %d, найдено %d (из них с ФИО: %d), не найдено %d.',
@@ -320,8 +341,10 @@ class ParseJob:
                 for url in urls:
                     if self._cancelled:
                         break
-                    if require_license and not fracs_license.check().get('ok'):
-                        raise LicenseExpiredError('Подписка закончилась. Работа программы остановлена.')
+                    if require_license:
+                        state = fracs_license.check()
+                        if not state.get('ok') or state.get('update_required'):
+                            raise LicenseExpiredError(_license_problem(state))
                     # Tag documents from this URL with its district sheet label.
                     self.collector.current_label = labels.get(url)
                     logger.info('Парсинг ссылки %s', url)
@@ -331,6 +354,9 @@ class ParseJob:
                         with self._parser:
                             if not self._cancelled:
                                 self._parser.parse(writer)
+                    except ParseLimitReached:
+                        logger.info('Достигнут лимит записей за запуск: %d.', self.collector._max_docs)
+                        break
                     except LicenseExpiredError:
                         raise
                     except Exception as e:

@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <link rel="icon" href="/static/logo.png">
+<link rel="stylesheet" href="/static/guide.css">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fracs Parser</title>
@@ -419,7 +420,7 @@
 
   /* ---- License gate ---- */
   #lic{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.78);backdrop-filter:blur(6px);
-    display:none;align-items:center;justify-content:center;padding:20px}
+    display:flex;align-items:center;justify-content:center;padding:20px}
   #lic .box{background:linear-gradient(180deg,var(--surface2),var(--surface));border:1px solid var(--line);
     border-radius:24px;max-width:440px;width:100%;padding:30px;box-shadow:0 24px 70px rgba(0,0,0,.5);text-align:center}
   #lic .lic-logo{width:54px;height:54px;border-radius:16px;margin:0 auto 14px;
@@ -585,6 +586,16 @@
 </style>
 </head>
 <body>
+<div id="guide-welcome" class="guide-welcome" hidden role="dialog" aria-modal="true" aria-labelledby="guide-welcome-title">
+  <div class="guide-welcome-content">
+    <picture><source media="(prefers-reduced-motion: reduce)" srcset="/static/guide-ducks/mini_1.png"><img class="guide-welcome-duck" src="/static/guide-ducks/mini_1.webp" alt=""></picture>
+    <h1 id="guide-welcome-title">Добро пожаловать</h1>
+    <p>Fracs помогает находить клиентов, сохранять лиды и работать с ними. Покажем, как пользоваться возможностями вашего тарифа.</p>
+    <p id="guide-welcome-error" role="status" hidden></p>
+    <button type="button" id="guide-start" class="guide-primary">Как пользоваться парсером</button>
+    <button type="button" id="guide-skip" class="guide-secondary">Продолжить без обучения</button>
+  </div>
+</div>
 <div class="shell">
   <nav class="rail">
     <button data-tab="parse" class="on" title="Парсинг 2ГИС"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/></svg></button>
@@ -666,7 +677,7 @@
       <details class="sect" id="params">
         <summary data-i18n="params_title"><span class="ic-inline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 17.99 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></span> Параметры</summary>
         <div class="sectbody">
-          <label class="field"><span data-i18n="maxrec">Макс. записей с одного URL</span><input type="number" id="maxrec" min="1" step="1" value="50"></label>
+          <label class="field"><span data-i18n="maxrec">Макс. записей за запуск</span><input type="number" id="maxrec" min="1" max="50" step="1" value="40"></label>
           <label class="check"><input type="checkbox" id="clean" checked> <span data-i18n="clean">Чистый вид (без мусора)</span></label>
           <label class="check"><input type="checkbox" id="headless" checked> <span data-i18n="headless">Скрытый браузер (headless)</span></label>
         </div>
@@ -907,7 +918,7 @@
 <div id="lic"><div class="box">
   <div class="lic-logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 6v6c0 5 3.5 8 8 10 4.5-2 8-5 8-10V6z"/></svg></div>
   <h2>Подписка Fracs</h2>
-  <p id="lic-text">Выберите тариф: Start (Telegram + карты), PRO (владельцы, обучение, фразы FracsAI, «Собрать макет» со своим API) или Ultra (всё + встроенный Fracs AI и рассылка открыток в Telegram).</p>
+  <p id="lic-text">Проверяем подписку…</p>
   <div id="lic-status" style="display:none;font-size:13px;color:#34d399;font-weight:600;margin-bottom:10px"></div>
   <div id="lic-plans" class="plans-grid"></div>
   <div id="lic-key-block" style="margin-top:14px;border-top:1px solid rgba(255,255,255,.1);padding-top:14px;display:none">
@@ -955,7 +966,7 @@
       wa_add:'+ Add template', wa_hint:'Clicking «Telegram» on a card opens a chat with a random template. Multiple templates <span class="ic-inline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 5l7 7-7 7"/></svg></span> give each business its own version.',
       filters_title:'<span class="ic-inline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19.36 2.64a2 2 0 0 0-2.83 0L9 10l5 5 7.36-7.36a2 2 0 0 0 0-2.83z"/><path d="M9 10 4 15l3 5 5-3"/></svg></span> Filters', f_dedup_niches:'No cross-niche duplicates (1 business — 1 time)', f_dedup:'No franchises (1 per organization)', f_phone:'Only with phone',
       f_wa:'Only with Telegram', f_social:'Only with social media', f_email:'Only with e-mail', f_site:'Only with website', f_nosite:'Only without website', ya_btn:'Yandex Maps', ya_missing:'only without website', ya_remove:'remove those with a website found', ya_remove_nf:'remove those not found on Yandex', ya_title:'Second pass: check website availability on Yandex Maps (no API)', ya_confirm:'Start Yandex Maps search? It runs through the browser and may take a while.', rating_from:'Rating from', reviews_from:'Reviews from',
-      params_title:'<span class="ic-inline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 17.99 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></span> Parameters', maxrec:'Max records per URL', clean:'Clean view (no junk)', headless:'Hidden browser (headless)',
+      params_title:'<span class="ic-inline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 17.99 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></span> Parameters', maxrec:'Max records per run', clean:'Clean view (no junk)', headless:'Hidden browser (headless)',
       adv_title:'<span class="ic-inline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span> Advanced settings', a_images:'Disable images (faster)', a_max:'Launch browser maximized', a_skip404:'Exact matches (skip «not found»)', a_rubrics:'«Categories» column',
       a_comments:'Comments in cells (working hours etc.)', a_rmempty:'Remove empty columns', a_rmdup:'Remove duplicates', a_delay:'Click delay, ms', a_cols:'Columns per field', a_mem:'RAM limit, MB', a_enc:'Encoding', hist_title:'<span class="ic-inline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span> Parse history', hist_empty:'Empty so far. Completed parses will be saved here.',
       run:'Start', stop:'Stop', search_ph:'Search in results…', sort_title:'Sort', sort_default:'No sorting', sort_name_asc:'Name A–Z', sort_name_desc:'Name Z–A', sort_rating_desc:'Rating ↓', sort_rating_asc:'Rating ↑', sort_reviews_desc:'Reviews ↓', sort_reviews_asc:'Reviews ↑', sort_rubric:'By category A–Z',
@@ -987,7 +998,7 @@
       filters_title:'<span class="ic-inline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19.36 2.64a2 2 0 0 0-2.83 0L9 10l5 5 7.36-7.36a2 2 0 0 0 0-2.83z"/><path d="M9 10 4 15l3 5 5-3"/></svg></span> Фильтры', f_dedup_niches:'Без повторов между нишами (1 заведение — 1 раз)', f_dedup:'Без франшиз (1 на организацию)', f_phone:'Только с телефоном',
       f_wa:'Только с Telegram', f_social:'Только с соцсетями', f_email:'Только с e-mail', f_site:'Только с сайтом', f_nosite:'Только без сайта', ya_btn:'Яндекс Карты', ya_missing:'только без сайта', ya_remove:'убрать тех, у кого найден сайт', ya_remove_nf:'убрать не найденных на Яндексе', ya_title:'Второй проход: проверка наличия сайта на Яндекс Картах (без API)', ya_confirm:'Запустить поиск на Яндекс Картах? Он идёт через браузер и может занять много времени.',
       rating_from:'Рейтинг от', reviews_from:'Отзывов от', params_title:'<span class="ic-inline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 17.99 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></span> Параметры',
-      maxrec:'Макс. записей с одного URL', clean:'Чистый вид (без мусора)', headless:'Скрытый браузер (headless)',
+      maxrec:'Макс. записей за запуск', clean:'Чистый вид (без мусора)', headless:'Скрытый браузер (headless)',
       adv_title:'<span class="ic-inline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span> Расширенные настройки', a_images:'Отключить изображения (быстрее)', a_max:'Запускать браузер развёрнутым',
       a_skip404:'Точные совпадения (пропуск «не найдено»)', a_rubrics:'Колонка «Рубрики»',
       a_comments:'Комментарии в ячейках (часы работы и т.д.)', a_rmempty:'Удалять пустые колонки',
@@ -1051,7 +1062,7 @@
     return {
       urls: $('urls').value.split('\n'),
       directions: directions,
-      max_records: parseInt($('maxrec').value||'50',10),
+      max_records: parseInt($('maxrec').value||'40',10),
       headless: $('headless').checked,
       clean: $('clean').checked,
       filters: {
@@ -1219,6 +1230,8 @@
   $('urls').addEventListener('input',clearUrlsEmpty);  // clear on typing, not on focus
 
   $('run').addEventListener('click',function(){
+    var limit=$('maxrec');
+    if(!limit.checkValidity()){limit.reportValidity();return;}
     var p=payload();
     if(!p.urls.filter(function(u){return u.trim()}).length){flagUrlsEmpty();return;}
     $('logbox').textContent=''; $('logwrap').style.display=''; $('logwrap').open=true;
@@ -1644,10 +1657,10 @@
     }catch(e){}
   };
   fetch('/api/license').then(function(r){return r.json()}).then(function(st){
-    window.applyFracsFeatures(st.features||[]);
-    if(st.ok&&window.applyFracsPlanName)window.applyFracsPlanName(st.name||'');
+    window.applyFracsFeatures(st.ok&&!st.update_required?(st.features||[]):[]);
+    if(st.ok&&!st.update_required&&window.applyFracsPlanName)window.applyFracsPlanName(st.name||'');
   }).catch(function(){});
-  function setTab(tab){
+  function setTab(tab, options){
     [].forEach.call(document.querySelectorAll('.side-panel'),function(p){p.hidden=p.getAttribute('data-panel')!==tab;});
     [].forEach.call(document.querySelectorAll('.work-panel'),function(p){p.hidden=p.getAttribute('data-panel')!==tab;});
     /* На вкладке AI-Агента боковая колонка не нужна: настройки живут на отдельной странице. */
@@ -1666,7 +1679,7 @@
     });
     if(tab==='learn') loadLearn();
     if(tab==='tg' && typeof window.tgRender==='function') window.tgRender();
-    if(tab==='ai'){
+    if(tab==='ai' && !(options && options.guide)){
       var inp=$('aiPrompt'); if(inp)inp.value='';
       if(typeof chatCreate==='function'){
         var cur=activeChat();
@@ -3261,21 +3274,28 @@
   }
 
   var fracs_license_state={};
-  function check(){fetch('/api/license').then(function(r){return r.json()}).then(function(st){
+  function publishStatus(st){
+    window.FRACS_LICENSE_STATUS=st;
+    window.dispatchEvent(new CustomEvent('fracs-license-status',{detail:st}));
+  }
+  var checkSequence=0;
+  function check(){var seq=++checkSequence;fetch('/api/license').then(function(r){if(!r.ok)throw Error('license request');return r.json()}).then(function(st){
+    if(seq!==checkSequence)return;
     fracs_license_state=st||{};
     if(st&&st.update_required){
       if(window.applyFracsFeatures)window.applyFracsFeatures([]);
       showUpdateDialog(st);
-      return;
-    }
-    if(st&&st.ok){
+    }else if(st&&st.ok){
       box.style.display='none';
       if(window.applyFracsFeatures)window.applyFracsFeatures(st.features||[]);
       if(window.applyFracsPlanName)window.applyFracsPlanName(st.name||'');
     }else{
       if(window.applyFracsFeatures)window.applyFracsFeatures([]);
       show(st||{});
-    }}).catch(function(){});}
+    }
+    publishStatus(st||{ok:false});
+    }).catch(function(){if(seq!==checkSequence)return;var st={ok:false,reason:'offline'};if(window.applyFracsFeatures)window.applyFracsFeatures([]);show(st);publishStatus(st);});}
+  window.fracsRefreshLicense=check;
   document.getElementById('lic-go').onclick=function(){
     err.textContent='';
     fetch('/api/license',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:document.getElementById('lic-key').value})})
@@ -3294,8 +3314,8 @@
     var verBadge=(curV||newV)?('<p style="margin:0 0 16px;color:#ff9c58;font-size:13px;font-weight:600">'+(curV?'Текущая версия: '+esc(curV)+(newV?' → ':''):'')+(newV?'Новая версия: '+esc(newV):'')+'</p>'):'';
     var m=document.createElement('div');
     m.id='fracs-update-modal';
-    m.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,0.88);backdrop-filter:blur(6px);z-index:999999;display:flex;align-items:center;justify-content:center;padding:20px;font-family:Montserrat,system-ui,sans-serif';
-    m.innerHTML='<div style="background:#141418;border:1px solid rgba(255,255,255,0.14);border-radius:18px;padding:28px;max-width:500px;width:100%;text-align:left;color:#fff;box-shadow:0 24px 70px rgba(0,0,0,0.65)">'+
+    m.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,0.88);backdrop-filter:blur(6px);z-index:999999;display:flex;align-items:center;justify-content:center;padding:20px;overflow:auto;font-family:Montserrat,system-ui,sans-serif';
+    m.innerHTML='<div style="background:#141418;border:1px solid rgba(255,255,255,0.14);border-radius:18px;padding:28px;max-width:500px;width:100%;max-height:calc(100vh - 40px);overflow:auto;text-align:left;color:#fff;box-shadow:0 24px 70px rgba(0,0,0,0.65)">'+
       '<h2 style="margin:0 0 8px;font-size:21px;font-weight:700;color:#fff">Вышло обязательное обновление</h2>'+
       '<p style="margin:0 0 10px;color:#b4b4be;font-size:13.5px;line-height:1.5">Текущая версия программы устарела и заблокирована. Установите свежую сборку, чтобы продолжить работу.</p>'+
       verBadge+
@@ -3321,3 +3341,4 @@
 })();
 </script>
 <script src="/static/base.js"></script>
+<script src="/static/guide.js"></script>

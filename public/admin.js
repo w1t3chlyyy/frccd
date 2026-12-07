@@ -492,9 +492,13 @@
     var pend = d.pending || [];
     document.getElementById('st-pending').innerHTML = pend.length
       ? pend.map(function (p) {
-          return '<div class="card" style="margin-bottom:8px"><b>' + esc(p.name || 'без имени') + '</b> · tgId ' + esc(p.tgId) + ' — ждёт пополнения баланса</div>';
+          return '<div class="card" style="margin-bottom:8px"><b>' + esc(p.name || 'без имени') + '</b> · tgId ' + esc(p.tgId) + ' — ожидает отправки</div>';
         }).join('')
-      : '<div style="color:var(--muted);font-size:13px">Очередь пуста — звёзд хватает на подарки.</div>';
+      : '<div style="color:var(--muted);font-size:13px">Очередь пуста.</div>';
+    var attention = d.attention || [];
+    document.getElementById('st-attention').innerHTML = attention.length
+      ? attention.map(function(p) { return '<div class="card" style="margin-bottom:8px"><b>' + esc(p.name || 'без имени') + '</b> · tgId ' + esc(p.tg_id) + ' · ' + esc(p.status) + '<br>' + esc(p.last_error || 'Проверьте результат отправки в Telegram. Не повторяйте вслепую.') + '</div>'; }).join('')
+      : '<div style="color:var(--muted);font-size:13px">Нет подарков, требующих проверки.</div>';
     document.getElementById('st-stats').textContent =
       'Подарено: ' + (d.sentCount || 0) + ' · В очереди: ' + pend.length + ' · Баланс: ' + (d.balance || 0) + '⭐';
   }

@@ -71,7 +71,7 @@ export const config = {
   emojiPack: cleanToken(env.EMOJI_PACK) || 'FracsPars',
 
   // ── Подарок за покупку подписки (Telegram Stars) ──
-  // ID подарка из getAvailableGifts; по умолчанию бот сам ищет «мишку» (bear) в списке.
+  // ID подарка из getAvailableGifts; по умолчанию — обычный мишка Telegram.
   giftId: cleanToken(env.GIFT_ID),
   // Подпись к подарку (sendGift.text, до 128 символов; {name} заменяется на имя юзера).
   giftCaption: (env.GIFT_CAPTION || 'Спасибо, что выбрали лучший парсер клиентов! 🐻').slice(0, 128),

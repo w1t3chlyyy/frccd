@@ -1,0 +1,21 @@
+/* Welcome and guided tour — separate from the application UI. */
+.guide-welcome{position:fixed;inset:0;z-index:20000;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,.75);backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px);color:#fff;font-family:Montserrat,system-ui,sans-serif}
+.guide-welcome[hidden],#fracs-guide[hidden]{display:none!important}
+.guide-welcome-content{width:min(440px,100%);text-align:center;max-height:calc(100vh - 40px);overflow:auto}
+.guide-welcome-duck{width:min(220px,40vh);height:min(220px,40vh);object-fit:contain}
+.guide-welcome h1{font-size:28px;margin:8px 0 12px}.guide-welcome p{color:#bababa;font-size:14px;line-height:1.6;margin:0 auto 24px;max-width:390px}
+.guide-welcome #guide-welcome-error{color:#ffb38d;margin:0 0 12px;font-size:13px}
+.guide-primary,.guide-secondary{display:block;border:0;border-radius:999px;width:100%;min-height:52px;font:600 14px Montserrat,system-ui,sans-serif;cursor:pointer}
+.guide-primary{background:#ff6b00;color:#080808}.guide-secondary{background:#252525;color:#fff;margin-top:10px}.guide-primary:disabled{opacity:.6;cursor:wait}
+#fracs-guide{position:fixed;inset:0;z-index:20000;pointer-events:none;color:white;font-family:Montserrat,system-ui,sans-serif}
+.guide-shade{position:fixed;background:rgba(0,0,0,.73);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);pointer-events:auto}
+.guide-spot{position:fixed;z-index:2;border:2px solid #ff6b00;border-radius:14px;background:transparent;box-shadow:0 0 0 2px rgba(0,0,0,.65);pointer-events:auto;cursor:pointer}
+.guide-spot:focus-visible,.guide-card button:focus-visible,.guide-welcome button:focus-visible{outline:3px solid white;outline-offset:3px}
+.guide-pointer{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
+.guide-message{position:fixed;z-index:3;display:flex;align-items:stretch;width:min(710px,calc(100vw - 32px));min-height:220px;pointer-events:none}
+.guide-card{position:relative;flex:1;min-width:0;background:#171717;border:1px solid #484848;border-radius:22px;padding:21px 24px;color:#fff;pointer-events:auto;box-shadow:0 12px 35px #0008}
+.guide-card:after{content:'';position:absolute;right:-17px;bottom:6px;width:18px;height:18px;background:#171717;border-right:1px solid #484848;border-bottom:1px solid #484848;clip-path:polygon(0 0,100% 100%,0 100%)}
+.guide-step{color:#ff6b00;font-size:12px;font-weight:700;letter-spacing:.03em}.guide-card h2{font-size:21px;line-height:1.25;margin:14px 0 10px}.guide-card p{margin:0;color:#c6c6c6;font-size:14px;line-height:1.55}.guide-card .guide-hint{color:#ff6b00;font-weight:700;font-size:12px;margin-top:18px}.guide-card .guide-actions{display:flex;gap:14px;align-items:center;margin-top:15px}.guide-card button{background:none;border:0;padding:5px 0;color:#aaa;cursor:pointer;font:600 12px Montserrat,system-ui,sans-serif}.guide-card button:hover{color:white}.guide-card button.guide-next{color:#ff6b00}
+.guide-duck{width:220px;flex:0 0 220px;min-width:0;object-fit:contain;align-self:stretch;height:auto}
+@media(max-width:700px){.guide-message{width:min(500px,calc(100vw - 24px));min-height:160px}.guide-card{padding:16px}.guide-card h2{font-size:17px;margin:8px 0}.guide-card p{font-size:12px}.guide-card .guide-hint{margin-top:8px}.guide-duck{width:120px;flex-basis:120px}.guide-welcome-duck{width:150px;height:150px}}
+@media(max-width:400px){.guide-duck{width:88px;flex-basis:88px}}
