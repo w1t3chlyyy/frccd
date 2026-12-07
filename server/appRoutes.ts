@@ -9,6 +9,7 @@ import { checkChannelSubs, businessSendPhoto, businessSendMessage, notify, notif
 import { botText } from './botTexts.ts';
 import { createPayment, type PaymentMethod } from './payments.ts';
 import { DESIGN_VERSION, DESIGN_LIBRARIES, FRACS_DESIGN_SYSTEM } from './aiDesign.ts';
+import { signLicenseResponse } from './license-signing.ts';
 
 /**
  * Программа Fracs Parser: ключ лицензии, проверка подписки и выдача файлов только платным пользователям.
@@ -124,6 +125,7 @@ function semverLt(a: string, b: string): boolean {
  *  (двойная защита: desktop license.py:_ver_lt тоже проверяет minVersion из ответа, но серверная
  *  проверка надёжнее — программа не может обойти блокировку, просто не послав version). */
 appRouter.post('/verify', h(async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   // failClosed=true: при сбое Supabase не пропускаем перебор ключей лицензии.
   if (!(await rateLimit(`app-verify:${req.ip}`, 60, 10 * 60_000, true))) return void res.status(429).json({ ok: false, reason: 'rate_limited' });
   const uid = parseKey(req.body?.key);
@@ -144,12 +146,26 @@ appRouter.post('/verify', h(async (req, res) => {
       message: 'Вышло обновление программы. Скачайте новую версию — все данные сохранятся.',
     });
   }
-  res.json({
-    ok: true, until: user.subscriptionUntil, name: user.firstName,
+  const response = {
+    until: user.subscriptionUntil, name: user.firstName, plan: user.planId,
     features: await getActiveFeatures(user),
     minVersion: config.appMinVersion || null,
     latestVersion: config.appLatestVersion || null,
-  });
+  };
+  // Старые клиенты, не отправляющие nonce, ожидают прежний формат.
+  const nonce = req.body?.nonce;
+  if (nonce === undefined || nonce === null || nonce === '') return void res.json({ ok: true, ...response });
+  if (typeof nonce !== 'string' || !/^[A-Za-z0-9_-]{16,128}$/.test(nonce)) {
+    return void res.status(400).json({ ok: false, reason: 'invalid_nonce' });
+  }
+  try {
+    const signed = signLicenseResponse(response, String(req.body.key), nonce);
+    // Верхнеуровневые поля сохраняют совместимость со старыми клиентами.
+    return void res.json({ ok: true, ...response, ...signed });
+  } catch {
+    console.error('[license] Ed25519 signing unavailable: check FRACS_LICENSE_PRIVATE_KEY');
+    return void res.status(503).json({ ok: false, reason: 'signing_unavailable' });
+  }
 }));
 
 /** Раздел «Обучение» для программы: ключ лицензии вместо cookie, только для тарифа с features.training. */

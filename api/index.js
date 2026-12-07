@@ -2898,7 +2898,7 @@ authRouter.post("/email/verify", h(async (req, res) => {
 }));
 
 // server/appRoutes.ts
-import crypto7 from "node:crypto";
+import crypto8 from "node:crypto";
 import { Router as Router2 } from "express";
 
 // server/providers.ts
@@ -3569,6 +3569,29 @@ var FRACS_DESIGN_SYSTEM = `\u0422\u044B \u2014 \u0430\u0440\u0442-\u0434\u0438\u
 - \u041E\u0434\u0438\u043D \u0447\u0438\u0441\u0442\u044B\u0439 HTML-\u0444\u0430\u0439\u043B: \u0432\u0435\u0441\u044C CSS \u0432 \`<style>\`, \u0432\u0435\u0441\u044C JS \u0432 \`<script>\`. \u0412\u043D\u0435\u0448\u043D\u0438\u0435 CDN-\u0441\u043A\u0440\u0438\u043F\u0442\u044B \u0438 CSS-\u0444\u0440\u0435\u0439\u043C\u0432\u043E\u0440\u043A\u0438 (Tailwind CDN \u0438 \u0442.\u043F.) \u0417\u0410\u041F\u0420\u0415\u0429\u0415\u041D\u042B \u2014 \u0442\u043E\u043B\u044C\u043A\u043E Google Fonts. \u0414\u043E\u043A\u0443\u043C\u0435\u043D\u0442 \u043E\u0431\u044F\u0437\u0430\u043D \u0437\u0430\u043A\u0430\u043D\u0447\u0438\u0432\u0430\u0442\u044C\u0441\u044F \`</style>...</script></body></html>\`.
 - \u041D\u0438\u0433\u0434\u0435 \u0432 \u043A\u043E\u0434\u0435, \u043A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u044F\u0445, \`data-*\`, \u043A\u043B\u0430\u0441\u0441\u0430\u0445, \u0442\u0435\u043A\u0441\u0442\u0435 \u0438 \u043F\u043E\u0434\u0432\u0430\u043B\u0435 \u043D\u0435 \u0443\u043F\u043E\u043C\u0438\u043D\u0430\u0439 \u043D\u0435\u0439\u0440\u043E\u0441\u0435\u0442\u0438, AI, \u043C\u043E\u0434\u0435\u043B\u0438 \u0438 UI-\u043A\u0438\u0442\u044B. \u041F\u043E\u0434\u0432\u0430\u043B \u2014 \u0434\u0430\u043D\u043D\u044B\u0435 \u0431\u0438\u0437\u043D\u0435\u0441\u0430 \u0437\u0430\u043A\u0430\u0437\u0447\u0438\u043A\u0430 \u0438\u043B\u0438 \xAB\u0420\u0430\u0437\u0440\u0430\u0431\u043E\u0442\u043A\u0430: \u0441\u0442\u0443\u0434\u0438\u044F \u0424\u0440\u0430\u043A\u0441\xBB.`;
 
+// server/license-signing.ts
+import crypto7 from "node:crypto";
+function signLicenseResponse(value, licenseKey2, nonce, privateKeyValue = process.env.FRACS_LICENSE_PRIVATE_KEY || "") {
+  const raw = privateKeyValue.trim().replace(/\\n/g, "\n");
+  if (!raw) throw new Error("license signer not configured");
+  let key;
+  try {
+    key = raw.includes("-----BEGIN ") ? crypto7.createPrivateKey(raw) : crypto7.createPrivateKey({ key: Buffer.from(raw, "base64"), format: "der", type: "pkcs8" });
+  } catch {
+    throw new Error("license signer misconfigured");
+  }
+  if (key.asymmetricKeyType !== "ed25519") throw new Error("license signer must use Ed25519");
+  const payload = Buffer.from(JSON.stringify({
+    ok: true,
+    ...value,
+    keyHash: crypto7.createHash("sha256").update(licenseKey2, "utf8").digest("hex"),
+    nonce,
+    issuedAt: Date.now() / 1e3
+  }), "utf8").toString("base64url");
+  const sig = crypto7.sign(null, Buffer.from(payload, "ascii"), key).toString("base64url");
+  return { payload, sig };
+}
+
 // server/appRoutes.ts
 var appRouter = Router2();
 var env2 = process.env;
@@ -3583,7 +3606,7 @@ var PLATFORMS = [
 var h2 = (fn) => (req, res, next) => {
   Promise.resolve(fn(req, res, next)).catch(next);
 };
-var mac = (uid) => crypto7.createHmac("sha256", process.env.LICENSE_SECRET || config.sessionSecret).update("fracs-app-license:" + uid).digest("base64url").slice(0, 24);
+var mac = (uid) => crypto8.createHmac("sha256", process.env.LICENSE_SECRET || config.sessionSecret).update("fracs-app-license:" + uid).digest("base64url").slice(0, 24);
 var licenseKey = (uid) => `fracs.${Buffer.from(uid).toString("base64url")}.${mac(uid)}`;
 function parseKey(key) {
   if (typeof key !== "string") return null;
@@ -3593,7 +3616,7 @@ function parseKey(key) {
   const expected = mac(uid);
   const a = Buffer.from(sig);
   const b = Buffer.from(expected);
-  return a.length === b.length && crypto7.timingSafeEqual(a, b) ? uid : null;
+  return a.length === b.length && crypto8.timingSafeEqual(a, b) ? uid : null;
 }
 var cache = null;
 async function release() {
@@ -3648,6 +3671,7 @@ function semverLt(a, b) {
   return false;
 }
 appRouter.post("/verify", h2(async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
   if (!await rateLimit(`app-verify:${req.ip}`, 60, 10 * 6e4, true)) return void res.status(429).json({ ok: false, reason: "rate_limited" });
   const uid = parseKey(req.body?.key);
   if (!uid) return void res.json({ ok: false, reason: "invalid" });
@@ -3666,14 +3690,26 @@ appRouter.post("/verify", h2(async (req, res) => {
       message: "\u0412\u044B\u0448\u043B\u043E \u043E\u0431\u043D\u043E\u0432\u043B\u0435\u043D\u0438\u0435 \u043F\u0440\u043E\u0433\u0440\u0430\u043C\u043C\u044B. \u0421\u043A\u0430\u0447\u0430\u0439\u0442\u0435 \u043D\u043E\u0432\u0443\u044E \u0432\u0435\u0440\u0441\u0438\u044E \u2014 \u0432\u0441\u0435 \u0434\u0430\u043D\u043D\u044B\u0435 \u0441\u043E\u0445\u0440\u0430\u043D\u044F\u0442\u0441\u044F."
     });
   }
-  res.json({
-    ok: true,
+  const response = {
     until: user.subscriptionUntil,
     name: user.firstName,
+    plan: user.planId,
     features: await getActiveFeatures(user),
     minVersion: config.appMinVersion || null,
     latestVersion: config.appLatestVersion || null
-  });
+  };
+  const nonce = req.body?.nonce;
+  if (nonce === void 0 || nonce === null || nonce === "") return void res.json({ ok: true, ...response });
+  if (typeof nonce !== "string" || !/^[A-Za-z0-9_-]{16,128}$/.test(nonce)) {
+    return void res.status(400).json({ ok: false, reason: "invalid_nonce" });
+  }
+  try {
+    const signed = signLicenseResponse(response, String(req.body.key), nonce);
+    return void res.json({ ok: true, ...response, ...signed });
+  } catch {
+    console.error("[license] Ed25519 signing unavailable: check FRACS_LICENSE_PRIVATE_KEY");
+    return void res.status(503).json({ ok: false, reason: "signing_unavailable" });
+  }
 }));
 appRouter.post("/training", h2(async (req, res) => {
   if (!await rateLimit(`app-training-ip:${req.ip}`, 60, 10 * 6e4)) {
@@ -5305,7 +5341,7 @@ adminRouter.get("/emoji-pack", h3(async (_req, res) => {
 }));
 
 // server/routes.ts
-import crypto8 from "node:crypto";
+import crypto9 from "node:crypto";
 import { Router as Router4 } from "express";
 
 // server/cityData.ts
@@ -5674,7 +5710,7 @@ var maskStart = (s, keep = 3) => s.slice(0, keep) + MASK;
 var parseCooldownMs = 6 * 60 * 6e4;
 function signTrialTicket(ticket) {
   const payload = Buffer.from(JSON.stringify(ticket)).toString("base64url");
-  const signature = crypto8.createHmac("sha256", config.sessionSecret).update("trial-ticket:" + payload).digest("base64url");
+  const signature = crypto9.createHmac("sha256", config.sessionSecret).update("trial-ticket:" + payload).digest("base64url");
   return `${payload}.${signature}`;
 }
 function verifyTrialTicket(value, userId) {
@@ -5683,8 +5719,8 @@ function verifyTrialTicket(value, userId) {
   if (separator <= 0) return null;
   const payload = value.slice(0, separator);
   const supplied = Buffer.from(value.slice(separator + 1));
-  const expected = Buffer.from(crypto8.createHmac("sha256", config.sessionSecret).update("trial-ticket:" + payload).digest("base64url"));
-  if (supplied.length !== expected.length || !crypto8.timingSafeEqual(supplied, expected)) return null;
+  const expected = Buffer.from(crypto9.createHmac("sha256", config.sessionSecret).update("trial-ticket:" + payload).digest("base64url"));
+  if (supplied.length !== expected.length || !crypto9.timingSafeEqual(supplied, expected)) return null;
   try {
     const ticket = JSON.parse(Buffer.from(payload, "base64url").toString());
     if (ticket.userId !== userId || !ticket.jobId || !ticket.seed || Date.now() - ticket.createdAt > 24 * 60 * 6e4) return null;
@@ -5829,7 +5865,7 @@ api.post("/search/maps/trial/start", requireAuth, h4(async (req, res) => {
   const uniqueUrls = [...new Set(parsed.map((search) => search.url))];
   const niche = cleanText(parsed[0].niche, 80) || "\u041F\u043E\u0438\u0441\u043A 2\u0413\u0418\u0421";
   const cityLabel = [...new Set(parsed.map((search) => search.city))].join(", ");
-  const seed = crypto8.createHash("sha256").update([...uniqueUrls].sort().join("\n")).digest("hex");
+  const seed = crypto9.createHash("sha256").update([...uniqueUrls].sort().join("\n")).digest("hex");
   const labelsMap = req.body?.labels && typeof req.body.labels === "object" && !Array.isArray(req.body.labels) ? req.body.labels : null;
   try {
     const workerResponse = await fetch(`${config.mapsWorkerUrl}/api/internal/trial/jobs`, {
