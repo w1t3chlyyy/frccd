@@ -7,6 +7,13 @@
 
 :root {
   color-scheme: dark;
+
+  /* shadcn-совместимые токены (ember-палитра сайта) — их читает
+     components/ui/plug-socket.tsx, чтобы рисовать в цветах темы. */
+  --background: #000000;
+  --foreground: #ffffff;
+  --muted-foreground: #8a8a8a;
+  --border: rgba(255, 255, 255, 0.16);
 }
 
 *::-webkit-scrollbar { width: 9px; height: 9px; }

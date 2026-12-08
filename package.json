@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
+    "@lucasmarkes/hairline": "^0.5.1",
     "@supabase/supabase-js": "^2.45.0",
     "@tailwindcss/vite": "^4.3.3",
     "@vitejs/plugin-react": "^6.1.1",

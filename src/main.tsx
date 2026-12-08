@@ -7,11 +7,14 @@ const Cabinet = lazy(() => import('./cabinet/Cabinet.tsx'));
 const Offer = lazy(() => import('./Offer.tsx'));
 const Privacy = lazy(() => import('./Privacy.tsx'));
 const Terms = lazy(() => import('./Terms.tsx'));
+const NotFound = lazy(() => import('./NotFound.tsx'));
 const pathname = window.location.pathname;
 const isCabinet = pathname.startsWith('/app');
 const isOffer = pathname.startsWith('/offer');
 const isPrivacy = pathname.startsWith('/privacy');
 const isTerms = pathname.startsWith('/terms');
+// Всё, что не главная и не известный раздел, — 404.
+const isNotFound = pathname !== '/' && !isCabinet && !isOffer && !isPrivacy && !isTerms;
 
 createRoot(document.getElementById('root')!).render(
   <>
@@ -30,6 +33,10 @@ createRoot(document.getElementById('root')!).render(
     ) : isTerms ? (
       <Suspense fallback={null}>
         <Terms />
+      </Suspense>
+    ) : isNotFound ? (
+      <Suspense fallback={null}>
+        <NotFound />
       </Suspense>
     ) : (
       <App />
