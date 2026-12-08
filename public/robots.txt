@@ -1,0 +1,11 @@
+User-agent: *
+Allow: /
+Disallow: /app
+Disallow: /api
+Disallow: /admin.html
+Disallow: /admin.js
+Disallow: /v/
+
+Clean-param: utm_source&utm_medium&utm_campaign&utm_content&utm_term&utm_id&gclid&yclid&fbclid&from
+
+Sitemap: https://www.fracs.pro/sitemap.xml
