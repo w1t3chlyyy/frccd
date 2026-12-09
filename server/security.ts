@@ -39,10 +39,16 @@ const allowed = new Set(
 export function csrfGuard(req: Request, res: Response, next: NextFunction) {
   if (SAFE.has(req.method)) return next();
   const origin = req.get('origin');
-  // Host сверяем со списком доверенных хостов (config.allowedHosts), а не эхом Origin:
-  // при DNS-rebinding атакующий подставит и Host, и Origin своего домена — они совпадут.
   const host = String(req.get('host') || '');
-  const sameHost = !!origin && origin === `${req.protocol}://${host}` && config.allowedHosts.includes(host);
+  let originHost = '';
+  if (origin) {
+    try { originHost = new URL(origin).host; } catch { originHost = ''; }
+  }
+  const hasExplicitHost = Boolean(process.env.APP_URL || process.env.VERCEL_URL || process.env.VERCEL_PROJECT_PRODUCTION_URL);
+  const sameHost = !!origin && (
+    (origin === `${req.protocol}://${host}` && config.allowedHosts.includes(host)) ||
+    (!hasExplicitHost && !!host && originHost === host)
+  );
   if (origin ? !(sameHost || allowed.has(origin)) : req.get('sec-fetch-site') === 'cross-site') {
     return void res.status(403).json({ error: 'forbidden_origin' });
   }

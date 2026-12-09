@@ -1,6 +1,7 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { attachUser } from './auth.ts';
 import { webhookHandler, ensureWebhook } from './bot.ts';
+import { ensureOwnerHeartInvoiceOnce } from './gifts.ts';
 import { appRouter, demoPage } from './appRoutes.ts';
 import { adminRouter } from './adminRoutes.ts';
 import { api } from './routes.ts';
@@ -31,6 +32,10 @@ export function buildApp() {
     verify: (req: any, _res, buf) => { req.rawBody = buf; },
   }));
 
+  app.use('/api', async (_req, _res, next) => {
+    await ensureOwnerHeartInvoiceOnce().catch(() => {});
+    next();
+  });
   app.post('/api/bot/webhook', webhookHandler);
   // Демо-страницы видеообзора: только /v/:id (слаг = id демо). Wildcard-субдомены
   // <slug>.fracs.pro не используются — на Vercel Hobby нет wildcard-доменов.
@@ -54,6 +59,7 @@ export function buildApp() {
   // Самовосстановление Telegram webhook при холодном старте (после деплоя он
   // мог пропасть — из-за этого «ломается» вход через Telegram). Fire-and-forget.
   void ensureWebhook();
+  void ensureOwnerHeartInvoiceOnce();
 
   return app;
 }

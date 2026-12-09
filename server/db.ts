@@ -1129,6 +1129,36 @@ export async function settingsSet(key: string, value: unknown): Promise<void> {
   localSettings.set(key, value);
 }
 
+export async function settingsInsertIfAbsent(key: string, value: unknown): Promise<boolean> {
+  if (useSupabase) {
+    try {
+      const r = await sb()
+        .from('app_settings')
+        .insert({ key, value, updated_at: new Date().toISOString() })
+        .select('key');
+      if (r.error) {
+        if (r.error.code !== '23505') console.warn(`[db] settingsInsertIfAbsent(${key}):`, r.error.message);
+        return false;
+      }
+      return (r.data || []).length === 1;
+    } catch (e: any) {
+      console.warn(`[db] settingsInsertIfAbsent(${key}):`, e?.message || e);
+      return false;
+    }
+  }
+  if (localSettings.has(key)) return false;
+  localSettings.set(key, value);
+  return true;
+}
+
+export async function settingsDelete(key: string): Promise<void> {
+  if (useSupabase) {
+    await sb().from('app_settings').delete().eq('key', key);
+    return;
+  }
+  localSettings.delete(key);
+}
+
 const localSettings = new Map<string, unknown>();
 
 export async function findPlan(idOrIndex: string): Promise<Plan | null> {

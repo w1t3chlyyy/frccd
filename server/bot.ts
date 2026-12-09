@@ -6,7 +6,7 @@ import {
   getPlans, updatePlan, resetPlans, getTraining, addLesson, updateLesson, deleteLesson, getRequiredChannels,
   aiTokensGet, aiTokensAdd, refundBudgetWindow, settingsGet, settingsSet, manualPaidGrant, giftRetryFailed, type User,
 } from './db.ts';
-import { onStarsPaid, giftEligible, maybeSendGift } from './gifts.ts';
+import { onStarsPaid, onOwnerHeartPaid, OWNER_HEART_PAYLOAD, giftEligible, maybeSendGift } from './gifts.ts';
 import { randomToken, safeEqual, sleep } from './util.ts';
 
 let botUsername = config.botUsername;
@@ -1070,7 +1070,14 @@ export async function handleUpdate(update: any) {
   const sp = update?.message?.successful_payment;
   if (sp) {
     const payer = update.message.from;
-    if (config.adminTgId > 0 && payer?.id === config.adminTgId && sp.currency === 'XTR' && ['gift_topup','stars_topup'].includes(sp.invoice_payload)) {
+    if (config.adminTgId > 0 && payer?.id === config.adminTgId && sp.currency === 'XTR' && sp.invoice_payload === OWNER_HEART_PAYLOAD) {
+      try {
+        await onOwnerHeartPaid();
+      } catch (e: any) {
+        console.error('[bot] owner heart paid', e);
+        await notify(config.adminTgId, `Ошибка отправки сердечка: ${e?.message || e}`).catch(() => {});
+      }
+    } else if (config.adminTgId > 0 && payer?.id === config.adminTgId && sp.currency === 'XTR' && ['gift_topup','stars_topup'].includes(sp.invoice_payload)) {
       try {
         await onStarsPaid(Number(sp.total_amount));
       } catch (e: any) {

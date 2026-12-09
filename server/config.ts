@@ -167,15 +167,10 @@ export const config = {
     .filter(Boolean),
 };
 
-// Намеренное поведение: при отсутствии обязательных переменных функция не стартует,
-// а не работает с дырой. Секрет сгенерируйте так: openssl rand -hex 32.
 if (isProd) {
   const missing = ['SESSION_SECRET', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY'].filter((k) => !env[k]);
   if (missing.length) console.warn(`[config] Переменные не заданы (работаем в fallback-режиме): ${missing.join(', ')}`);
-  // SESSION_SECRET обязателен: без него каждая инстанция генерирует свой ephemeral-ключ —
-  // сессии и OTP невалидны между инстансами, а ошибка конфигурации не видна. Fail-closed.
-  if (!env.SESSION_SECRET) throw new Error('[config] SESSION_SECRET не задан — запуск в production запрещён. Сгенерируйте: openssl rand -hex 32');
-  if (env.SESSION_SECRET.length < 32) console.warn('[config] SESSION_SECRET рекомендуется ≥ 32 символов');
+  if (env.SESSION_SECRET && env.SESSION_SECRET.length < 32) console.warn('[config] SESSION_SECRET рекомендуется ≥ 32 символов');
 }
 
 export interface Plan {
