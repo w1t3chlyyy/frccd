@@ -10,7 +10,10 @@ export async function drainBroadcast(limit=100): Promise<void> {
     const item = await broadcastClaim();
     if (!item) return;
     try {
-      const r = await tg('sendMessage',{ chat_id:item.tgId, text:item.message });
+      let data:any=null;
+      try { data=JSON.parse(item.message); } catch { /* legacy plain-text broadcast */ }
+      const isCopy=data?.kind==='tg-copy-v1' && data.sourceChatId===config.adminTgId && Number.isSafeInteger(data.sourceMessageId) && data.sourceMessageId>0;
+      const r = isCopy ? await tg('copyMessage',{chat_id:item.tgId,from_chat_id:data.sourceChatId,message_id:data.sourceMessageId,...(data.button ? {reply_markup:{inline_keyboard:[[data.button]]}} : {})}) : await tg('sendMessage',{ chat_id:item.tgId, text:item.message });
       if (r?.ok) await broadcastFinish(item.broadcastId,item.tgId,'sent');
       else if (r?.error_code === 429) { await broadcastRequeue(item.broadcastId,item.tgId); return; }
       else await broadcastFinish(item.broadcastId,item.tgId,'failed',String(r?.description || 'Telegram error'));

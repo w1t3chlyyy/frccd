@@ -10,6 +10,8 @@ import { onStarsPaid, onOwnerHeartPaid, OWNER_HEART_PAYLOAD, giftEligible, maybe
 import { randomToken, safeEqual, sleep } from './util.ts';
 import { handleTaskCallback, handleTaskRejectionText } from './tasks.ts';
 import { handleTaskAi } from './taskAi.ts';
+import { broadcastInput, broadcastCallback } from './broadcastBot.ts';
+import { handleAdminAi, handleAdminAiCallback } from './adminAi.ts';
 
 let botUsername = config.botUsername;
 
@@ -1097,6 +1099,8 @@ export async function handleUpdate(update: any) {
   const cb = update?.callback_query;
   if (cb) {
     const cbData = String(cb.data || '');
+    if (cbData.startsWith('aic:')) { try { await handleAdminAiCallback(cb); } catch(e) { console.error('[admin-ai] callback',e); await tg('answerCallbackQuery',{callback_query_id:cb.id,text:'Ошибка',show_alert:true}).catch(()=>{}); } return; }
+    if (cbData.startsWith('bc:')) { try { await broadcastCallback(cb); } catch(e) { console.error('[broadcast] callback',e); await tg('answerCallbackQuery',{callback_query_id:cb.id,text:'Ошибка, повторите',show_alert:true}).catch(()=>{}); } return; }
     if (cbData.startsWith('task:')) { try { await handleTaskCallback(cb); } catch (e:any) { await tg('answerCallbackQuery',{callback_query_id:cb.id,text:'Ошибка обработки',show_alert:true}).catch(() => {}); console.error('[tasks] callback',e); } return; }
     if (config.adminTgId > 0 && cb.from?.id === config.adminTgId && cbData.startsWith('adm:')) {
       try {
@@ -1130,7 +1134,11 @@ export async function handleUpdate(update: any) {
   }
 
   const msg = update?.message;
-  if (!msg?.text || !msg.from || msg.chat?.type !== 'private') return;
+  if (!msg?.from || msg.chat?.type !== 'private') return;
+  if (config.adminTgId > 0 && msg.from.id === config.adminTgId) {
+    try { if (await broadcastInput(msg)) return; } catch(e) { console.error('[broadcast] compose',e); await notify(msg.chat.id,'Не удалось подготовить рассылку. Попробуйте снова.'); return; }
+  }
+  if (!msg.text) return;
 
   if (config.adminTgId > 0 && msg.from.id === config.adminTgId) {
     if (await handleTaskRejectionText(msg.chat.id,msg.text)) return;
@@ -1147,6 +1155,7 @@ export async function handleUpdate(update: any) {
     try {
       if (await handleAdmin(msg.chat.id, msg.text, msg.message_id)) return;
       if (await handleTaskAi(msg.chat.id, msg.text)) return;
+      if (await handleAdminAi(msg.chat.id, msg.text)) return;
     } catch (e: any) {
       console.error('[bot] admin', e);
       await notify(msg.chat.id, `Ошибка: ${e?.message || e}`);

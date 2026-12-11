@@ -4,11 +4,10 @@ import { isAdminInitData } from './webapp.ts';
 import { notify, resolveChannel, tg } from './bot.ts';
 import { botText, botTextsList, saveBotText, BOT_TEXTS } from './botTexts.ts';
 import { adminTopUpStars, giftInfo, giftEligible, maybeSendGift } from './gifts.ts';
-import { drainBroadcast } from './broadcast.ts';
 import {
   extendSubscription, findUser, getUser, getPlans, getPromocodes, savePromoCode, deletePromoCode, togglePromoCode,
   getTraining, addLesson, updateLesson, deleteLesson, aiTokensGet, aiTokensAdd, refundBudgetWindow,
-  listRecentUsers, resetPlans, setSubscription, adminGrantAtomic, updatePlan, getRequiredChannels, setRequiredChannels, broadcastAudienceCount, broadcastCreate, broadcastSummary, listAdminTasks, createTask, setTaskActive, type User,
+  listRecentUsers, resetPlans, setSubscription, adminGrantAtomic, updatePlan, getRequiredChannels, setRequiredChannels, broadcastAudienceCount, broadcastSummary, listAdminTasks, createTask, setTaskActive, type User,
 } from './db.ts';
 
 /**
@@ -74,16 +73,7 @@ adminRouter.post('/tasks/active', h(async (req, res) => {
 adminRouter.get('/broadcast/audience', h(async (_req, res) => {
   res.json({ total: await broadcastAudienceCount() });
 }));
-adminRouter.post('/broadcast/start', h(async (req, res) => {
-  const id = typeof req.body?.id === 'string' ? req.body.id : '';
-  const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) || !text || text.length > 4000)
-    return void res.status(400).json({error:'invalid_broadcast',message:'Введите текст до 4000 символов.'});
-  const result = await broadcastCreate(id,text);
-  // A bounded batch runs now; the scheduled worker continues the remaining queue.
-  await drainBroadcast().catch(e => console.error('[broadcast] start:',e));
-  res.json({ ...result, status: await broadcastSummary(id) });
-}));
+adminRouter.post('/broadcast/start', (_req,res) => { res.status(410).json({error:'use_bot',message:'Создавайте рассылку в чате бота командой /broadcast.'}); });
 adminRouter.get('/broadcast/:id', h(async (req, res) => {
   if (!/^[0-9a-f-]{36}$/i.test(req.params.id)) return void res.status(400).json({error:'invalid_broadcast'});
   res.json({status:await broadcastSummary(req.params.id)});
@@ -345,3 +335,23 @@ adminRouter.get('/emoji-pack', h(async (_req, res) => {
   emojiPackCache = { at: Date.now(), list };
   res.json({ pack: config.emojiPack, emojis: list });
 }));
+
+/** Server-internal dispatcher. The Telegram workflow authenticates the owner and confirms writes. */
+export async function invokeConfirmedAdminOperation(method:'get'|'post', route:string, body:Record<string,unknown> = {}):Promise<{status:number;data:any}> {
+  const allowed:Record<string,string[]> = {
+    get:['/tasks','/users','/token-packs','/plans','/training','/channels','/promocodes','/stars','/texts','/emoji-pack','/broadcast/audience'],
+    post:['/tasks/create','/tasks/active','/grant','/revoke','/tokens/grant','/plan','/plans/reset','/training/save','/training/delete','/channels','/channels/check','/promocodes/save','/promocodes/delete','/promocodes/toggle','/stars/topup','/texts/save'],
+  };
+  if (!allowed[method]?.includes(route)) throw new Error('Недопустимая операция');
+  const layer=(adminRouter as any).stack.find((x:any)=>x.route?.path===route && x.route.methods[method]);
+  const handler=layer?.route?.stack?.[0]?.handle;
+  if (!handler) throw new Error('Операция недоступна');
+  return new Promise((resolve,reject)=>{
+    let status=200, done=false;
+    const timer=setTimeout(()=>{if(!done){done=true; reject(new Error('Превышено время ожидания'));}},30000);
+    const response:any={status(n:number){status=n;return this;},json(data:any){if(!done){done=true;clearTimeout(timer);resolve({status,data});}return this;}};
+    const request:any={body,query:{},params:{},get:()=>''};
+    try { handler(request,response,(err:any)=>{if(!done){done=true;clearTimeout(timer);reject(err||new Error('Пустой ответ'));}}); }
+    catch(e) { if(!done){done=true;clearTimeout(timer);reject(e);} }
+  });
+}

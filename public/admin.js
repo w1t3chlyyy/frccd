@@ -636,30 +636,6 @@
     try { await api('/tasks/active',{id:b.dataset.taskId,active:b.dataset.active==='true'}); await loadTasks(); } catch(err) { toast(err.message,true); b.disabled=false; }
   });
 
-  /* ── Telegram broadcast: an explicit confirmation is required for every new message. ── */
-  async function bcAudience() {
-    try { var d = await api('/broadcast/audience'); document.getElementById('bc-audience').textContent = String(d.total); }
-    catch (err) { document.getElementById('bc-audience').textContent = 'не удалось узнать'; }
-  }
-  var bcTab = document.querySelector('[data-tab="broadcast"]');
-  if (bcTab) bcTab.addEventListener('click', bcAudience);
-  document.getElementById('bc-send').addEventListener('click', async function () {
-    var button = this; var text = document.getElementById('bc-text').value.trim();
-    if (!text || text.length > 4000) return toast('Введите текст до 4000 символов.', true);
-    button.disabled = true;
-    try {
-      var count = (await api('/broadcast/audience')).total;
-      if (!confirm('Отправить сообщение через Telegram-бота?\nВозможных получателей: ' + count + '\n\n' + text)) return;
-      var bcOp = operationId('broadcast', text);
-      var result = await api('/broadcast/start', {id:bcOp.id,text:text}); operationDone(bcOp);
-      var st = result.status || {};
-      document.getElementById('bc-status').textContent = 'В очереди: ' + (st.pending || 0) + ' · Отправлено: ' + (st.sent || 0) + ' · Ошибки: ' + (st.failed || 0) + ' · Требуют проверки: ' + ((st.sending || 0)+(st.uncertain || 0)) + '. Очередь продолжит обрабатываться автоматически.';
-      document.getElementById('bc-text').value = '';
-      toast('Рассылка добавлена в очередь');
-    } catch (err) { toast(err.message, true); }
-    finally { button.disabled = false; }
-  });
-
   /* ── старт ── */
   (async function init() {
     if (!initData) {

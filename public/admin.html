@@ -92,7 +92,6 @@
       <button class="tab" data-tab="promocodes"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="5" x2="5" y2="19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg>Промокоды</button>
       <button class="tab" data-tab="stars"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>Звёзды</button>
       <button class="tab" data-tab="tasks"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2M9 11h6M9 15h6"/></svg>Задания</button>
-      <button class="tab" data-tab="broadcast"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4 20-7Z"/></svg>Рассылка</button>
       <button class="tab" data-tab="texts"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg>Сообщения</button>
     </div>
 
@@ -219,19 +218,6 @@
         <button class="btn primary" id="task-create" style="margin-top:12px">Создать задание</button>
       </div>
       <div class="card"><h3>Список заданий</h3><div id="task-list"></div></div>
-    </section>
-
-    <!-- Telegram broadcast: recipients are snapshotted only after explicit confirmation. -->
-    <section id="tab-broadcast" class="panel">
-      <div class="card">
-        <h3>Рассылка в Telegram</h3>
-        <p style="color:var(--muted);font-size:14px">Сообщение получат пользователи, у которых есть Telegram и которые не заблокировали бота. Email-адреса не используются.</p>
-        <p style="color:var(--muted);font-size:13px">Потенциальных получателей: <strong id="bc-audience">—</strong></p>
-        <label for="bc-text">Текст сообщения</label>
-        <textarea id="bc-text" maxlength="4000" rows="7" placeholder="Напишите сообщение пользователям"></textarea>
-        <button class="btn primary" id="bc-send" type="button">Проверить и отправить</button>
-        <p id="bc-status" role="status" style="color:var(--muted);font-size:13px"></p>
-      </div>
     </section>
 
     <!-- Сообщения бота -->
