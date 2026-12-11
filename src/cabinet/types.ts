@@ -37,7 +37,7 @@ export interface SearchView {
   trialRows?: MapsRow[];
 }
 
-export type DuckId = 'shrug' | 'thinking' | 'surprised' | 'nod' | 'detective';
+export type DuckId = 'shrug' | 'thinking' | 'surprised' | 'nod' | 'detective' | 'snow' | 'clover' | 'bolt' | 'gift' | 'drop';
 export interface RoulettePrize {
   id: string;
   kind: 'discount' | 'tariff';

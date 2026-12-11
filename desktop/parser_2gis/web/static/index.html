@@ -2117,14 +2117,12 @@
     }
     var bal=Number(lastUsage.balance||0);
     var cxLeft=Number(lastUsage.complexityLeft||0), cxLim=Number(lastUsage.dailyComplexityLimit||0);
-    var phLeft=Number(lastUsage.phrasesLeft||0), phLim=Number(lastUsage.dailyPhrasesLimit||0);
     if(stat){
       if(lastUsage.unlimited){
         stat.innerHTML='Режим администратора: <b>без лимитов</b>';
       }else{
         stat.innerHTML='Баланс токенов: <b>'+esc(bal.toLocaleString('ru-RU'))+'</b> · '+
-          'Сайты: <b>'+cxLeft+' / '+cxLim+'</b> ед. · '+
-          'Фразы TG: <b>'+phLeft+' / '+phLim+'</b>';
+          'Сайты: <b>'+cxLeft+' / '+cxLim+'</b> ед.';
       }
     }
     var packs=lastUsage.packs||[];
@@ -2284,15 +2282,13 @@
           }else if(typeof d.tokensLeft==='number'&&d.tokensLeft<=0){
             startQuotaCountdown(rst,'Лимит Fracs AI исчерпан (100 000 токенов / 6 часов)');
           }else if(typeof d.tokensLeft==='number'&&typeof d.dailyIncluded==='number'){
-            var phTxt2=(typeof d.phrasesLeft==='number')?(' · Фразы: '+d.phrasesLeft+'/'+d.dailyPhrasesLimit):'';
-            q.textContent='Токены: '+d.tokensLeft.toLocaleString('ru-RU')+' / '+d.dailyIncluded.toLocaleString('ru-RU')+' (6 ч)'+phTxt2;
+            q.textContent='Токены: '+d.tokensLeft.toLocaleString('ru-RU')+' / '+d.dailyIncluded.toLocaleString('ru-RU')+' (6 ч)';
             if(banner&&!quotaResetAt)banner.hidden=true;
           }else if(typeof d.complexityLeft==='number'&&typeof d.dailyComplexityLimit==='number'){
             if(d.complexityLeft<=0){
               startQuotaCountdown(rst,'Дневной лимит Fracs AI исчерпан');
             }else{
-              var phTxt=(typeof d.phrasesLeft==='number')?(' · Фразы: '+d.phrasesLeft+'/'+d.dailyPhrasesLimit):'';
-              q.textContent='Сложность: '+d.complexityLeft+' / '+d.dailyComplexityLimit+' ед.'+phTxt;
+              q.textContent='Сложность: '+d.complexityLeft+' / '+d.dailyComplexityLimit+' ед.';
               if(banner&&!quotaResetAt)banner.hidden=true;
             }
           }

@@ -543,7 +543,7 @@ api.get('/roulette', requireAuth, h(async (req, res) => {
 
 api.post('/roulette/spin', requireAuth, h(async (req, res) => {
   try {
-    res.json(await spinRoulette(req.user!.id));
+    res.json(await spinRoulette(req.user!.id, Number(req.body?.symbolsVersion) === 2 ? 2 : 1));
   } catch (e: any) {
     if (e instanceof RouletteCooldownError) {
       return void res.status(429).json({ error: 'cooldown', message: 'Следующая попытка будет доступна позже.', nextSpinAt: e.nextSpinAt });

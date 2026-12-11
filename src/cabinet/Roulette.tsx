@@ -3,15 +3,21 @@ import { Check, Copy, Loader2, RefreshCw } from 'lucide-react';
 import { api } from './api';
 import type { DuckId, RoulettePrize, RouletteState, SpinResult } from './types';
 
-/** Прозрачные анимации лисёнка для символов рулетки. */
-const DUCK_SRC: Record<DuckId, string> = {
-  shrug: '/assets/ducks/shrug.webp',
-  thinking: '/assets/ducks/thinking.webp',
-  surprised: '/assets/ducks/surprised.webp',
-  nod: '/assets/ducks/nod.webp',
-  detective: '/assets/ducks/detective.webp',
+/** Десять символов одинакового размера. ID совпадают с сервером. */
+const SYMBOL: Record<DuckId, string> = {
+  shrug: '/assets/roulette/fox-heart.webp',
+  thinking: '/assets/roulette/fox-fire.webp',
+  surprised: '/assets/roulette/fox-coin.webp',
+  nod: '/assets/roulette/fox-star.webp',
+  detective: '/assets/roulette/fox-gem.webp',
+  snow: '/assets/roulette/fox-snow.webp',
+  clover: '/assets/roulette/fox-clover.webp',
+  bolt: '/assets/roulette/fox-bolt.webp',
+  gift: '/assets/roulette/fox-gift.webp',
+  drop: '/assets/roulette/fox-drop.webp',
 };
-const ALL: DuckId[] = ['shrug', 'thinking', 'surprised', 'nod', 'detective'];
+const ALL: DuckId[] = ['shrug', 'thinking', 'surprised', 'nod', 'detective', 'snow', 'clover', 'bolt', 'gift', 'drop'];
+const SYMBOL_ALT: Record<DuckId, string> = { shrug: 'Лисёнок с сердцем', thinking: 'Лисёнок с огнём', surprised: 'Лисёнок с монетой', nod: 'Лисёнок со звездой', detective: 'Лисёнок с кристаллом', snow: 'Лисёнок со снежинкой', clover: 'Лисёнок с клевером', bolt: 'Лисёнок с молнией', gift: 'Лисёнок с подарком', drop: 'Лисёнок с каплей' };
 /** Стартовый вид барабанов до первого прокрута. */
 const IDLE: [DuckId, DuckId, DuckId] = ['nod', 'thinking', 'detective'];
 
@@ -145,8 +151,8 @@ export default function Roulette({ onSubscriptionChanged, onUsePromo }: { onSubs
                 }}
               >
                 {reel.strip.map((s, k) => (
-                  <div key={k} className="flex items-center justify-center" style={{ height: `${100 / n}%` }}>
-                    <img src={DUCK_SRC[s]} alt="" draggable={false} className="h-[78%] w-[78%] object-contain select-none" />
+                  <div key={k} className="relative flex items-center justify-center" style={{ height: `${100 / n}%` }}>
+                    <img src={SYMBOL[s]} alt={SYMBOL_ALT[s]} draggable={false} className="h-[78%] w-[78%] object-contain select-none" />
                   </div>
                 ))}
               </div>
@@ -166,7 +172,7 @@ export default function Roulette({ onSubscriptionChanged, onUsePromo }: { onSubs
                 <p className="text-[15px] font-semibold text-[#ffffff]">Три в ряд! {result.prize.title}</p>
                 <p className="mt-0.5 text-[13px] text-[#cccccc]">
                   {result.prize.kind === 'tariff'
-                    ? 'Дни уже добавлены к вашей подписке.'
+                    ? 'Дни начислены: при активной подписке они включатся после её окончания.'
                     : <>Промокод <span className="font-mono text-[#ffffff]">{result.prize.code}</span> действует до {fmtDate(result.prize.expiresAt)} — один раз при оплате.</>}
                 </p>
               </div>

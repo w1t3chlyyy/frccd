@@ -17,8 +17,9 @@ export const WIN_CHANCE = 0.2;
 const DISCOUNT_TTL_DAYS = 7;
 const KEEP_PRIZES = 30;
 
-export type SymbolId = 'shrug' | 'thinking' | 'surprised' | 'nod' | 'detective';
-export const SYMBOLS: SymbolId[] = ['shrug', 'thinking', 'surprised', 'nod', 'detective'];
+export type SymbolId = 'shrug' | 'thinking' | 'surprised' | 'nod' | 'detective' | 'snow' | 'clover' | 'bolt' | 'gift' | 'drop';
+const LEGACY_SYMBOLS: SymbolId[] = ['shrug', 'thinking', 'surprised', 'nod', 'detective'];
+export const SYMBOLS: SymbolId[] = [...LEGACY_SYMBOLS, 'snow', 'clover', 'bolt', 'gift', 'drop'];
 
 type PrizeDef =
   | { symbol: SymbolId; weight: number; kind: 'discount'; percent: number }
@@ -31,6 +32,12 @@ const PRIZES: PrizeDef[] = [
   { symbol: 'surprised', weight: 15, kind: 'discount', percent: 25 },
   { symbol: 'nod', weight: 22, kind: 'tariff', days: 3, planId: 'start' },
   { symbol: 'detective', weight: 8, kind: 'tariff', days: 7, planId: 'start' },
+  // Вторые символы дают те же призы с теми же суммарными вероятностями.
+  { symbol: 'snow', weight: 30, kind: 'discount', percent: 10 },
+  { symbol: 'clover', weight: 25, kind: 'discount', percent: 15 },
+  { symbol: 'bolt', weight: 15, kind: 'discount', percent: 25 },
+  { symbol: 'gift', weight: 22, kind: 'tariff', days: 3, planId: 'start' },
+  { symbol: 'drop', weight: 8, kind: 'tariff', days: 7, planId: 'start' },
 ];
 
 export interface RoulettePrize {
@@ -59,20 +66,20 @@ const pick = <T,>(a: T[]): T => a[rnd(a.length)];
 const shuffle = <T,>(a: T[]): T[] => { const r = [...a]; for (let i = r.length - 1; i > 0; i--) { const j = rnd(i + 1); [r[i], r[j]] = [r[j], r[i]]; } return r; };
 
 /** 80%: ни при каких условиях не три одинаковых. Смесь «две одинаковые» (ближе к выигрышу) и «все разные». */
-function loseReels(): [SymbolId, SymbolId, SymbolId] {
+function loseReels(symbols: SymbolId[]): [SymbolId, SymbolId, SymbolId] {
   if (rnd(100) < 45) {
-    const a = pick(SYMBOLS);
-    const b = pick(SYMBOLS.filter((s) => s !== a));
+    const a = pick(symbols);
+    const b = pick(symbols.filter((s) => s !== a));
     return shuffle([a, a, b]) as [SymbolId, SymbolId, SymbolId];
   }
-  return shuffle(SYMBOLS).slice(0, 3) as [SymbolId, SymbolId, SymbolId];
+  return shuffle(symbols).slice(0, 3) as [SymbolId, SymbolId, SymbolId];
 }
 
-function rollPrize(): PrizeDef {
-  const total = PRIZES.reduce((s, p) => s + p.weight, 0);
+function rollPrize(prizes: PrizeDef[]): PrizeDef {
+  const total = prizes.reduce((s, p) => s + p.weight, 0);
   let r = rnd(total);
-  for (const p of PRIZES) { if ((r -= p.weight) < 0) return p; }
-  return PRIZES[0];
+  for (const p of prizes) { if ((r -= p.weight) < 0) return p; }
+  return prizes[0];
 }
 
 const key = (userId: string) => `roulette:${userId}`;
@@ -139,7 +146,10 @@ export class RouletteCooldownError extends Error {
   constructor(nextSpinAt: string) { super('cooldown'); this.nextSpinAt = nextSpinAt; }
 }
 
-export async function spinRoulette(userId: string): Promise<SpinResult> {
+export async function spinRoulette(userId: string, symbolsVersion = 1): Promise<SpinResult> {
+  // Открытые старые вкладки знают только пять исходных ID.
+  const symbols = symbolsVersion >= 2 ? SYMBOLS : LEGACY_SYMBOLS;
+  const prizes = PRIZES.filter((p) => symbols.includes(p.symbol));
   const gate = await consumeBudgetWindow(cdKey(userId), 1, 1, SPIN_COOLDOWN_MS, true);
   if (!gate.allowed) throw new RouletteCooldownError(new Date(gate.resetAt).toISOString());
   let mayRefund = true;
@@ -148,7 +158,7 @@ export async function spinRoulette(userId: string): Promise<SpinResult> {
     let reels: [SymbolId, SymbolId, SymbolId];
     let prize: RoulettePrize | null = null;
     if (win) {
-      const def = rollPrize();
+      const def = rollPrize(prizes);
       reels = [def.symbol, def.symbol, def.symbol];
       const createdAt = new Date().toISOString();
       if (def.kind === 'discount') {
@@ -165,7 +175,7 @@ export async function spinRoulette(userId: string): Promise<SpinResult> {
         await awardRouletteTariff(userId, prize, def.planId, def.days);
       }
     } else {
-      reels = loseReels();
+      reels = loseReels(symbols);
     }
     if (prize && prize.kind !== 'tariff') {
       const saved = await settingsGet<{ prizes: RoulettePrize[] }>(key(userId));

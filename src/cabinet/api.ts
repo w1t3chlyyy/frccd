@@ -54,7 +54,7 @@ export const api = {
     post<{ ok: boolean; discountPercent: number; code?: string }>('/promo/validate', { code }),
   /** Рулетка бонусов: состояние и прокрут (раз в 24 часа, исход решает сервер). */
   roulette: () => req<RouletteState>('/roulette'),
-  rouletteSpin: () => post<SpinResult>('/roulette/spin'),
+  rouletteSpin: () => post<SpinResult>('/roulette/spin', { symbolsVersion: 2 }),
   tasks: () => req<{ items: Array<{ id: string; title: string; description: string; url: string | null; rewardPlan: string; rewardDays: number; submission: null | { status: 'pending' | 'approved' | 'rejected'; reason: string | null } }> }>('/tasks'),
   submitTask: (id: string, body: { caption: string; screenshot: string }) => post('/tasks/' + encodeURIComponent(id) + '/submissions', body),
   /** Заявка на подписку: админ получает уведомление в Telegram */

@@ -41,12 +41,15 @@ async function activate(p: PaymentRecord) {
   const [user, plans] = await Promise.all([getUser(p.userId), getPlans()]);
   // Пакет токенов Fracs AI — разовая покупка, баланс не истекает вместе с подпиской.
   const pack = loadTokenPacks().find((t) => t.id === p.planId);
-  if (pack) {
+  // Ранее выставленные счета прежнего каталога должны успешно завершиться.
+  const legacyTokenAmounts: Record<string, number> = { tokens_100k: 100_000, tokens_500k: 500_000, tokens_1m: 1_000_000 };
+  const tokens = pack?.tokens ?? legacyTokenAmounts[p.planId];
+  if (tokens) {
     if (!user) return;
     if (!(await claimPayment(p.id))) return;
     try {
-      await aiTokensAdd(user.id, pack.tokens);
-      await notify(user.tgId, await botText('tokens_granted', { tokens: pack.tokens.toLocaleString('ru-RU'), url: `${config.appUrl}/app` }));
+      await aiTokensAdd(user.id, tokens);
+      await notify(user.tgId, await botText('tokens_granted', { tokens: tokens.toLocaleString('ru-RU'), url: `${config.appUrl}/app` }));
     } catch (e) {
       await revertPayment(p.id);
       throw e;
