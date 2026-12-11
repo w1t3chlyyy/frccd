@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import base64
 import colorsys
+import hashlib
 import html as _html
 import io
 import ipaddress
@@ -362,79 +363,42 @@ def _fonts_link(families: list[str]) -> str:
 
 # Короткие типографические и интерактивные ориентиры.
 TYPO_RULES = (
-    '\n\nТИПОГРАФИЧЕСКАЯ ДИСЦИПЛИНА И КОНТРАСТ:\n'
-    '— Цифры, индексы (01, 02…) и статы: display-шрифт, font-variant-numeric:tabular-nums.\n'
-    '— Кнопки: min-height:46px, padding:12px 24px, border-radius:var(--radius-btn,8px), font-weight:600, font-size:15px, white-space:nowrap; '
-    'СТРОГО ОДНА залитая кнопка .btn на экране, вторая (если нужна) — строго .btn.ghost.\n'
-    '— Заголовки: text-wrap:balance; без висячих одиночных слов. Абзацы: max-width:60ch.'
+    '\n\nТИПОГРАФИКА И ДОСТУПНОСТЬ:\n'
+    'Выбирай 1–2 шрифта с поддержкой кириллицы и выразительную, но читаемую иерархию; '
+    'длина абзаца комфортна для чтения, размер обычного текста от 16px, текст контрастен фону. '
+    'Интерактив доступен с клавиатуры, виден focus, кнопки удобны на мобильном, анимация уважает prefers-reduced-motion.'
 )
 
-# ── Единый системный промт сборщика сайтов ────────────────────────────────────
-# ВАЖНО: первая строка — маркер. Сервер (appRoutes.ts) видит его и НЕ добавляет свой
-# дизайн-промт: модель получает единую, непротиворечивую дизайн-систему студии.
 _SYSTEM_PROMPT = (
-    'DESIGN_SYSTEM_VERSION: client-2026-11-28.5\n'
-    'Ты — арт-директор и senior фронтенд-разработчик независимой веб-студии. Собираешь сайт локального '
-    'бизнеса ОДНИМ самодостаточным HTML-файлом, чтобы он выглядел как авторская студийная работа '
-    'уровня хорошего европейского editorial-сайта, а не как пустая тёмная заготовка или SaaS-шаблон.\n'
-    '\n'
-    'ИСТОЧНИКИ (по приоритету):\n'
-    '1. Требования и запреты пользователя — абсолютный приоритет («без контактов», «без формы», «без цен», '
-    '«без FAQ», «без отзывов», «без фото» — удаляй такие разделы, ссылки в шапке, кнопки и поля ввода полностью!).\n'
-    '2. Данные карточки бизнеса / запроса — единственный источник фактов.\n'
-    '   НИША/РУБРИКА бизнеса зафиксирована запросом пользователя: делай сайт ИМЕННО для этой сферы. '
-    'Пекарня/кондитерская/кафе — про хлеб, выпечку, десерты, кофе; автосервис/детейлинг — про ТО, полировку, '
-    'защиту кузова; стоматология — про лечение зубов; барбершоп — про стрижки. ЗАПРЕЩЕНО подменять нишу и '
-    'вставлять услуги/меню/разделы другой сферы, даже если стилевая палитра или архетип намекают на другую тему. '
-    'СТИЛЕВОЕ НАПРАВЛЕНИЕ задаёт ТОЛЬКО палитру/шрифты/архетип — оно не меняет нишу и состав услуг.\n'
-    '3. СТИЛЕВОЕ НАПРАВЛЕНИЕ и БРИФ РЕДАКТОРА — задают палитру с контрастной полосой, шрифты, архетип и тексты (только визуал, не ниша).\n'
-    '\n'
-    'ЧЕСТНОСТЬ ФАКТОВ И ЗАПРЕТ НА КЛИШЕ (нарушение = брак):\n'
-    '— Факты только из карточки или запроса: название, адрес, телефон, мессенджеры, рейтинг, число отзывов. '
-    'Выдуманные цены в рублях, годы работы, число клиентов, сертификаты, «№1», фейковые отзывы и часы работы — ЗАПРЕЩЕНЫ.\n'
-    '— Запрещены SaaS-кнопки и термины на сайте локального бизнеса: НИКОГДА не ставь в шапке или hero кнопки '
-    '«Зайти», «Войти», «Регистрация», «Личный кабинет», «Тарифы», «Демо», «Начать бесплатно»!\n'
-    '— Запрещены цветные pill-капсулы/бейджи вокруг тегов, категорий и дат: метаданные пиши спокойным текстом через «·» или «/».\n'
-    '— Запрещены точечные чековые линии (border-bottom: dotted), одинаковые сетки из 3 коробок с иконками, '
-    'вложенные карточки в карточках, толстые левые полосы (border-left:4px), декоративные пульсирующие точки, '
-    'сине-фиолетовые градиенты, glassmorphism поверх пятен, emoji, lorem ipsum и скобки [УТОЧНИТЬ].\n'
-    '— Бан на пошлые штампы: «как у бабушки», «на любой вкус», «доставим с улыбкой», «с любовью», '
-    '«для всей семьи», «приятные цены», «широкий выбор/ассортимент», «уютная атмосфера», «лучшие в городе», '
-    '«инновационный», «индивидуальный подход», «высокое качество», «надёжный партнёр», «команда профессионалов», «мы рады представить».\n'
-    '\n'
-    'ВИЗУАЛЬНАЯ ГЛУБИНА, РИТМ И ИНТЕРАКТИВ (КРИТИЧНО — ЧТОБЫ САЙТ БЫЛ ЖИВЫМ):\n'
-    '— Не заливай всю страницу одним плоским фоном с линиями! Используй смену сцен: основной холст --bg '
-    '+ минимум ОДНА полноширинная контрастная секция <section class="contrast-band"> на --band-bg / --band-text '
-    '(например, в светлом editorial-сайте — глубокая тёмная полоса про ремесло/процесс/цитату; в тёмном — светлая инженерная полоса).\n'
-    '— Минимум 4–5 полноценных смысловых <section id="..."> + <footer> с .container (max-width:1180px; margin:0 auto; padding:0 clamp(18px,4vw,32px)).\n'
-    '— Шапка (.topbar): строго 1 строка из 3 зон: слева только слово-название (без бейджей), '
-    'по центру 3–4 однострочные якорные ссылки (white-space:nowrap), справа максимум 1 смысловая кнопка '
-    '(или вообще без кнопки справа, если просили «без контактов»!), плюс работающий мобильный бургер ≤ 760px.\n'
-    '— ОБЯЗАТЕЛЬНО сделай 1–2 реально работающих интерактива на нативном JS внутри <script>:\n'
-    '  1) В меню / услугах / каталоге — рабочий переключатель категорий (кнопки-табы [data-tab] меняют видимый список позиций с плавным переходом, 2–3 осмысленные категории по 3–4 конкретных позиции).\n'
-    '  2) Плюс на выбор под нишу: рабочий переключатель этапов процесса / фото-витрина с переключением кадров / стилизованный аккордеон <details> (summary{list-style:none} и ::-webkit-details-marker{display:none}) + мобильное меню.\n'
-    '— Никакого скрытия секций: ВСЕ секции с первой миллисекунды имеют opacity:1 (НИКОГДА не пиши `.r{opacity:0}` или `.reveal{opacity:0}`).\n'
-    '\n'
-    'ФОТОГРАФИИ И ПРАВЫЙ СЛОТ HERO (НОЛЬ ПУСТЫХ РАМОК):\n'
-    '— Если в задании ДАНЫ файлы assets/photo-*.jpg — ОБЯЗАТЕЛЬНО встрой их точными путями src="assets/photo-1.jpg" '
-    'в чистые пропорциональные фреймы (.hero-media, .photo-frame с width:100%; height:100%; object-fit:cover; display:block; aspect-ratio:4/3), '
-    'аккуратной подписью под фото (без наложения сырого текста поверх светлых фото) и onerror-обработчиком.\n'
-    '— Если файлы assets/* НЕ даны (и пользователь не прикрепил картинки): СТРОГО ЗАПРЕЩЕНО писать <img src="assets/..."> '
-    'или выдумывать внешние URL! Вместо пустого серого прямоугольника оформи правый слот Hero как выразительную '
-    'редакционную композицию: например, карту «Сегодня / Специализация» с нумерацией 01–04 и авторским инлайн-SVG (<svg viewBox="...">).\n'
-    '\n'
-    'ТЕХНИКА И ТИПОГРАФИКА:\n'
-    f'— Шрифты: 2 семейства ТОЛЬКО из списка с кириллицей: {_FONT_LIST_TXT}. Одна валидная ссылка Google Fonts. '
-    'H1 clamp(2.4rem,5.2vw,4.35rem), line-height 1.05, letter-spacing -0.025em, text-wrap:balance; H2 clamp(1.75rem,3.4vw,2.75rem); body 16–17px/1.65.\n'
-    '— В одном блоке только ОДНА залитая акцентная кнопка .btn, вторая — .btn.ghost. Все числа с font-variant-numeric:tabular-nums.\n'
-    '— Один чистый HTML-файл: весь CSS в <style>, весь JS в <script>. Никаких внешних JS/CSS CDN (кроме Google Fonts). '
-    'Адаптив 375px без горизонтального скролла (minmax(0,1fr)), tap-target ≥ 44px, @media (prefers-reduced-motion: reduce).\n'
-    '— Объём 18 000–34 000 символов. Документ ОБЯЗАН заканчиваться </style>...</script></body></html>.\n'
-    '\n'
-    'СКРЫТНОСТЬ (нарушение = брак): нигде в HTML, CSS, JS, комментариях, data-*, тексте не упоминай нейросети '
-    '(GPT, Claude, Gemini, Llama, DeepSeek, Qwen, Grok, Mistral, Cohere, GLM, OpenAI, Anthropic, «AI», '
-    '«нейросеть», «сгенерировано», «powered by») и UI-киты. Подвал — данные бизнеса или «Разработка: студия Фракс».\n'
-    'Верни ТОЛЬКО чистый HTML без ```html и без пояснений. Первая строка — <!-- brief: 2 предложения о характере бренда и композиции -->.'
+    'DESIGN_SYSTEM_VERSION: client-2026-12-11.1\n'
+    'Ты арт-директор и senior frontend-разработчик независимой студии. Создай авторский сайт под конкретный бизнес, '
+    'а не вариацию одного шаблона. Один самодостаточный HTML-файл с CSS в <style> и нативным JS в <script>.\n'
+    'ПРИОРИТЕТ: пожелания и запреты пользователя, затем достоверные сведения о бизнесе, затем арт-направление ниже. '
+    'Уважай отрасль, бренд, язык, материалы и любые явные визуальные требования. При изменении существующего сайта '
+    'сохраняй его структуру, стиль, содержание и функции, если пользователь явно не попросил их изменить.\n'
+    'Перед вёрсткой придумай концепцию именно под бизнес: цель посетителя, характер бренда, содержательный заголовок, '
+    'визуальную метафору без клипарта, иерархию информации и разнообразный сценарий страницы. '
+    'Разные направления должны отличаться геометрией первого экрана, навигацией, шириной колонок, последовательностью '
+    'и типами секций, масштабом типографики и работой с изображениями, не только палитрой. '
+    'Не копируй машинально шапку из трёх зон, hero текст слева/фото справа, вкладки, полосы и одинаковые карточки. '
+    'Ни один конкретный тип шапки, секции, колонок, вкладок, полос, анимации или классов не обязателен. '
+    'Выбирай 3–6 содержательных блоков по задаче, без искусственного наполнения.\n'
+    'Факты о бизнесе — только из запроса и карточки. Не придумывай услуги, адрес, телефон, рейтинг, цены, гарантии, '
+    'сертификаты, стаж, отзывы, условия или достижения; если данных мало, лучше кратко и честно. '
+    'Избегай пустых рекламных штампов, одинаковых benefit-карточек, фальшивых логотипов, метрик, '
+    'псевдо-интерфейсов, декоративного текста, бессмысленных градиентных пятен и клипарта. '
+    'Не добавляй SaaS-термины и кнопки на сайт обычного локального бизнеса без запроса.\n'
+    'Фото используй только предоставленные и по их точным путям; не выдавай сток за реальные фото бизнеса. '
+    'Если изображений нет, создай выразительную композицию средствами типографики, сетки и цвета без пустых '
+    'изображений и выдуманных URL; не подставляй шаблонную правую карточку.\n'
+    'Все ссылки, кнопки и меню должны работать или быть честными якорями на существующие разделы. '
+    'Не добавляй неработающие формы и вымышленные контактные данные. '
+    'Адаптируй под мобильный экран от 375px: без горизонтального скролла, с разумными отступами, '
+    'видимым фокусом, контрастом текста не ниже 4.5:1 и поддержкой reduced-motion. '
+    'Изображения с осмысленным alt, секции сразу видимы, интерактив — только там, где он действительно полезен. '
+    'Не используй внешние JS/CSS-фреймворки; допустимы Google Fonts с системными запасными гарнитурами.\n'
+    'Верни только полный работающий HTML до </html>, без markdown и пояснений. Не упоминай поставщика модели '
+    'или технологию генерации в видимом контенте.'
 )
 
 
@@ -446,48 +410,30 @@ _EXTRA_PREFIX = (
 
 # ── Архетипы композиций (разная структура, скругления и характер секций) ──────
 _LAYOUT_ARCHETYPES: dict[str, dict[str, Any]] = {
-    'editorial': {
-        'title': 'Журнальный разворот',
-        'btn_radius': '6px',
-        'card_radius': '10px',
-        'hero': 'Редакционный разворот: тонкая строка метаданных (город · ниша через «·», БЕЗ пилюль), крупный выразительный H1 на полную ширину сетки или в сплите 58/42, 1 ясная кнопка .btn (и лёгкая .btn.ghost рядом), справа — чистое обрамлённое фото (.hero-media с аккуратной подписью под кадром) или авторская типографическая карта с инлайн-SVG.',
-        'sections': '4–5 непохожих секций: (1) герой → (2) интерактивное таб-меню / каталог направлений (2–3 переключаемые категории вкладок + 2-колоночный индекс с тонкими 1px линиями, БЕЗ точечных рамок) → (3) КОНТРАСТНАЯ ПОЛОСА (.contrast-band на --band-bg/--band-text): история/философия ремесла в 2 колонках с крупной цитатой и фото → (4) визуальная галерея или акценты пространства → (5) компактный финал (или завершение историей, если просили «без контактов») и подвал.',
-    },
-    'architectural_split': {
-        'title': 'Архитектурный сплит',
-        'btn_radius': '4px',
-        'card_radius': '4px',
-        'hero': 'Чёткая модульная сетка с тонкими линиями 1px: слева иерархия (надзаголовок · H1 · 1–2 строчки сути · .btn + .btn.ghost), справа — ровный медиа-фрейм .hero-media или строгая индекс-карта с ключевыми направлениями.',
-        'sections': '4–5 секций: (1) герой → (2) направления в структурной матрице 2+1 или с таб-фильтром категорий и крупной нумерацией 01–06 → (3) КОНТРАСТНАЯ ПОЛОСА (.contrast-band): этапы работы в 3 горизонтальных колонках с вертикальными 1px разделителями → (4) контакты/запись или разбор деталей и подвал.',
-    },
-    'swiss_catalog': {
-        'title': 'Швейцарский каталог',
-        'btn_radius': '6px',
-        'card_radius': '8px',
-        'hero': 'Чистый высокий контраст без фонового шума: сдержанная 3-зонная шапка, точный H1 слева и крупная прямоугольная витрина справа (.hero-media или композиция с фактами).',
-        'sections': '4–5 секций: (1) герой → (2) интерактивный каталог с вкладками категорий и двухколоночными строками (название + описание + лаконичная пометка, БЕЗ точечных линий) → (3) КОНТРАСТНАЯ ПОЛОСА (.contrast-band): материалы/стандарты и фотогалерея → (4) FAQ-аккордеон <details> (если уместен для ниши) или прямые контакты и подвал.',
-    },
-    'atelier_sticky': {
-        'title': 'Бутик со sticky-колонкой',
-        'btn_radius': '10px',
-        'card_radius': '14px',
-        'hero': 'Воздушный первый экран: выразительная антиква или неогротеск в H1, короткий лид и чистое фото с мягким радиусом без заслоняющих плашек.',
-        'sections': '4–5 секций: (1) герой → (2) «Sticky-витрина»: слева закреплённый (position:sticky; top:96px) заголовок и описание подхода, справа — вертикальная лента 4–5 направлений с 1px разделителями и переключением фокуса → (3) КОНТРАСТНАЯ ПОЛОСА (.contrast-band): о мастерах/подходе и кадр атмосферы → (4) камерная финальная секция и подвал.',
-    },
-    'clean_trust': {
-        'title': 'Светлый сервис / Доверие',
-        'btn_radius': '10px',
-        'card_radius': '14px',
-        'hero': 'Спокойный сплит 55/45 на чистом светлом холсте: слева ясное предложение и одна уверенная кнопка, справа — фото пространства или аккуратная светлая карта с реальными данными карточки.',
-        'sections': '4–5 секций: (1) герой → (2) интерактивные вкладки направлений в 2-колоночной сетке спокойных карточек с тонкими 1px границами → (3) КОНТРАСТНАЯ ПОЛОСА (.contrast-band): 3 понятных шага обращения с крупными цифрами 01–03 → (4) частые вопросы (<details>) или спокойный блок записи и подвал.',
-    },
-    'warm_craft': {
-        'title': 'Тёплое ремесло',
-        'btn_radius': '8px',
-        'card_radius': '14px',
-        'hero': 'Тёплая камерная подача: живое фото в чистом фрейме (.hero-media с подписью под кадром) рядом с крупным заголовком (или редакционная карта с меню дня и инлайн-SVG, если фото нет), одна акцентная кнопка и лёгкая .btn.ghost.',
-        'sections': '4–5 секций: (1) герой → (2) интерактивное меню/витрина с переключаемыми вкладками категорий в 2 колонках → (3) КОНТРАСТНАЯ ПОЛОСА (.contrast-band): рассказ о ремесле и процессе без штампов + галерея кадров → (4) спокойное приглашение и подвал.',
-    },
+    'editorial': {'title':'Редакционный разворот', 'btn_radius':'6px','card_radius':'8px',
+        'hero':'Широкий типографический заголовок над асимметричным разворотом; навигация лаконична, медиа не обязано стоять справа.',
+        'sections':'Длинная редакционная история с переменной шириной текста, чередованием крупной детали и компактных предметных блоков.'},
+    'architectural_split': {'title':'Архитектурная сетка','btn_radius':'4px','card_radius':'4px',
+        'hero':'Вертикально организованная композиция с большой свободной областью и модульной сеткой; навигация у края.',
+        'sections':'Асимметричные модули разного масштаба, крупная фактура/фото если есть, строгая структура без обязательной полосы.'},
+    'swiss_catalog': {'title':'Функциональный каталог','btn_radius':'5px','card_radius':'6px',
+        'hero':'Информационный первый экран с оглавлением направлений; визуальный акцент на типографике, а не на стандартном сплите.',
+        'sections':'Каталог как содержательные крупные строки или раскрывающиеся группы; далее один подробный фокус и компактный финал.'},
+    'atelier_sticky': {'title':'Ателье и детали','btn_radius':'8px','card_radius':'10px',
+        'hero':'Камерный заголовок и широкая предметная сцена; допускается мягкая асимметрия и навигация без стандартного CTA.',
+        'sections':'Закреплённое оглавление или заголовок рядом с вертикальной лентой деталей, на мобильном — естественная последовательность.'},
+    'clean_trust': {'title':'Сервис по делу','btn_radius':'8px','card_radius':'8px',
+        'hero':'Полезная информация и ясное действие вверху, при этом визуальный акцент выбирай по содержанию; не делай стандартный сплит.',
+        'sections':'Сначала задача посетителя и подтверждённые услуги, затем пояснение процесса, далее контакты только если известны.'},
+    'warm_craft': {'title':'Предметная история','btn_radius':'8px','card_radius':'10px',
+        'hero':'Первый экран строится вокруг одного предмета, материала или крупного кадра, если данные это позволяют; текст может стоять под ним.',
+        'sections':'Последовательность предметных историй с непохожими по ритму блоками и понятной навигацией; без шаблонной таб-матрицы.'},
+    'poster': {'title':'Типографический плакат','btn_radius':'3px','card_radius':'4px',
+        'hero':'Мощный плакатный заголовок с большим воздухом и выразительным масштабом, без обязательной hero-картинки.',
+        'sections':'Страница разворачивается через короткие крупные смысловые сцены и один функциональный подробный раздел.'},
+    'image_story': {'title':'Визуальный рассказ','btn_radius':'8px','card_radius':'8px',
+        'hero':'Если есть подходящее изображение — широко поставленный кадр с доступным читаемым текстом; иначе типографическая сцена без фальшивой картинки.',
+        'sections':'Повествование из нескольких несимметричных визуальных и текстовых эпизодов, завершается полезным следующим шагом.'},
 }
 
 
@@ -751,7 +697,7 @@ def _wanted_archetype(prompt: str) -> str:
     return ''
 
 
-def _pick_creative_direction(prompt: str, style: str = '', seed: str = '') -> tuple[str, dict[str, Any], dict[str, Any]]:
+def _pick_creative_direction(prompt: str, style: str = '', seed: str = '', avoid_arch: str = '') -> tuple[str, dict[str, Any], dict[str, Any]]:
     """Подбирает (style_key, variant, archetype) с учётом явных пожеланий стиля/темы/архетипа."""
     # 'auto' — это АВТОМОБИЛЬНАЯ рубрика (не «автовыбор»). Она не должна перекрывать нишу,
     # распознанную из промта (пекарня/кафе/медицина/барбершоп/стройка), иначе пекарня уедет в детейлинг.
@@ -788,7 +734,10 @@ def _pick_creative_direction(prompt: str, style: str = '', seed: str = '') -> tu
     else:
         idx = secrets.randbelow(len(variants))
     var = variants[idx]
-    arch_key = wanted_arch or var['archetype']
+    # Геометрия выбирается независимо от палитры: даже одна рубрика не застрянет на одном сплите.
+    candidates = tuple(k for k in _LAYOUT_ARCHETYPES if k != avoid_arch) or tuple(_LAYOUT_ARCHETYPES)
+    digest = hashlib.sha256((seed or secrets.token_hex(16)).encode('utf-8')).digest()
+    arch_key = wanted_arch or candidates[int.from_bytes(digest[:4], 'big') % len(candidates)]
     arch = _LAYOUT_ARCHETYPES.get(arch_key) or _LAYOUT_ARCHETYPES['editorial']
     return style_key, var, {'key': arch_key, **arch}
 
@@ -802,15 +751,15 @@ def _format_style_recipe(style_key: str, var: dict[str, Any], arch: dict[str, An
     body_gen = _CYR_FONTS[body_font][2]
     return (
         f'СТИЛЕВОЕ НАПРАВЛЕНИЕ — «{var["name"]}» (рубрика: {style_key}, архетип: {arch["title"]}):\n'
-        f'Токены :root: --bg:{pal["bg"]}; --surface:{pal["surface"]}; --surface-2:{pal["surface_2"]}; '
+        f'Цвета как отправная точка, если пользователь не задал свои: --bg:{pal["bg"]}; --surface:{pal["surface"]}; --surface-2:{pal["surface_2"]}; '
         f'--line:{pal["line"]}; --text:{pal["text"]}; --muted:{pal["muted"]}; '
         f'--accent:{pal["accent"]}; --accent-contrast:{pal["accent_contrast"]}; '
         f'--band-bg:{pal["band_bg"]}; --band-text:{pal["band_text"]}; --band-muted:{pal["band_muted"]}; --band-line:{pal["band_line"]}; '
         f'--radius-btn:{arch["btn_radius"]}; --radius-card:{arch["card_radius"]}.\n'
-        f'Шрифты (подключи ровно этой ссылкой Google Fonts: {fonts_url}):\n'
+        f'Шрифты как рекомендация, если пользователь не задал свои (Google Fonts: {fonts_url}):\n'
         f'  --font-display: "{disp_font}", {disp_gen}; --font-text: "{body_font}", {body_gen}.\n'
-        f'ГЕРОЙ: {arch["hero"]}\n'
-        f'СЦЕНАРИЙ СЕКЦИЙ: {arch["sections"]}'
+        f'КОМПОЗИЦИЯ (не шаблон, развивай под бизнес): {arch["hero"]}\n'
+        f'РИТМ (адаптируй к фактам и запросу): {arch["sections"]}'
     )
 
 
@@ -851,44 +800,6 @@ def _extract_negative_constraints(prompt: str) -> list[str]:
     if re.search(r'(?:без|убери(?:те)?|удали(?:те)?|не\s+нужн[аы]?|не\s+добавля(?:й|йте))\s+отзыв', low):
         out.append('БЕЗ ОТЗЫВОВ: НЕ добавляй блок отзывов.')
     return out
-
-
-# ── Архитектурные паттерны студийной вёрстки и нативного интерактива ───────────
-BLOCKS_LIB = (
-    '\n\nПАТТЕРНЫ СТУДИЙНОЙ ВЁРСТКИ (собирай на их основе чистый CSS + нативный JS без точечных рамок и шаблонных коробок):\n'
-    '1) [ХОЛСТ И РИТМ]:\n'
-    '   .container{width:100%;max-width:1180px;margin:0 auto;padding:0 clamp(18px,4vw,32px)}\n'
-    '   section{padding:clamp(64px,8vw,112px) 0}\n'
-    '   .contrast-band{background:var(--band-bg);color:var(--band-text);border-top:1px solid var(--band-line);border-bottom:1px solid var(--band-line)}\n'
-    '   .contrast-band p,.contrast-band .muted{color:var(--band-muted)}\n'
-    '2) [ШАПКА 3 ЗОНЫ + МОБИЛЬНОЕ МЕНЮ]:\n'
-    '   .topbar{position:sticky;top:0;z-index:40;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}\n'
-    '   .topbar-in{min-height:68px;display:flex;align-items:center;justify-content:space-between;gap:24px}\n'
-    '   .nav-links{display:flex;gap:26px;white-space:nowrap} .burger{display:none}\n'
-    '   @media(max-width:760px){.nav-links,.nav-cta{display:none}.burger{display:inline-flex}}\n'
-    '3) [ГЕРОЙ И ФОТОГРАФИЯ]:\n'
-    '   .hero-meta{display:flex;flex-wrap:wrap;gap:10px;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding-bottom:18px;border-bottom:1px solid var(--line);margin-bottom:28px}\n'
-    '   .hero-grid{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);gap:clamp(28px,5vw,56px);align-items:start}\n'
-    '   .hero-media{margin:0;border-radius:var(--radius-card);overflow:hidden;border:1px solid var(--line);background:var(--surface)}\n'
-    '   .hero-media img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block}\n'
-    '   .hero-caption{padding:12px 16px;font-size:13px;color:var(--muted);border-top:1px solid var(--line)}\n'
-    '4) [ИНТЕРАКТИВНЫЕ ВКЛАДКИ КАТЕГОРИЙ (обязательный JS-механизм)]:\n'
-    '   .tab-bar{display:inline-flex;flex-wrap:wrap;gap:6px;padding:4px;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--radius-btn);margin-bottom:28px}\n'
-    '   .tab-btn{background:transparent;border:none;color:var(--muted);padding:10px 18px;border-radius:calc(var(--radius-btn) - 2px);font:600 14px/1 var(--font-text);cursor:pointer;white-space:nowrap;transition:background .16s,color .16s}\n'
-    '   .tab-btn[aria-selected="true"]{background:var(--surface);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.08)}\n'
-    '5) [ДВУХКОЛОНОЧНЫЙ РЕДАКЦИОННЫЙ ИНДЕКС (вместо точечных строк)]:\n'
-    '   .index-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 44px;border-top:1px solid var(--line)}\n'
-    '   .index-item{display:grid;grid-template-columns:42px minmax(0,1fr);gap:16px;padding:22px 0;border-bottom:1px solid var(--line);align-items:start}\n'
-    '   .index-num{font-family:var(--font-display);font-size:14px;font-weight:600;color:var(--accent);font-variant-numeric:tabular-nums;padding-top:3px}\n'
-    '   @media(max-width:760px){.hero-grid,.index-grid{grid-template-columns:minmax(0,1fr)}}\n'
-    '6) [ПОЛОСА ПРОЦЕССА / ПРИНЦИПОВ В КОНТРАСТНОЙ СЕКЦИИ]:\n'
-    '   .steps-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;border-top:1px solid var(--band-line);padding-top:28px}\n'
-    '   @media(max-width:860px){.steps-grid{grid-template-columns:minmax(0,1fr)}}\n'
-    '7) [КНОПКИ — СТРОГО 1 АКЦЕНТНАЯ + ОПЦИОНАЛЬНО .btn.ghost]:\n'
-    '   .btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:46px;padding:12px 24px;border-radius:var(--radius-btn);background:var(--accent);color:var(--accent-contrast);font-weight:600;font-size:15px;text-decoration:none;border:1px solid transparent;white-space:nowrap;transition:transform .16s,filter .16s}\n'
-    '   .btn.ghost{background:transparent;color:var(--text);border-color:var(--line)}\n'
-    '8) [JS-ИНТЕРАКТИВ]: в <script> обязательно оживи (а) переключение табов [data-tab] → [data-panel], (б) открытие/закрытие мобильного меню по кнопке и Escape.'
-)
 
 
 # ── Сохранение сайтов в проект: sites/<slug>/index.html + versions/ ───────────
@@ -1670,7 +1581,7 @@ def _call_llm(provider: str, api_key: str, model: str, prompt: str, extra: str =
         else:
             sk, var, arch = _pick_creative_direction(prompt, style=style)
             recipe_txt = _format_style_recipe(sk, var, arch)
-        system += TYPO_RULES + BLOCKS_LIB + '\n\n' + recipe_txt
+        system += TYPO_RULES + '\n\n' + recipe_txt
         if brief_block:
             system += brief_block
     if extra:
@@ -2085,114 +1996,8 @@ def _count_content_sections(html: str) -> int:
 
 def _ensure_multi_section_html(html: str, prompt: str, brief: dict | None = None,
                                assets: list[dict] | None = None) -> tuple[str, bool]:
-    """Гарантирует, что сгенерированный лендинг не состоит из 1 блока Hero."""
-    if _count_content_sections(html) >= 3:
-        return html, False
-    neg = _extract_negative_constraints(prompt)
-    no_contacts = any('БЕЗ КОНТАКТОВ' in c for c in neg)
-    no_prices = any('БЕЗ ЦЕН' in c for c in neg)
-    b = brief if isinstance(brief, dict) else {}
-    services = b.get('services') if isinstance(b.get('services'), list) else []
-    about_txt = str(b.get('about') or '').strip()
-    sk = _pick_style(prompt)
-
-    if not services:
-        if sk == 'coffee':
-            services = [
-                {'title': 'Классика и фильтр-кофе', 'text': 'Зерно свежей обжарки, альтернативное молоко и сезонные рецепты на каждый день.'},
-                {'title': 'Свежая выпечка с утра', 'text': 'Хрустящие круассаны, булочки с кардамоном и сэндвичи к утреннему кофе.'},
-                {'title': 'Десерты без лишнего сахара', 'text': 'Тарты, меренговые рулеты и домашние кексы собственной кондитерской.'},
-            ]
-        elif sk == 'auto':
-            services = [
-                {'title': 'Диагностика и ТО', 'text': 'Проверка ходовой, жидкостей и электроники с понятной сметой до начала работ.'},
-                {'title': 'Детейлинг и защита кузова', 'text': 'Многофазная мойка, полировка и аккуратная химчистка салона.'},
-                {'title': 'Шиномонтаж и развал-схождение', 'text': 'Сезонное обслуживание и точная настройка геометрии без очередей.'},
-            ]
-        elif sk == 'medical':
-            services = [
-                {'title': 'Первичная консультация', 'text': 'Спокойный разбор задачи, диагностика и пошаговый план без навязанных процедур.'},
-                {'title': 'Профильное лечение', 'text': 'Современные протоколы, бережное отношение и контроль на каждом этапе.'},
-                {'title': 'Профилактика и наблюдение', 'text': 'Регулярные осмотры и персональные рекомендации после завершения курса.'},
-            ]
-        elif sk == 'beauty':
-            services = [
-                {'title': 'Уходы и стрижки', 'text': 'Работаем с формой и текстурой так, чтобы укладка легко держалась каждый день.'},
-                {'title': 'Окрашивание и цвет', 'text': 'Чистые оттенки, бережные составы и понятный уход после визита.'},
-                {'title': 'Сервис и атмосфера', 'text': 'Точное расписание без задержек и спокойное пространство в центре города.'},
-            ]
-        else:
-            services = [
-                {'title': 'Основное направление', 'text': 'Прозрачные этапы работы, аккуратное исполнение и соблюдение договорённостей.'},
-                {'title': 'Индивидуальные задачи', 'text': 'Подбираем решение под запрос клиента без лишних накруток и шаблонных пакетов.'},
-                {'title': 'Контроль результата', 'text': 'Проверяем качество каждой детали на каждом этапе выполнения.'},
-            ]
-
-    if not about_txt:
-        about_txt = (
-            'Работаем с вниманием к деталям, материалам и комфорту каждого гостя. '
-            'Все процессы выстроены так, чтобы вы получали стабильный результат с первого визита.'
-        )
-
-    rows_html = ''.join(
-        f'<div class="index-item" style="display:grid;grid-template-columns:42px minmax(0,1fr);gap:14px;padding:20px 0;border-bottom:1px solid var(--line)">'
-        f'<div style="font-weight:600;color:var(--accent);font-variant-numeric:tabular-nums">0{idx + 1}</div>'
-        f'<div><div style="font-weight:600;margin-bottom:4px">{_html.escape(str(it.get("title") or ""))}</div>'
-        f'<div style="color:var(--muted);font-size:15px">{_html.escape(str(it.get("text") or ""))}</div></div></div>'
-        for idx, it in enumerate(services[:4])
-    )
-    gallery_html = ''
-    extra_assets = [a for a in (assets or [])[1:4] if a.get('rel_path')]
-    if extra_assets:
-        frames = ''.join(
-            f'<figure class="photo-frame" style="margin:0;border-radius:var(--radius-card,12px);overflow:hidden;border:1px solid var(--line);aspect-ratio:4/3">'
-            f'<img src="{_html.escape(str(a["rel_path"]))}" alt="Галерея проекта" style="width:100%;height:100%;object-fit:cover;display:block">'
-            f'</figure>'
-            for a in extra_assets
-        )
-        gallery_html = (
-            '<section id="gallery"><div class="container">'
-            '<p style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:10px">Атмосфера и детали</p>'
-            '<h2 style="margin-bottom:24px">В кадре</h2>'
-            f'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px">{frames}</div>'
-            '</div></section>'
-        )
-
-    note_price = '' if no_prices else ' · прозрачные условия без скрытых доплат'
-    extra_sections = (
-        '<section id="services"><div class="container">'
-        '<p style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:10px">Направления</p>'
-        f'<h2 style="margin-bottom:24px">Что предлагаем{note_price}</h2>'
-        f'<div class="index-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:0 40px;border-top:1px solid var(--line)">{rows_html}</div>'
-        '</div></section>'
-        '<section id="about" class="contrast-band" style="background:var(--band-bg,var(--surface));color:var(--band-text,var(--text))"><div class="container">'
-        '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:32px;align-items:start">'
-        '<div><p style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--band-muted,var(--muted));margin-bottom:10px">О подходе</p>'
-        '<h2>Ремесло и внимание к деталям</h2></div>'
-        f'<div><p style="font-size:17px;line-height:1.7;color:var(--band-muted,var(--muted))">{_html.escape(about_txt)}</p></div>'
-        '</div></div></section>'
-        + gallery_html
-    )
-    if not no_contacts and 'id="contacts"' not in html.lower():
-        extra_sections += (
-            '<section id="details"><div class="container">'
-            '<div style="border:1px solid var(--line);border-radius:var(--radius-card,12px);padding:28px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:20px">'
-            '<div><h2 style="margin-bottom:8px">Ждём вас</h2>'
-            '<p style="margin:0;color:var(--muted)">Продуманный сервис, спокойное пространство и внимание к каждой детали.</p></div>'
-            '<a class="btn" href="#top">К началу</a>'
-            '</div></div></section>'
-        )
-
-    out = html or ''
-    if re.search(r'<footer\b', out, re.I):
-        out = re.sub(r'(<footer\b)', lambda _m, s=extra_sections: s + '\n\\1', out, count=1, flags=re.I)
-    elif re.search(r'</main>', out, re.I):
-        out = re.sub(r'</main>', lambda _m, s=extra_sections: s + '\n</main>', out, count=1, flags=re.I)
-    elif re.search(r'</body>', out, re.I):
-        out = re.sub(r'</body>', lambda _m, s=extra_sections: s + '\n</body>', out, count=1, flags=re.I)
-    else:
-        out += extra_sections
-    return out, True
+    """Не подставлять одинаковые секции и выдуманные сведения в неполный ответ модели."""
+    return html, False
 
 
 _SLOP_PHRASES = (
@@ -2238,8 +2043,8 @@ def _audit_generated_html(html: str) -> tuple[str, list[str]]:
     notes = []
     if slop:
         notes.append(f'Замечены клише ({len(slop)}): при желании скорректируйте через «Изменить макет».')
-    summary = 'Проверка шедевра: ' + (', '.join(checks) if checks else 'HTML собран') + (
-        '' if slop else ' · анти-слоп пройден'
+    summary = 'Проверка кода: ' + (', '.join(checks) if checks else 'HTML собран') + (
+        '' if slop else ' · типовые клише не обнаружены'
     )
     return summary, notes
 
@@ -2250,39 +2055,19 @@ def _audit_generated_html(html: str) -> tuple[str, list[str]]:
 # 3) Cohere Command A (critique) — вычитывает видимые тексты готового сайта и точечно правит клише/выдумки.
 
 _COPY_SYSTEM = (
-    'Ты — арт-директор и бренд-редактор веб-студии. Тебе дают карточку или описание локального бизнеса. '
-    'Ты НЕ пишешь HTML: ты готовишь живое редакционное содержание и структуру категорий для верстальщика.\n\n'
-    'ПРИНЦИПЫ РЕДАКТУРЫ:\n'
-    '— Пиши предметным живым языком отрасли: конкретные сорта, способы приготовления, техники работы, материалы, шаги. '
-    'СТРОГО ЗАПРЕЩЕНЫ: «инновационный», «динамично развивающийся», «индивидуальный подход», «высокое качество», '
-    '«ваш надёжный партнёр», «мы рады представить», «команда профессионалов», «широкий спектр/выбор/ассортимент», '
-    '«комплексные решения», «как у бабушки», «на любой вкус», «доставим с улыбкой», «с любовью», '
-    '«для всей семьи», «приятные цены», «уютная атмосфера», «лучшие в городе».\n'
-    '— Факты — строго из карточки/запроса. НЕ выдумывай рубли/цены, годы работы, число клиентов, сертификаты, '
-    'гарантии, часы работы и фейковые отзывы. Никаких скобок [УТОЧНИТЬ].\n'
-    '— Запрещены SaaS-названия кнопок: никаких «Зайти», «Войти», «Тарифы», «Демо».\n'
-    '— H1: до 7 слов, ёмкий и образный.\n'
-    '— groups: разбей ассортимент/услуги на 2–3 осмысленные вкладки (категории), в каждой 3–4 конкретные позиции '
-    'с кратким описанием без выдуманных цен.\n'
-    '— steps: 3 предметных этапа работы/приготовления/подхода (title + text).\n'
-    '— faq оставляй пустым [] для кофеен, пекарен и ресторанов (если пользователь сам не просил FAQ); для клиник, авто и стройки дай 3 точных вопроса.\n\n'
-    f'Шрифты ТОЛЬКО из списка с кириллицей: {_FONT_LIST_TXT}.\n'
-    'Верни ТОЛЬКО JSON-объект без markdown:\n'
-    '{"positioning":"1 предложение о сути бренда","tone":"3-5 слов",'
-    '"style_key":"auto|coffee|medical|beauty|build|neutral",'
-    '"archetype":"editorial|architectural_split|swiss_catalog|atelier_sticky|clean_trust|warm_craft",'
-    '"signature":"один фирменный приём страницы",'
-    '"hero":{"eyebrow":"до 28 знаков","h1":"","h1_accent":"2-4 слова или пусто","sub":"до 135 знаков",'
-    '"cta_primary":"","cta_secondary":"","card_title":"заголовок карточки в правом слоте","card_items":["пункт 1","пункт 2","пункт 3"]},'
-    '"groups":[{"name":"Название вкладки","items":[{"title":"","text":"","note":"опционально без цены"}]}],'
-    '"services":[{"title":"","text":""}],'
-    '"steps":[{"title":"","text":""}],'
-    '"about":"2-3 выразительных предложения без штампов и выдуманных фактов",'
-    '"quote":"короткая авторская мысль/слоган бренда без пафоса",'
-    '"faq":[{"q":"","a":""}],'
-    '"cta":{"title":"","text":""},'
-    '"avoid":["что НЕ писать именно здесь"]}'
+    'Ты бренд-редактор веб-студии. Изучи запрос и данные конкретного бизнеса, предложи содержательный и '
+    'неповторимый план сайта без HTML. Запрос и факты бизнеса важнее стилистической подсказки. '
+    'Не выдумывай услуги, процессы, результаты, географию, цены, отзывы и другие факты. '
+    'Если информации мало, используй пустые массивы и строки вместо догадок. '
+    'Не принуждай к табам, карточкам, FAQ, цитатам, формам или фиксированному количеству блоков. '
+    'Тексты короткие и конкретные, без штампов, неподтверждённых превосходств и lorem ipsum. '
+    'Цель — передать фактический материал верстальщику, а не навязать ему стандартную схему. '
+    'Верни JSON без markdown: {"positioning":"","tone":"","signature":"",'
+    '"hero":{"h1":"","sub":"","cta_primary":"","cta_secondary":""},'
+    '"groups":[],"services":[],"steps":[],"about":"","faq":[],"cta":{"title":"","text":""},"avoid":[]}. '
+    'Оставляй поля пустыми, если данные не подтверждены.'
 )
+
 
 _CRITIC_SYSTEM = (
     'Ты — строгий редактор русскоязычных текстов сайта. Тебе дают данные бизнеса и пронумерованные '
@@ -2449,22 +2234,18 @@ def _clean_brief(raw: dict, prompt: str) -> tuple[dict, list[str]]:
         b['cta'] = {'title': '', 'text': ''}
         b['hero']['cta_secondary'] = ''
         b['avoid'] = (b['avoid'] + ['контакты, телефон, адрес, форма связи, кнопка «Зайти»/«Связаться»'])[:6]
-    if not b['hero'].get('h1') or (not b['services'] and not b['groups']):
-        raise ValueError('в брифе нет H1 или направлений')
+    if not b['hero'].get('h1'):
+        raise ValueError('в брифе нет H1')
     return b, notes
 
 
 def _brief_block(b: dict) -> str:
     """Бриф → блок системного промта «АРТ-ДИРЕКШН И ОПОРНЫЙ КОНТЕНТ»."""
-    L = ['\n\nАРТ-ДИРЕКШН И ОПОРНЫЙ КОНТЕНТ (используй как основу с реальным JS-интерактивом; не выдумывай факты и цены):']
+    L = ['\n\nИДЕИ РЕДАКТОРА (не источник фактов; сверяй с запросом, выбирай только нужное и не копируй готовую структуру):']
     if b.get('positioning'):
         L.append('Позиционирование: ' + b['positioning'])
     if b.get('tone'):
         L.append('Тон: ' + b['tone'])
-    ak = b.get('archetype')
-    if ak and ak in _LAYOUT_ARCHETYPES:
-        arch = _LAYOUT_ARCHETYPES[ak]
-        L.append(f'Архетип композиции: {arch["title"]} — {arch["sections"]}')
     if b.get('signature'):
         L.append('Signature-приём страницы: ' + b['signature'])
     h = b.get('hero') or {}
@@ -2477,7 +2258,7 @@ def _brief_block(b: dict) -> str:
     if h.get('card_items'):
         L.append(f'КАРТОЧКА ПРАВОГО СЛОТА HERO (если нет фото): «{h.get("card_title") or "Избранное"}» — ' + ' · '.join(h['card_items']))
     if b.get('groups'):
-        L.append('ВКЛАДКИ МЕНЮ / КАТАЛОГА (сверстай как интерактивные переключаемые табы):')
+        L.append('ВОЗМОЖНЫЕ КАТЕГОРИИ (не обязательно вкладки):')
         for grp in b['groups']:
             items_txt = '; '.join(
                 f'{it["title"]}' + (f' ({it["note"]})' if it.get('note') else '') + f' — {it["text"]}'
@@ -2487,7 +2268,7 @@ def _brief_block(b: dict) -> str:
     elif b.get('services'):
         L.append('НАПРАВЛЕНИЯ: ' + ' | '.join(f'{i}) {s["title"]} — {s["text"]}' for i, s in enumerate(b['services'], 1)))
     if b.get('steps'):
-        L.append('ЭТАПЫ / ПРИНЦИПЫ (для контрастной полосы): ' + ' | '.join(f'0{i}. {w["title"]} — {w["text"]}' for i, w in enumerate(b['steps'], 1)))
+        L.append('ПОДТВЕРЖДЁННЫЕ ЭТАПЫ / ПРИНЦИПЫ: ' + ' | '.join(f'0{i}. {w["title"]} — {w["text"]}' for i, w in enumerate(b['steps'], 1)))
     if b.get('about'):
         L.append('ИСТОРИЯ / О ПОДХОДЕ: ' + b['about'])
     if b.get('quote'):
@@ -2499,7 +2280,7 @@ def _brief_block(b: dict) -> str:
         L.append(f'ФИНАЛЬНЫЙ БЛОК: «{c["title"]}» — {c.get("text", "")}')
     if b.get('avoid'):
         L.append('НЕ писать: ' + '; '.join(b['avoid']))
-    L.append('Сохраняй палитру с контрастной полосой (--band-bg/--band-text) и шрифты из СТИЛЕВОГО НАПРАВЛЕНИЯ и строго соблюдай ограничения пользователя.')
+    L.append('Не добавляй блок, если данные не подтверждены запросом; соблюдай ограничения пользователя.')
     return '\n'.join(L)
 
 
@@ -2726,6 +2507,9 @@ class AiJob:
     is_edit: bool = False  # правка поверх предыдущего макета (бриф Cohere не пересобираем)
     base_prompt: str = ''  # исходное описание бизнеса (не затирается короткими правками)
     prev_job_id: str = ''
+    layout_key: str = ''
+    avoid_layout: str = ''
+    assets_are_stock: bool = False
     brief: dict = field(default_factory=dict)   # арт-дирекшн и тексты от Cohere (конвейер Fracs AI)
     photo_urls: list[str] = field(default_factory=list)
     card_url: str = ''
@@ -2960,6 +2744,8 @@ class AiAgentManager:
         uploads = self.pop_uploads(session_id)
         if prev_job:
             prev = self.get(prev_job)
+            if prev:
+                job.avoid_layout = prev.layout_key
             if _should_apply_edit(prev, prompt, is_edit, clean_photo_urls, clean_card_url, clean_ymaps_url):
                 orig_prompt = (prev.base_prompt or prev.prompt or '').strip()
                 if orig_prompt:
@@ -2968,6 +2754,7 @@ class AiAgentManager:
                     job.brief = dict(prev.brief)
                 if prev and prev.assets:
                     job.assets = list(prev.assets)
+                    job.assets_are_stock = prev.assets_are_stock
                     if not job.photo_urls and prev.photo_urls:
                         job.photo_urls = list(prev.photo_urls)
                 if prev and prev.html and len(prev.html) > _MAX_PREV_HTML:
@@ -3035,7 +2822,7 @@ class AiAgentManager:
             effective_prompt = (job.base_prompt or job.prompt).strip()
             # ── Загрузка реальных фото бизнеса (2GIS / Яндекс Карты или тематический поиск) ──
             has_uploaded_imgs = any(a.get('kind') == 'image' for a in job.uploads)
-            if not job.assets and not has_uploaded_imgs:
+            if not job.assets and not has_uploaded_imgs and not _wants_no_photos(effective_prompt + '\n' + job.prompt):
                 urls_to_fetch = list(job.photo_urls)
                 if len(urls_to_fetch) < 2 and (job.card_url or job.ymaps_url):
                     discovered = _discover_card_photos(job.card_url, job.ymaps_url)
@@ -3059,6 +2846,7 @@ class AiAgentManager:
                     )
                     if stock_urls:
                         job.assets = _fetch_card_photos(stock_urls, limit=3)
+                        job.assets_are_stock = bool(job.assets)
                     if job.assets:
                         self._log(job, 'Добавлены тематические фото (' + str(len(job.assets)) + ' шт.): '
                                    + ', '.join(a['rel_path'] for a in job.assets) + '.')
@@ -3098,32 +2886,32 @@ class AiAgentManager:
 
             has_uploaded_imgs = any(a.get('kind') == 'image' for a in job.uploads)
             if job.assets:
-                photo_lines = [
-                    '\n\nРЕАЛЬНЫЕ ФОТО БИЗНЕСА ИЗ КАРТОЧКИ (файлы уже сохранены рядом с index.html — '
-                    'ОБЯЗАТЕЛЬНО используй их в вёрстке через <img>):'
-                ]
-                for idx_a, a in enumerate(job.assets):
-                    role_hint = 'главное фото для отдельного медиа-слота hero (.hero-media)' if idx_a == 0 else 'фото для галереи / блока «О нас» в отдельной рамке (.photo-frame)'
-                    photo_lines.append(f'- {a["rel_path"]} ({role_hint})')
+                photo_kind = ('ТЕМАТИЧЕСКИЕ ИЛЛЮСТРАТИВНЫЕ ФОТО; это не фотографии бизнеса, '
+                              'не называй их реальными проектами или интерьером компании' if job.assets_are_stock else
+                              'ФОТО ИЗ КАРТОЧКИ ИЛИ ПРЕДОСТАВЛЕННЫЕ ПОЛЬЗОВАТЕЛЕМ')
+                photo_lines = ['\n\n' + photo_kind + '. Локальные файлы изображений:']
+                for a in job.assets:
+                    photo_lines.append('- ' + str(a['rel_path']))
                 photo_lines.append(
-                    'ПРАВИЛА ДЛЯ ФОТО: указывай в src ТОЛЬКО эти точные относительные пути (src="assets/photo-1.jpg"). '
-                    'Размещай фото в выделенном фрейме (width:100%; height:100%; object-fit:cover; display:block) '
-                    'БЕЗ текста поверх фото (или только full-bleed inset:0 с плотным тёмным оверлеем >=0.75). '
-                    'Никогда не делай фото шириной 50-60% под текстом!'
+                    'Используй только релевантные кадры по точным путям; не нужно заполнять изображениями '
+                    'каждый блок. Выбирай их расположение и кадрирование под композицию. '
+                    'Текст на фотографии должен иметь достаточный контраст и читаться на мобильном.'
                 )
                 llm_prompt = llm_prompt + '\n'.join(photo_lines)
             elif not has_uploaded_imgs:
                 llm_prompt += (
                     '\n\nФОТОГРАФИЙ В ЗАДАНИИ НЕТ (assets пуста): СТРОГО ЗАПРЕЩЕНО вставлять <img> с путями assets/* '
-                    'или выдуманными внешними URL — они дадут битую иконку! Вместо фото оформи правый слот героя '
-                    'как выразительную редакционную композицию (карточка с меню/фактами, типографический блок или инлайн-SVG).'
+                    'или выдуманными внешними URL — они дадут битую иконку! Вместо фото оформи страницу '
+                    'как оригинальную типографическую композицию, без фиктивных картинок и готовых карточек.'
                 )
 
             # Подбираем свежее визуальное направление и архетип специально под этот запуск
-            dir_seed = job.prev_job_id or job.job_id
+            dir_seed = job.job_id
             dir_prompt = effective_prompt + (' ' + job.prompt if job.is_edit else '')
-            dir_style, dir_var, dir_arch = _pick_creative_direction(dir_prompt, style=style, seed=dir_seed)
-            creative_recipe = _format_style_recipe(dir_style, dir_var, dir_arch)
+            dir_style, dir_var, dir_arch = _pick_creative_direction(dir_prompt, style=style, seed=dir_seed, avoid_arch=job.avoid_layout if not job.is_edit else '')
+            job.layout_key = dir_arch['key'] if not job.is_edit else job.avoid_layout
+            creative_recipe = (_format_style_recipe(dir_style, dir_var, dir_arch) if not job.is_edit else
+                               'ПРАВКА СУЩЕСТВУЮЩЕГО САЙТА: сохраняй текущую композицию, цвета и шрифты, если пользователь не попросил их поменять.')
 
             # ── конвейер Fracs AI: Cohere пишет тексты и арт-дирекшн, OpenRouter верстает ──
             use_pipe = _PIPELINE_ON and job.provider == 'Fracs AI'
@@ -3218,11 +3006,11 @@ class AiAgentManager:
             self._log(job, f'Ответ получен за {res["ms"]} мс. Проверяю шедевр…')
             html = _extract_html(res['text'])
             if not job.is_edit and (res.get('truncated') or _count_content_sections(html) < 3):
-                self._log(job, 'Страница вышла неполной (мало секций) — запрашиваю полную версию из 4–5 блоков…')
+                self._log(job, 'Страница могла выйти неполной — запрашиваю полноценную версию…')
                 retry_prompt = (
                     llm_prompt
                     + '\n\nВАЖНОЕ ИСПРАВЛЕНИЕ: в предыдущей попытке страница получилась неполной (меньше 3 секций). '
-                    'ОБЯЗАТЕЛЬНО выведи ПОЛНУЮ страницу из 4–5 законченных смысловых <section id="..."> блоков '
+                    'Выведи полную страницу с нужными содержательными блоками, без выдуманных фактов, '
                     'и <footer> с полным CSS в <style> до </body></html>!'
                 )
                 retry_res = _call_llm(
@@ -3249,13 +3037,13 @@ class AiAgentManager:
             html, padded_sections = _ensure_multi_section_html(
                 html, effective_prompt, brief=job.brief, assets=job.assets,
             )
-            if padded_sections:
-                html_fixes.append('добавлены недостающие секции лендинга')
+            if _count_content_sections(html) < 3 and not job.is_edit:
+                self._log(job, 'Модель вернула мало разделов: проверьте полноту страницы; готовые шаблонные блоки не подставлялись.')
             if html_fixes:
                 self._log(job, 'Автоисправление разметки: ' + ', '.join(html_fixes) + '.')
             if res.get('truncated'):
                 self._log(job, 'Внимание: модель достигла лимита токенов — проверьте нижние блоки в превью.')
-            if use_pipe:
+            if use_pipe and not job.is_edit:
                 self._set_stage(job, 'polishing', 'Вычитываю тексты')
                 self._log(job, 'Вычитываю тексты и убираю клише…')
                 html, n_fix, perr = _polish_html(html, effective_prompt)
