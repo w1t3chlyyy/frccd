@@ -5,6 +5,8 @@ import { sendBotText } from './bot.ts';
 import { safeEqual } from './util.ts';
 import { pingCrm } from './crm.ts';
 import { drainGifts } from './gifts.ts';
+import { drainBroadcast } from './broadcast.ts';
+import { drainTaskNotifications } from './tasks.ts';
 
 /**
  * Раз в час (cron-job.org для Vercel; встроенный таймер в dev-server.ts для VPS):
@@ -16,6 +18,8 @@ export async function runCronJobs(): Promise<{ reminded: number; blocked: number
   // Повтор отложенных событий CRM не мешает прочим задачам cron.
   await pingCrm({drain:true});
   await drainGifts().catch(e => console.error("[gifts] cron:",e));
+  await drainBroadcast().catch(e => console.error("[broadcast] cron:",e));
+  await drainTaskNotifications().catch(e => console.error("[tasks] cron:",e));
   await cleanup(config.searchRetentionDays);
 
   let reminded = 0, blocked = 0;

@@ -85,6 +85,20 @@ const memPayments = new Map<string, PaymentRecord>();
 const memLimits = new Map<string, { count: number; resetAt: number }>();
 const memExpiryNotified = new Map<string, string>();
 const memTrialUsage = new Set<string>();
+// Local-only fallback. Production uses the database-backed reward queue.
+const memSubscriptionRewards = new Map<string, { userId: string; planId: string; days: number; createdAt: number; activated: boolean }>();
+function processMemRewards(u: User): User {
+  while (!isSubscribed(u)) {
+    const next = [...memSubscriptionRewards.values()].find(r => r.userId === u.id && !r.activated);
+    if (!next) break;
+    const start = Math.max(u.subscriptionUntil ? Date.parse(u.subscriptionUntil) : 0, next.createdAt);
+    u = { ...u, planId: next.planId, subscriptionUntil: new Date(start + next.days * 86400_000).toISOString() };
+    next.activated = true;
+  }
+  memUsers.set(u.id, u);
+  return u;
+}
+
 
 export function initDb() {
   if (useSupabase) {
@@ -131,12 +145,12 @@ const userOf = (r: any): User => withAdmin({
 export async function getUser(id: string): Promise<User | null> {
   if (!UUID.test(id)) return null;
   if (useSupabase) {
-    const r = await sb().from('users').select('*').eq('id', id).maybeSingle();
-    const row = check(r, 'getUser');
+    const r = await sb().rpc('fracs_process_subscription_rewards', { p_user_id: id });
+    const row = check(r, 'getUser.processRewards');
     return row ? userOf(row) : null;
   }
   const mu = memUsers.get(id);
-  return mu ? withAdmin({ ...mu }) : null;
+  return mu ? withAdmin(processMemRewards({ ...mu })) : null;
 }
 
 export async function upsertTgUser(from: { id: number; username?: string; first_name?: string }): Promise<User> {
@@ -252,6 +266,30 @@ export async function extendSubscription(userId: string, days: number, planId?: 
   const updated: User = { ...u, subscriptionUntil: until, planId: nextPlanId };
   memUsers.set(userId, updated);
   return withAdmin({ ...updated });
+}
+
+/** Place a subscription reward behind any active subscription. Source keys deduplicate retries. */
+export async function awardSubscriptionReward(userId: string, sourceKey: string, planId: string, days: number): Promise<User> {
+  if (!UUID.test(userId) || !sourceKey || !planId || !Number.isInteger(days) || days < 1 || days > 3650) throw new Error('Invalid subscription reward');
+  if (useSupabase) {
+    const row = check(await sb().rpc('fracs_award_subscription_reward', { p_user_id: userId, p_source_key: sourceKey, p_plan_id: planId, p_days: days }), 'awardSubscriptionReward');
+    if (!row) throw new Error('user not found');
+    return userOf(row);
+  }
+  const previous = memSubscriptionRewards.get(sourceKey);
+  if (previous && (previous.userId !== userId || previous.planId !== planId || previous.days !== days)) throw new Error('reward source mismatch');
+  if (!previous) memSubscriptionRewards.set(sourceKey, { userId, planId, days, createdAt: Date.now(), activated: false });
+  const user = await getUser(userId);
+  if (!user) { if (!previous) memSubscriptionRewards.delete(sourceKey); throw new Error('user not found'); }
+  return user;
+}
+
+/** Return queued state for reward source keys belonging to a single user. */
+export async function queuedRewardSources(userId: string, keys: string[]): Promise<Set<string>> {
+  if (!keys.length) return new Set();
+  if (!useSupabase) return new Set(keys.filter(k => { const r = memSubscriptionRewards.get(k); return r?.userId === userId && !r.activated; }));
+  const rows = check(await sb().from('fracs_subscription_rewards').select('source_key').eq('user_id', userId).in('source_key', keys).is('activated_at', null), 'queuedRewardSources');
+  return new Set((rows || []).map((r: any) => String(r.source_key)));
 }
 
 /* ── админ: поиск пользователей и ручное управление подпиской ── */
@@ -538,9 +576,9 @@ export async function cancelPayment(id: string) {
 }
 
 /** Подписка, подтверждённый платёж и событие CRM фиксируются одной транзакцией. */
-export async function activatePaidSubscription(id: string, days: number, extend: boolean): Promise<User | null> {
+export async function activatePaidSubscription(id: string, days: number, extend: boolean, gift: boolean, recordCrm: boolean): Promise<User | null> {
   if (!useSupabase) throw new Error('Для интеграции CRM нужен Supabase');
-  const r = await sb().rpc('fracs_activate_paid_subscription', {p_payment_id:id,p_days:days,p_extend:extend});
+  const r = await sb().rpc('fracs_activate_paid_subscription_v3', {p_payment_id:id,p_days:days,p_extend:extend,p_gift:gift,p_record_crm:recordCrm});
   const row = check(r, 'activatePaidSubscription');
   return row ? userOf(row) : null;
 }
@@ -1563,4 +1601,132 @@ export async function giftSentCount(): Promise<number> {
   const r = await sb().from('fracs_gift_delivery').select('tg_id', {count:'exact',head:true}).eq('status','sent');
   if (r.error) throw new Error(`[db] giftSentCount: ${r.error.message}`);
   return r.count || 0;
+}
+
+/** Private Telegram broadcast queue; recipient snapshots and claims are atomic. */
+export async function broadcastAudienceCount(): Promise<number> {
+  if (!useSupabase) return [...memUsers.values()].filter(u => u.tgId != null).length;
+  const r = await sb().from('users').select('id', { count: 'exact', head: true }).not('tg_id', 'is', null);
+  if (r.error) throw new Error(`[db] broadcastAudienceCount: ${r.error.message}`);
+  return r.count || 0;
+}
+export async function broadcastCreate(id: string, message: string): Promise<{id:string;total:number}> {
+  if (!useSupabase) throw new Error('Очередь рассылок требует Supabase');
+  const r = await sb().rpc('fracs_broadcast_create', { p_id: id, p_message: message });
+  return check(r, 'broadcastCreate');
+}
+export async function broadcastClaim(): Promise<{broadcastId:string;tgId:number;message:string} | null> {
+  if (!useSupabase) return null;
+  const r = await sb().rpc('fracs_broadcast_claim_next');
+  return check(r, 'broadcastClaim') || null;
+}
+export async function broadcastFinish(broadcastId:string, tgId:number, status:'sent'|'failed'|'uncertain', error?:string): Promise<void> {
+  const r = await sb().from('fracs_broadcast_recipients').update({ status, last_error: error?.slice(0,500) || null, updated_at: new Date().toISOString() }).eq('broadcast_id',broadcastId).eq('tg_id',tgId).eq('status','sending').select('tg_id');
+  if ((check(r, 'broadcastFinish') || []).length !== 1) throw new Error('Не сохранён статус получателя рассылки');
+}
+export async function broadcastSummary(broadcastId:string): Promise<Record<string,number>> {
+  const result: Record<string,number> = {};
+  for (const status of ['pending','sending','sent','failed','uncertain']) {
+    const r = await sb().from('fracs_broadcast_recipients').select('tg_id', {count:'exact',head:true}).eq('broadcast_id',broadcastId).eq('status',status);
+    if (r.error) throw new Error(`[db] broadcastSummary: ${r.error.message}`);
+    result[status] = r.count || 0;
+  }
+  return result;
+}
+export async function broadcastRequeue(broadcastId:string, tgId:number): Promise<void> {
+  const r = await sb().from('fracs_broadcast_recipients').update({status:'pending',updated_at:new Date().toISOString()}).eq('broadcast_id',broadcastId).eq('tg_id',tgId).eq('status','sending').select('tg_id');
+  if ((check(r, 'broadcastRequeue') || []).length !== 1) throw new Error('Не удалось вернуть получателя в очередь');
+}
+
+export interface TaskRecord { id:string; title:string; description:string; url:string|null; reward_plan:string; reward_days:number; active:boolean; created_at:string }
+export async function listAdminTasks(): Promise<TaskRecord[]> {
+  const r = await sb().from('fracs_tasks').select('*').order('created_at',{ascending:false});
+  return check(r,'listAdminTasks') || [];
+}
+export async function createTask(data:{title:string;description:string;url:string|null;rewardPlan:string;rewardDays:number}):Promise<TaskRecord> {
+  const r = await sb().from('fracs_tasks').insert({title:data.title,description:data.description,url:data.url,reward_plan:data.rewardPlan,reward_days:data.rewardDays}).select('*').single();
+  return check(r,'createTask');
+}
+export async function listTasksForUser(userId:string) {
+  const [tasks, submissions] = await Promise.all([
+    sb().from('fracs_tasks').select('*').eq('active',true).order('created_at',{ascending:false}),
+    sb().from('fracs_task_submissions').select('task_id,status,rejection_reason').eq('user_id',userId),
+  ]);
+  const list = check(tasks,'listTasksForUser.tasks') || []; const subs = check(submissions,'listTasksForUser.submissions') || [];
+  return list.map((t:any) => { const sub = subs.find((s:any) => s.task_id===t.id); return {
+    id:t.id,title:t.title,description:t.description,url:t.url,rewardPlan:t.reward_plan,rewardDays:t.reward_days,
+    submission:sub ? {status:sub.status,reason:sub.rejection_reason} : null,
+  }; });
+}
+export async function saveTaskSubmission(userId:string,taskId:string,caption:string,bytes:Buffer,mime:string) {
+  const ext = mime==='image/png' ? 'png' : mime==='image/jpeg' ? 'jpg' : 'webp';
+  const path = `${userId}/${crypto.randomUUID()}.${ext}`;
+  const storage = sb().storage.from('fracs-task-screenshots');
+  const uploaded = await storage.upload(path,bytes,{contentType:mime,upsert:false});
+  if (uploaded.error) throw new Error(`[db] screenshot upload: ${uploaded.error.message}`);
+  try {
+    const r = await sb().rpc('fracs_submit_task',{p_task_id:taskId,p_user_id:userId,p_caption:caption,p_path:path});
+    return check(r,'saveTaskSubmission');
+  } catch (err) { await storage.remove([path]).catch(() => {}); throw err; }
+}
+export async function pendingTaskNotifications(limit=20):Promise<any[]> {
+  const r = await sb().from('fracs_task_submissions').select('*').eq('status','pending').eq('notify_status','pending').order('updated_at').limit(limit);
+  return check(r,'pendingTaskNotifications') || [];
+}
+export async function getTaskRecord(id:string):Promise<TaskRecord|null> {
+  const r = await sb().from('fracs_tasks').select('*').eq('id',id).maybeSingle();
+  return check(r,'getTaskRecord') || null;
+}
+export async function taskScreenshot(path:string):Promise<Blob> {
+  const r = await sb().storage.from('fracs-task-screenshots').download(path);
+  return check(r,'taskScreenshot');
+}
+export async function markTaskNotified(id:string,path:string):Promise<void> {
+  check(await sb().from('fracs_task_submissions').update({notify_status:'sent'}).eq('id',id).eq('screenshot_path',path).eq('status','pending'), 'markTaskNotified');
+}
+export async function reviewTaskSubmission(id:string,approve:boolean,reason?:string):Promise<any> {
+  return check(await sb().rpc('fracs_review_task',{p_submission_id:id,p_approve:approve,p_reason:reason || null}),'reviewTaskSubmission');
+}
+
+const memParseSlots = new Map<string,{runId:string;expires:number;state:'running'|'completed'}>();
+export async function claimParseSlot(userId:string,runId:string):Promise<boolean> {
+  if (useSupabase) return check(await sb().rpc('fracs_claim_parse_slot',{p_user_id:userId,p_run_id:runId}),'claimParseSlot') === true;
+  const old = memParseSlots.get(userId);
+  if (old && old.expires>Date.now()) return false;
+  memParseSlots.set(userId,{runId,expires:Date.now()+6*3600_000,state:'running'}); return true;
+}
+export async function finishParseSlot(userId:string,runId:string,success:boolean):Promise<boolean> {
+  if (useSupabase) return check(await sb().rpc('fracs_finish_parse_slot',{p_user_id:userId,p_run_id:runId,p_success:success}),'finishParseSlot') === true;
+  const slot = memParseSlots.get(userId);
+  if (!slot || slot.runId!==runId || slot.state!=='running') return false;
+  if (success) slot.state='completed'; else memParseSlots.delete(userId);
+  return true;
+}
+export async function setTaskActive(id:string,active:boolean):Promise<TaskRecord> {
+  const r = await sb().from('fracs_tasks').update({active}).eq('id',id).select('*').single();
+  return check(r,'setTaskActive');
+}
+
+export async function createTaskDraft(data:{title:string;description:string;url:string|null;rewardPlan:string;rewardDays:number}):Promise<{id:string}> {
+  return check(await sb().from('fracs_task_drafts').insert({title:data.title,description:data.description,url:data.url,reward_plan:data.rewardPlan,reward_days:data.rewardDays}).select('id').single(),'createTaskDraft');
+}
+export async function confirmTaskDraft(id:string):Promise<TaskRecord> {
+  return check(await sb().rpc('fracs_confirm_task_draft',{p_id:id}),'confirmTaskDraft');
+}
+
+export async function adminGrantAtomic(requestId:string,user:User,days:number,planId:string|undefined,gift:boolean):Promise<{user:User;created:boolean}> {
+  if (isAdminTg(user.tgId)) return {user,created:false};
+  if (!useSupabase) return {user:await extendSubscription(user.id,days,planId),created:true};
+  const r=check(await sb().rpc('fracs_admin_grant',{p_request_id:requestId,p_user_id:user.id,p_days:days,p_plan_id:planId ?? null,p_gift:gift}),'adminGrantAtomic');
+  return {user:userOf(r.user),created:!!r.created};
+}
+
+export async function awardRouletteTariff(userId:string,prize:{id:string;kind:string;days?:number},planId:string,days:number):Promise<void> {
+  if (useSupabase) {
+    check(await sb().rpc('fracs_award_roulette_tariff',{p_user_id:userId,p_prize:prize,p_plan_id:planId,p_days:days}),'awardRouletteTariff');
+    return;
+  }
+  await awardSubscriptionReward(userId,`roulette:${prize.id}`,planId,days);
+  const key=`roulette:${userId}`; const saved=await settingsGet<{prizes:any[]}>(key);
+  await settingsSet(key,{prizes:[prize,...(saved?.prizes || []).filter(p=>p.id!==prize.id)].slice(0,30)});
 }

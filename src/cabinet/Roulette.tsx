@@ -3,13 +3,13 @@ import { Check, Copy, Loader2, RefreshCw } from 'lucide-react';
 import { api } from './api';
 import type { DuckId, RoulettePrize, RouletteState, SpinResult } from './types';
 
-/** Статичные кадры уток (PNG, без анимации) — лежат в public/assets/ducks. */
+/** Прозрачные анимации лисёнка для символов рулетки. */
 const DUCK_SRC: Record<DuckId, string> = {
-  shrug: '/assets/ducks/shrug.png',
-  thinking: '/assets/ducks/thinking.png',
-  surprised: '/assets/ducks/surprised.png',
-  nod: '/assets/ducks/nod.png',
-  detective: '/assets/ducks/detective.png',
+  shrug: '/assets/ducks/shrug.webp',
+  thinking: '/assets/ducks/thinking.webp',
+  surprised: '/assets/ducks/surprised.webp',
+  nod: '/assets/ducks/nod.webp',
+  detective: '/assets/ducks/detective.webp',
 };
 const ALL: DuckId[] = ['shrug', 'thinking', 'surprised', 'nod', 'detective'];
 /** Стартовый вид барабанов до первого прокрута. */
@@ -31,6 +31,7 @@ const fmtDate = (iso?: string) => (iso ? new Date(iso).toLocaleDateString('ru-RU
 
 const STATUS: Record<RoulettePrize['status'], { label: string; cls: string }> = {
   active: { label: 'Активен', cls: 'text-[#F26522] border-[rgba(242,101,34,0.5)]' },
+  queued: { label: 'В очереди', cls: 'text-[#ff995f] border-[rgba(242,101,34,0.5)]' },
   activated: { label: 'Начислено', cls: 'text-[#ffffff] border-[rgba(255,255,255,0.3)]' },
   used: { label: 'Использован', cls: 'text-[#888888] border-[rgba(255,255,255,0.12)]' },
   expired: { label: 'Истёк', cls: 'text-[#888888] border-[rgba(255,255,255,0.12)]' },

@@ -8,7 +8,7 @@ import { isRouletteNote } from './promoSecurity.ts';
 import { type PromoCode } from './config.ts';
 import { notify } from './bot.ts';
 import { botText } from './botTexts.ts';
-import { maybeSendGift } from './gifts.ts';
+import { giftEligible, maybeSendGift } from './gifts.ts';
 import { safeEqual } from './util.ts';
 import { pingCrm } from './crm.ts';
 
@@ -55,15 +55,15 @@ async function activate(p: PaymentRecord) {
   }
   const plan = plans.find((x) => x.id === p.planId);
   if (!user || !plan) return;
-  if (useSupabase && config.crmIntegrationEnabled) {
+  if (useSupabase) {
     // RPC атомарно фиксирует оплату, подписку и событие для CRM.
-    const updated = await activatePaidSubscription(p.id, plan.days, !isAdminTg(user.tgId));
+    const updated = await activatePaidSubscription(p.id, plan.days, !isAdminTg(user.tgId), plan.days === 30 && giftEligible(user), config.crmIntegrationEnabled);
     if (!updated) return;
     // Сбой CRM не отменяет уже выданную подписку: событие останется в очереди.
-    await pingCrm({payment_id:p.id});
+    if (config.crmIntegrationEnabled) await pingCrm({payment_id:p.id});
     try { await notify(user.tgId, await botText('subscription_active', { until: new Date(updated.subscriptionUntil!).toLocaleDateString('ru-RU'), url: `${config.appUrl}/app` })); }
     catch (e) { console.error('[pay] subscription notification failed:',e); }
-    await maybeSendGift(updated).catch((e) => console.error('[gifts] maybeSendGift:', e));
+    if (plan.days === 30) await maybeSendGift(updated).catch((e) => console.error('[gifts] maybeSendGift:', e));
     return;
   }
   // Автономный dev-режим не подключён к CRM.
@@ -71,7 +71,7 @@ async function activate(p: PaymentRecord) {
   try {
     const updated = await extendSubscription(user.id, plan.days, plan.id);
     await notify(user.tgId, await botText('subscription_active', { until: new Date(updated.subscriptionUntil!).toLocaleDateString('ru-RU'), url: `${config.appUrl}/app` }));
-    await maybeSendGift(updated).catch((e) => console.error('[gifts] maybeSendGift:', e));
+    if (plan.days === 30) await maybeSendGift(updated).catch((e) => console.error('[gifts] maybeSendGift:', e));
   } catch (e) {
     await revertPayment(p.id);
     throw e;

@@ -4,10 +4,12 @@ import {
   bindLoginToken, createLoginToken, upsertTgUser, findUser, getUser, extendSubscription, setSubscription, listRecentUsers, isSubscribed, isAdminTg,
   setBusinessConnection, clearBusinessConnection,
   getPlans, updatePlan, resetPlans, getTraining, addLesson, updateLesson, deleteLesson, getRequiredChannels,
-  aiTokensGet, aiTokensAdd, refundBudgetWindow, settingsGet, settingsSet, manualPaidGrant, giftRetryFailed, type User,
+  aiTokensGet, aiTokensAdd, refundBudgetWindow, settingsGet, settingsSet, manualPaidGrant, adminGrantAtomic, giftRetryFailed, type User,
 } from './db.ts';
 import { onStarsPaid, onOwnerHeartPaid, OWNER_HEART_PAYLOAD, giftEligible, maybeSendGift } from './gifts.ts';
 import { randomToken, safeEqual, sleep } from './util.ts';
+import { handleTaskCallback, handleTaskRejectionText } from './tasks.ts';
+import { handleTaskAi } from './taskAi.ts';
 
 let botUsername = config.botUsername;
 
@@ -706,7 +708,8 @@ async function handleAdminCallback(cb: any): Promise<boolean> {
     if (!u) return answerCb(cbId, 'Пользователь не найден', true).then(() => true);
     const plans = await getPlans();
     if (!plans.some((p) => p.id === planId)) return answerCb(cbId, `Тариф ${planId} не найден`, true).then(() => true);
-    const upd = await extendSubscription(u.id, days, planId);
+    const {user:upd} = await adminGrantAtomic(`callback:${cb.id}`,u,days,planId,days === 30 && giftEligible(u));
+    if (days === 30) await maybeSendGift(upd).catch((e) => console.error('[gifts] admin grant:', e));
     await answerCb(cbId, `✅ ${planId.toUpperCase()} ${days} дн. до ${fmt(upd.subscriptionUntil)}`);
     await sendBotText(upd.tgId, 'active', { until: fmt(upd.subscriptionUntil), url: `${publicUrl()}/app` }).catch(() => {});
     if (upd.tgId != null) {
@@ -916,11 +919,11 @@ async function handleAdmin(chatId: number, text: string, messageId: number): Pro
       return true;
     }
     if (isAdminTg(user.tgId)) { await notify(chatId, 'Администратору подписка не нужна.'); return true; }
-    const result = await manualPaidGrant(`${chatId}:${messageId}`, user.id, days, planId, giftEligible(user));
+    const result = await manualPaidGrant(`${chatId}:${messageId}`, user.id, days, planId, days === 30 && giftEligible(user));
     if (!result.created) { await notify(chatId, 'Это подтверждение уже обработано. Повторного продления нет.'); return true; }
     await notify(chatId, `✅ Оплата подтверждена. ${who(result.user)}: подписка до ${fmt(result.user.subscriptionUntil)} (${planId}).`);
     await sendBotText(result.user.tgId, 'active', {until:fmt(result.user.subscriptionUntil), url:`${config.appUrl}/app`}).catch(() => {});
-    const gift = await maybeSendGift(result.user);
+    const gift = days === 30 ? await maybeSendGift(result.user) : null;
     if (gift === 'sent') await notify(chatId, '🎁 Мишка отправлен.');
     if (gift === 'pending') await notify(chatId, '🎁 Подарок в очереди или требует проверки.');
     if (gift === 'skipped') await notify(chatId, '🎁 Подарок уже учтён либо пользователь исключён/без Telegram.');
@@ -938,7 +941,8 @@ async function handleAdmin(chatId: number, text: string, messageId: number): Pro
         return true;
       }
     }
-    const u = await extendSubscription(user.id, days, planId);
+    const {user:u} = await adminGrantAtomic(`message:${chatId}:${messageId}`,user,days,planId,days === 30 && giftEligible(user));
+    if (days === 30) await maybeSendGift(u).catch((e) => console.error('[gifts] admin grant:', e));
     await notify(chatId, `✅ ${who(u)}: подписка до ${fmt(u.subscriptionUntil)}` + (u.planId ? ` (тариф ${u.planId})` : ''));
     await sendBotText(u.tgId, 'active', { until: fmt(u.subscriptionUntil), url: `${config.appUrl}/app` });
   } else if (cmd === '/granttokens') {
@@ -1093,6 +1097,7 @@ export async function handleUpdate(update: any) {
   const cb = update?.callback_query;
   if (cb) {
     const cbData = String(cb.data || '');
+    if (cbData.startsWith('task:')) { try { await handleTaskCallback(cb); } catch (e:any) { await tg('answerCallbackQuery',{callback_query_id:cb.id,text:'Ошибка обработки',show_alert:true}).catch(() => {}); console.error('[tasks] callback',e); } return; }
     if (config.adminTgId > 0 && cb.from?.id === config.adminTgId && cbData.startsWith('adm:')) {
       try {
         await handleAdminCallback(cb);
@@ -1128,6 +1133,7 @@ export async function handleUpdate(update: any) {
   if (!msg?.text || !msg.from || msg.chat?.type !== 'private') return;
 
   if (config.adminTgId > 0 && msg.from.id === config.adminTgId) {
+    if (await handleTaskRejectionText(msg.chat.id,msg.text)) return;
     // Wizard правки текстов: любое обычное сообщение админа = новый текст сообщения бота.
     if (textWizard.has(msg.chat.id)) {
       try {
@@ -1140,6 +1146,7 @@ export async function handleUpdate(update: any) {
     }
     try {
       if (await handleAdmin(msg.chat.id, msg.text, msg.message_id)) return;
+      if (await handleTaskAi(msg.chat.id, msg.text)) return;
     } catch (e: any) {
       console.error('[bot] admin', e);
       await notify(msg.chat.id, `Ошибка: ${e?.message || e}`);

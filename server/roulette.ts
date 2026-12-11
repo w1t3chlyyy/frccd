@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import {
   consumeBudgetWindow, refundBudgetWindow, getBudgetWindow, settingsGet, settingsSet,
-  getPromocodes, savePromocodes, extendSubscription, getUser, isSubscribed, newId,
+  getPromocodes, savePromocodes, awardRouletteTariff, queuedRewardSources, getUser, newId,
 } from './db.ts';
 import type { PromoCode } from './config.ts';
 import { issueRouletteCode, rouletteNote, verifyRouletteCode, isRouletteNote } from './promoSecurity.ts';
@@ -45,7 +45,7 @@ export interface RoulettePrize {
   /** tariff */
   days?: number;
 }
-export type RoulettePrizeView = RoulettePrize & { status: 'active' | 'used' | 'expired' | 'activated' };
+export type RoulettePrizeView = RoulettePrize & { status: 'active' | 'used' | 'expired' | 'activated' | 'queued' };
 
 export interface SpinResult {
   reels: [SymbolId, SymbolId, SymbolId];
@@ -113,8 +113,9 @@ async function viewPrizes(prizes: RoulettePrize[], userId: string): Promise<Roul
   const needPromos = prizes.some((p) => p.kind === 'discount');
   const promos = needPromos ? await getPromocodes().catch(() => [] as PromoCode[]) : [];
   const now = Date.now();
+  const queued = await queuedRewardSources(userId, prizes.filter(p => p.kind === 'tariff').map(p => `roulette:${p.id}`));
   return prizes.map((p): RoulettePrizeView => {
-    if (p.kind === 'tariff') return { ...p, status: 'activated' };
+    if (p.kind === 'tariff') return { ...p, status: queued.has(`roulette:${p.id}`) ? 'queued' : 'activated' };
     const promo = promos.find((x) => x.code === p.code);
     if (promo && promo.maxUses > 0 && promo.usedCount >= promo.maxUses) return { ...p, status: 'used' };
     if (!promo || !promo.active || !verifyRouletteCode(promo, userId) || (p.expiresAt && Date.parse(p.expiresAt) < now)) return { ...p, status: 'expired' };
@@ -141,6 +142,7 @@ export class RouletteCooldownError extends Error {
 export async function spinRoulette(userId: string): Promise<SpinResult> {
   const gate = await consumeBudgetWindow(cdKey(userId), 1, 1, SPIN_COOLDOWN_MS, true);
   if (!gate.allowed) throw new RouletteCooldownError(new Date(gate.resetAt).toISOString());
+  let mayRefund = true;
   try {
     const win = rnd(10_000) < WIN_CHANCE * 10_000;
     let reels: [SymbolId, SymbolId, SymbolId];
@@ -155,14 +157,17 @@ export async function spinRoulette(userId: string): Promise<SpinResult> {
       } else {
         const u = await getUser(userId);
         if (!u) throw new Error('user not found');
-        // Подписка активна — только добавляем дни и не трогаем текущий тариф (чтобы не понизить его); иначе включаем тариф приза.
-        await extendSubscription(userId, def.days, isSubscribed(u) ? undefined : def.planId);
-        prize = { id: newId(), kind: 'tariff', title: `${def.days} дн. тарифа Start в подарок`, createdAt, days: def.days };
+        // A reward waits behind the active plan and activates when it expires.
+        const prizeId = newId();
+        prize = { id: prizeId, kind: 'tariff', title: `${def.days} дн. тарифа Start в подарок`, createdAt, days: def.days };
+        // Once requested, an ambiguous response may hide a committed reward.
+        mayRefund = false;
+        await awardRouletteTariff(userId, prize, def.planId, def.days);
       }
     } else {
       reels = loseReels();
     }
-    if (prize) {
+    if (prize && prize.kind !== 'tariff') {
       const saved = await settingsGet<{ prizes: RoulettePrize[] }>(key(userId));
       await settingsSet(key(userId), { prizes: [prize, ...(saved?.prizes ?? [])].slice(0, KEEP_PRIZES) });
     }
@@ -170,7 +175,7 @@ export async function spinRoulette(userId: string): Promise<SpinResult> {
     return { reels, win, prize: view, nextSpinAt: new Date(gate.resetAt).toISOString() };
   } catch (e) {
     // Приз не выдан — возвращаем попытку.
-    await refundBudgetWindow(cdKey(userId), 1).catch(() => {});
+    if (mayRefund) await refundBudgetWindow(cdKey(userId), 1).catch(() => {});
     throw e;
   }
 }

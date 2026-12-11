@@ -3,11 +3,12 @@ import { config, loadTokenPacks, type Plan, type PromoCode } from './config.ts';
 import { isAdminInitData } from './webapp.ts';
 import { notify, resolveChannel, tg } from './bot.ts';
 import { botText, botTextsList, saveBotText, BOT_TEXTS } from './botTexts.ts';
-import { adminTopUpStars, giftInfo } from './gifts.ts';
+import { adminTopUpStars, giftInfo, giftEligible, maybeSendGift } from './gifts.ts';
+import { drainBroadcast } from './broadcast.ts';
 import {
   extendSubscription, findUser, getUser, getPlans, getPromocodes, savePromoCode, deletePromoCode, togglePromoCode,
   getTraining, addLesson, updateLesson, deleteLesson, aiTokensGet, aiTokensAdd, refundBudgetWindow,
-  listRecentUsers, resetPlans, setSubscription, updatePlan, getRequiredChannels, setRequiredChannels, type User,
+  listRecentUsers, resetPlans, setSubscription, adminGrantAtomic, updatePlan, getRequiredChannels, setRequiredChannels, broadcastAudienceCount, broadcastCreate, broadcastSummary, listAdminTasks, createTask, setTaskActive, type User,
 } from './db.ts';
 
 /**
@@ -51,6 +52,43 @@ adminRouter.get('/me', h(async (_req, res) => {
   res.json({ ok: true, admin: true, appUrl: config.appUrl });
 }));
 
+adminRouter.get('/tasks', h(async (_req, res) => { res.json({items:await listAdminTasks()}); }));
+adminRouter.post('/tasks/create', h(async (req, res) => {
+  const title = typeof req.body?.title === 'string' ? req.body.title.trim() : '';
+  const description = typeof req.body?.description === 'string' ? req.body.description.trim() : '';
+  const rawUrl = typeof req.body?.url === 'string' ? req.body.url.trim() : '';
+  const rewardPlan = typeof req.body?.rewardPlan === 'string' ? req.body.rewardPlan : '';
+  const rewardDays = Number(req.body?.rewardDays);
+  let url:string|null = null;
+  if (rawUrl) { try { const parsed = new URL(rawUrl); if (parsed.protocol !== 'https:') throw new Error('https'); url = parsed.toString(); } catch { return void res.status(400).json({error:'bad_url',message:'Укажите ссылку HTTPS.'}); } }
+  if (!title || title.length>160 || description.length>2000 || !Number.isInteger(rewardDays) || rewardDays<1 || rewardDays>3650 || !(await getPlans()).some(p => p.id === rewardPlan))
+    return void res.status(400).json({error:'bad_task',message:'Проверьте название, тариф и срок награды.'});
+  res.json({item:await createTask({title,description,url,rewardPlan,rewardDays})});
+}));
+adminRouter.post('/tasks/active', h(async (req, res) => {
+  const id = typeof req.body?.id === 'string' ? req.body.id : '';
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) || typeof req.body?.active !== 'boolean') return void res.status(400).json({error:'bad_task'});
+  res.json({item:await setTaskActive(id,req.body.active)});
+}));
+
+adminRouter.get('/broadcast/audience', h(async (_req, res) => {
+  res.json({ total: await broadcastAudienceCount() });
+}));
+adminRouter.post('/broadcast/start', h(async (req, res) => {
+  const id = typeof req.body?.id === 'string' ? req.body.id : '';
+  const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) || !text || text.length > 4000)
+    return void res.status(400).json({error:'invalid_broadcast',message:'Введите текст до 4000 символов.'});
+  const result = await broadcastCreate(id,text);
+  // A bounded batch runs now; the scheduled worker continues the remaining queue.
+  await drainBroadcast().catch(e => console.error('[broadcast] start:',e));
+  res.json({ ...result, status: await broadcastSummary(id) });
+}));
+adminRouter.get('/broadcast/:id', h(async (req, res) => {
+  if (!/^[0-9a-f-]{36}$/i.test(req.params.id)) return void res.status(400).json({error:'invalid_broadcast'});
+  res.json({status:await broadcastSummary(req.params.id)});
+}));
+
 adminRouter.get('/users', h(async (req, res) => {
   const limit = Math.min(Number(req.query.limit) || 100, 200);
   const users = await listRecentUsers(limit);
@@ -81,7 +119,10 @@ adminRouter.post('/grant', h(async (req, res) => {
   if (!user) {
     return void res.status(404).json({ error: 'user_not_found', message: 'Пользователь не найден — пусть сначала войдёт в кабинет (Telegram или код с почты).' });
   }
-  const updated = await extendSubscription(user.id, days, planId);
+  const requestId = typeof req.body?.requestId === 'string' ? req.body.requestId : '';
+  if (!/^[0-9a-f-]{36}$/i.test(requestId)) return void res.status(400).json({error:'bad_request_id'});
+  const {user:updated} = await adminGrantAtomic(`miniapp:${requestId}`,user,days,planId,days === 30 && giftEligible(user));
+  if (days === 30) await maybeSendGift(updated).catch((e) => console.error('[gifts] admin grant:', e));
   const balance = await aiTokensGet(updated.id).catch(() => 0);
   try {
     // У email-аккаунта (tgId = null) уведомление в Telegram не уйдёт — notify молча пропустит.

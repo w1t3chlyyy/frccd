@@ -13,6 +13,13 @@ export function buildApp() {
   app.disable('x-powered-by');
   app.use(securityHeaders);
 
+  // Preview must not contact real users, payment providers, Telegram or the production DB.
+  // Until a separate test environment is provisioned, all server endpoints are disabled.
+  if (process.env.VERCEL_ENV === 'preview') {
+    app.use((_req, res) => { res.status(503).json({ error: 'preview_isolated', message: 'Функции сервера отключены в изолированном превью.' }); });
+    return app;
+  }
+
   // Vercel может уже прочитать тело запроса сам; тогда повторно парсить поток нельзя (иначе 500).
   app.use((req, _res, next) => {
     try {
@@ -23,6 +30,8 @@ export function buildApp() {
       next(Object.assign(e as Error, { type: 'entity.parse.failed' }));
     }
   });
+  // Screenshots are base64 JSON; the binary limit is enforced in the handler.
+  app.use('/api/tasks', express.json({ limit: '3mb' }));
   // /api/app/demo принимает страницу видеообзора (до 1,2 МБ) — свой лимит тела, до общего парсера.
   app.use('/api/app/demo', express.json({ limit: '1500kb' }));
   // /api/app/ai принимает правки HTML (до 34К+ символов в UTF-8) и до 3 картинок base64.

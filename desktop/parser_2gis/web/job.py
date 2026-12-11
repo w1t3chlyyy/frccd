@@ -112,7 +112,8 @@ class ParseJob:
     def start(self, config: Configuration, urls: list[str],
               labels: Optional[dict[str, str]] = None,
               require_license: bool = True,
-              save_history: bool = True) -> None:
+              save_history: bool = True,
+              parse_slot: Optional[dict[str, Any]] = None) -> None:
         with self._lock:
             if self.running:
                 raise RuntimeError('Парсинг уже запущен')
@@ -123,7 +124,7 @@ class ParseJob:
             self.collector = CollectorWriter(config.writer, require_license=require_license, max_docs=config.parser.max_records)
 
         self._urls = list(urls)
-        self._thread = threading.Thread(target=self._run, args=(config, urls, labels or {}, require_license, save_history),
+        self._thread = threading.Thread(target=self._run, args=(config, urls, labels or {}, require_license, save_history, parse_slot),
                                         daemon=True)
         self._thread.start()
 
@@ -324,7 +325,8 @@ class ParseJob:
     def _run(self, config: Configuration, urls: list[str],
              labels: Optional[dict[str, str]] = None,
              require_license: bool = True,
-             save_history: bool = True) -> None:
+             save_history: bool = True,
+             parse_slot: Optional[dict[str, Any]] = None) -> None:
         labels = labels or {}
         handler = _ListLogHandler(self.logs)
         logger.addHandler(handler)
@@ -394,6 +396,11 @@ class ParseJob:
                 logger.error('Ошибка во время работы парсера.', exc_info=True)
         finally:
             self._parser = None
+            if parse_slot:
+                try:
+                    fracs_license.finish_parse_slot(parse_slot, self.status == 'done' and self.count > 0)
+                except Exception:
+                    logger.error('Не удалось сообщить результат парсинга серверу.', exc_info=True)
             # Persist whatever was collected — full run, partial stop, or a crash
             # mid-run — so records survive reloads and aren't lost on Stop/error.
             if save_history and self.status in ('done', 'stopped', 'error') and self.collector and self.collector.docs:

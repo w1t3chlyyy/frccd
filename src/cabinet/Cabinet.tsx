@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Database, Gift, Loader2, LogOut, Map, Send } from 'lucide-react';
+import { ArrowLeft, ClipboardList, Database, Gift, Loader2, LogOut, Map, Send } from 'lucide-react';
 import { api } from './api';
 import AppPanel from './gis/AppPanel';
 import BasePanel from './gis/BasePanel';
 import PlansModal from './PlansModal';
 import Roulette from './Roulette';
+import Tasks from './Tasks';
 import AsciiFlower from './AsciiFlower';
 import type { AppConfig, Me } from './types';
 
@@ -286,10 +287,10 @@ export default function Cabinet() {
   // Кнопка «Открыть базу» в боте ведёт на /app?tab=base — открываем сразу Базу.
   // ВАЖНО: хук объявлен до любых условных return, иначе число хуков
   // меняется между рендерами → React error #310.
-  const [tab, setTab] = useState<'app' | 'base' | 'bonus'>(() => {
+  const [tab, setTab] = useState<'app' | 'base' | 'bonus' | 'tasks'>(() => {
     const p = new URLSearchParams(window.location.search);
     const t = p.get('tab');
-    if (t === 'base' || t === 'bonus') {
+    if (t === 'base' || t === 'bonus' || t === 'tasks') {
       p.delete('tab');
       const rest = p.toString();
       window.history.replaceState({}, '', '/app' + (rest ? `?${rest}` : ''));
@@ -414,22 +415,23 @@ export default function Cabinet() {
         <div className="flex gap-1 mb-8 border-b border-[rgba(255,255,255,0.08)] overflow-x-auto">
           <button
             onClick={() => setTab('app')}
-            className={`px-4 py-3 -mb-px text-[13px] font-medium flex items-center gap-2 border-b-2 whitespace-nowrap transition-colors cursor-pointer ${tab === 'app' ? 'border-[#F26522] text-white' : 'border-transparent text-[#888888] hover:text-white'}`}
+            className={`px-2 sm:px-4 py-3 -mb-px text-[13px] font-medium flex items-center gap-2 border-b-2 whitespace-nowrap transition-colors cursor-pointer ${tab === 'app' ? 'border-[#F26522] text-white' : 'border-transparent text-[#888888] hover:text-white'}`}
           >
             <Map className="w-4 h-4" /> Программа
           </button>
           <button
             onClick={() => setTab('base')}
-            className={`px-4 py-3 -mb-px text-[13px] font-medium flex items-center gap-2 border-b-2 whitespace-nowrap transition-colors cursor-pointer ${tab === 'base' ? 'border-[#F26522] text-white' : 'border-transparent text-[#888888] hover:text-white'}`}
+            className={`px-2 sm:px-4 py-3 -mb-px text-[13px] font-medium flex items-center gap-2 border-b-2 whitespace-nowrap transition-colors cursor-pointer ${tab === 'base' ? 'border-[#F26522] text-white' : 'border-transparent text-[#888888] hover:text-white'}`}
           >
             <Database className="w-4 h-4" /> База
           </button>
           <button
             onClick={() => setTab('bonus')}
-            className={`px-4 py-3 -mb-px text-[13px] font-medium flex items-center gap-2 border-b-2 whitespace-nowrap transition-colors cursor-pointer ${tab === 'bonus' ? 'border-[#F26522] text-white' : 'border-transparent text-[#888888] hover:text-white'}`}
+            className={`px-2 sm:px-4 py-3 -mb-px text-[13px] font-medium flex items-center gap-2 border-b-2 whitespace-nowrap transition-colors cursor-pointer ${tab === 'bonus' ? 'border-[#F26522] text-white' : 'border-transparent text-[#888888] hover:text-white'}`}
           >
             <Gift className="w-4 h-4" /> Бонусы
           </button>
+          <button onClick={() => setTab('tasks')} className={`px-2 sm:px-4 py-3 -mb-px text-[13px] font-medium flex items-center gap-2 border-b-2 whitespace-nowrap transition-colors cursor-pointer ${tab === 'tasks' ? 'border-[#F26522] text-white' : 'border-transparent text-[#888888] hover:text-white'}`}><ClipboardList className="w-4 h-4" /> Задания</button>
         </div>
 
         {/* Главная карточка */}
@@ -439,7 +441,7 @@ export default function Cabinet() {
               <Loader2 className="w-4 h-4 animate-spin text-[#F26522]" /> Ждём подтверждения оплаты…
             </p>
           )}
-          {tab === 'bonus' ? (
+          {tab === 'tasks' ? <Tasks /> : tab === 'bonus' ? (
             <Roulette
               onSubscriptionChanged={() => { refresh().catch(() => {}); }}
               onUsePromo={(code) => { setPlansPromo(code); setPlansOpen(true); }}

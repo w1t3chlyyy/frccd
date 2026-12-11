@@ -332,10 +332,12 @@ def create_app():
                 'message': cooldown.get('message', 'Повторный парсинг доступен через 6 часов.'),
             }), int(cooldown.get('status', 429))
         try:
-            job.start(config, urls, _labels_from_request(data))
+            job.start(config, urls, _labels_from_request(data), parse_slot=cooldown)
         except RuntimeError as e:
+            fracs_license.finish_parse_slot(cooldown, False)
             return jsonify({'ok': False, 'error': str(e)}), 409
         except Exception as e:
+            fracs_license.finish_parse_slot(cooldown, False)
             logger.error('Не удалось запустить парсинг: %s', e)
             return jsonify({'ok': False, 'error': str(e)}), 400
         return jsonify({'ok': True})

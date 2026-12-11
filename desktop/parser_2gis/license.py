@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 from datetime import datetime, timezone
+import errno
 import hashlib
 import json
 import os
@@ -261,8 +262,9 @@ def check(force: bool = False) -> dict:
                         'signed_payload': res.get('_signed_payload'),
                         'sig': res.get('_sig'),
                     }
-                    if 'last_parse_at' in data:
-                        saved['last_parse_at'] = data['last_parse_at']
+                    for field in ('last_parse_at', 'pending_parse_finishes', 'active_parse_slot'):
+                        if field in data:
+                            saved[field] = data[field]
                     _save(saved)
                     state.update(
                         ok=True,
@@ -365,21 +367,94 @@ def activate(key: str) -> dict:
                           latest_version=res.get('latest_version') or res.get('latestVersion') or '',
                           download_url=_abs_download_url(res.get('download_url')))
         return result
-    _save({
+    saved = {
         'key': key,
         'checked_at': now,
         'signed_payload': res.get('_signed_payload'),
         'sig': res.get('_sig'),
-    })
+    }
+    previous = _load()
+    if previous.get('key') == key:
+        for field in ('last_parse_at', 'pending_parse_finishes', 'active_parse_slot'):
+            if field in previous:
+                saved[field] = previous[field]
+    _save(saved)
     with _lock:
         _cache.update(at=0.0, state=None)
     return check(force=True)
+
+
+def _flush_parse_finishes() -> None:
+    """Retry outcomes which could not be reported while the app was offline."""
+    data = _load()
+    key, site = data.get('key'), _site()
+    pending = data.get('pending_parse_finishes') or []
+    if not key or not site or not isinstance(pending, list):
+        return
+    still_pending = []
+    for item in pending:
+        try:
+            r = requests.post(site + '/api/app/parse-finish', json={'key': key, **item}, timeout=8)
+            # Timeouts, rate limits and server errors are transient.  Never drop
+            # an unreported outcome merely because the server throttled us.
+            if r.status_code == 429 or r.status_code >= 500:
+                still_pending.append(item)
+        except requests.RequestException:
+            still_pending.append(item)
+    latest = _load()
+    latest['pending_parse_finishes'] = still_pending
+    _save(latest)
+
+
+def finish_parse_slot(slot: dict, success: bool) -> None:
+    """Release an unsuccessful reservation; a successful run retains the 6h limit."""
+    if not slot:
+        return
+    data = _load()
+    active = data.get('active_parse_slot') or {}
+    if active.get('slot', {}).get('_local_slot_at') == slot.get('_local_slot_at'):
+        data.pop('active_parse_slot', None)
+    if not success and data.get('last_parse_at') == slot.get('_local_slot_at'):
+        previous = slot.get('_previous_parse_at')
+        if previous is None:
+            data.pop('last_parse_at', None)
+        else:
+            data['last_parse_at'] = previous
+    run_id = slot.get('runId')
+    if not run_id:
+        _save(data)
+        return
+    item = {'runId': run_id, 'success': bool(success)}
+    pending = data.get('pending_parse_finishes') or []
+    pending.append(item)
+    data['pending_parse_finishes'] = pending
+    _save(data)
+    _flush_parse_finishes()
+
+
+def _recover_abandoned_parse() -> None:
+    """A previous app process died before reporting an outcome."""
+    active = _load().get('active_parse_slot')
+    if not isinstance(active, dict) or not isinstance(active.get('slot'), dict):
+        return
+    pid = active.get('pid')
+    if not isinstance(pid, int) or pid <= 0 or pid == os.getpid():
+        return
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        finish_parse_slot(active['slot'], False)
+    except OSError as exc:
+        if exc.errno == errno.ESRCH:
+            finish_parse_slot(active['slot'], False)
 
 
 def claim_parse_slot() -> dict:
     """Reserve a subscribed Maps parse slot across the website and desktop app."""
     site = _site()
     key = _load().get('key')
+    _recover_abandoned_parse()
+    _flush_parse_finishes()
     if not site or not key:
         return {
             'ok': False,
@@ -401,7 +476,11 @@ def claim_parse_slot() -> dict:
         result['status'] = response.status_code
         if result.get('ok'):
             data = _load()
-            data['last_parse_at'] = time.time()
+            stamp = time.time()
+            result['_previous_parse_at'] = data.get('last_parse_at')
+            result['_local_slot_at'] = stamp
+            data['last_parse_at'] = stamp
+            data['active_parse_slot'] = {'pid': os.getpid(), 'slot': dict(result)}
             _save(data)
         return result
     except requests.RequestException:
@@ -420,9 +499,12 @@ def claim_parse_slot() -> dict:
                     'message': 'Следующий парсинг будет доступен через 6 часов после предыдущего запуска.',
                     'status': 429,
                 }
+            previous = data.get('last_parse_at')
             data['last_parse_at'] = now
+            result = {'ok': True, 'offline': True, 'status': 200, '_local_slot_at': now, '_previous_parse_at': previous}
+            data['active_parse_slot'] = {'pid': os.getpid(), 'slot': dict(result)}
             _save(data)
-            return {'ok': True, 'offline': True, 'status': 200}
+            return result
         return {
             'ok': False,
             'error': 'offline',

@@ -41,6 +41,24 @@
     return data;
   }
 
+  // Keep the same id across refresh/network retries. A response may be lost after
+  // the server has committed the action; a fresh id would duplicate it.
+  var localOps = {};
+  function operationId(kind, input) {
+    var key = 'fracs-admin-op:' + kind + ':' + JSON.stringify(input);
+    var id = localOps[key];
+    try { id = localStorage.getItem(key) || id; } catch (_) {}
+    if (!id) {
+      id = crypto.randomUUID(); localOps[key] = id;
+      try { localStorage.setItem(key, id); } catch (_) {}
+    }
+    return { key:key, id:id };
+  }
+  function operationDone(op) {
+    delete localOps[op.key];
+    try { localStorage.removeItem(op.key); } catch (_) {}
+  }
+
   // Табы
   var tabs = Array.prototype.slice.call(document.querySelectorAll('.tab'));
   var panels = Array.prototype.slice.call(document.querySelectorAll('.panel'));
@@ -67,6 +85,8 @@
     sel.innerHTML = PLANS.map(function (p) {
       return '<option value="' + esc(p.id) + '">' + esc(p.title) + ' — ' + p.priceRub.toLocaleString('ru-RU') + ' ₽</option>';
     }).join('');
+    var taskPlan = document.getElementById('task-plan');
+    if (taskPlan) taskPlan.innerHTML = PLANS.map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(p.title) + '</option>'; }).join('');
     renderPlans();
   }
   function renderPlans() {
@@ -180,7 +200,9 @@
     b.disabled = true;
     try {
       if (b.dataset.act === 'g') {
-        var data = await api('/grant', { id: uid, days: Number(b.dataset.days), planId: b.dataset.plan });
+        var grantBody = { id: uid, days: Number(b.dataset.days), planId: b.dataset.plan };
+        var grantOp = operationId('grant', grantBody); grantBody.requestId = grantOp.id;
+        var data = await api('/grant', grantBody); operationDone(grantOp);
         if (idx >= 0) USERS[idx] = data.user;
         renderUsers();
         toast('Выдано ' + b.dataset.plan.toUpperCase() + ' ' + b.dataset.days + ' дн.');
@@ -213,7 +235,8 @@
     var b = this; b.disabled = true;
     try {
       var body = isEmail ? { email: who.toLowerCase(), days: days, planId: planId } : { tgId: Number(who), days: days, planId: planId };
-      var data = await api('/grant', body);
+      var grantOp = operationId('grant', body); body.requestId = grantOp.id;
+      var data = await api('/grant', body); operationDone(grantOp);
       var idx = USERS.findIndex(function (u) { return u.id === data.user.id; });
       if (idx >= 0) USERS[idx] = data.user; else await loadUsers();
       renderUsers();
@@ -492,9 +515,13 @@
     var pend = d.pending || [];
     document.getElementById('st-pending').innerHTML = pend.length
       ? pend.map(function (p) {
-          return '<div class="card" style="margin-bottom:8px"><b>' + esc(p.name || 'без имени') + '</b> · tgId ' + esc(p.tgId) + ' — ждёт пополнения баланса</div>';
+          return '<div class="card" style="margin-bottom:8px"><b>' + esc(p.name || 'без имени') + '</b> · tgId ' + esc(p.tgId) + ' — ожидает отправки</div>';
         }).join('')
-      : '<div style="color:var(--muted);font-size:13px">Очередь пуста — звёзд хватает на подарки.</div>';
+      : '<div style="color:var(--muted);font-size:13px">Очередь пуста.</div>';
+    var attention = d.attention || [];
+    document.getElementById('st-attention').innerHTML = attention.length
+      ? attention.map(function(p) { return '<div class="card" style="margin-bottom:8px"><b>' + esc(p.name || 'без имени') + '</b> · tgId ' + esc(p.tg_id) + ' · ' + esc(p.status) + '<br>' + esc(p.last_error || 'Проверьте результат отправки в Telegram. Не повторяйте вслепую.') + '</div>'; }).join('')
+      : '<div style="color:var(--muted);font-size:13px">Нет подарков, требующих проверки.</div>';
     document.getElementById('st-stats').textContent =
       'Подарено: ' + (d.sentCount || 0) + ' · В очереди: ' + pend.length + ' · Баланс: ' + (d.balance || 0) + '⭐';
   }
@@ -584,6 +611,53 @@
       }
     } catch (err) { toast(err.message, true); }
     finally { b.disabled = false; }
+  });
+
+  /* ── Tasks ── */
+  async function loadTasks() {
+    var box = document.getElementById('task-list');
+    try {
+      var data = await api('/tasks');
+      box.innerHTML = (data.items || []).map(function (t) {
+        return '<div class="card" style="margin-top:8px"><strong>' + esc(t.title) + '</strong><p style="color:var(--muted);font-size:13px">' + esc(t.reward_days) + ' дн. ' + esc(t.reward_plan) + (t.active ? ' · активно' : ' · скрыто') + '</p><button class="btn sm" data-task-id="' + esc(t.id) + '" data-active="' + (t.active ? 'false' : 'true') + '">' + (t.active ? 'Скрыть' : 'Включить') + '</button></div>';
+      }).join('') || '<div class="empty">Заданий пока нет.</div>';
+    } catch (err) { box.textContent = err.message; }
+  }
+  document.querySelector('[data-tab="tasks"]').addEventListener('click', loadTasks);
+  document.getElementById('task-create').addEventListener('click', async function () {
+    var button = this;
+    var body = { title:document.getElementById('task-title').value, description:document.getElementById('task-description').value, url:document.getElementById('task-url').value, rewardPlan:document.getElementById('task-plan').value, rewardDays:Number(document.getElementById('task-days').value) };
+    button.disabled = true;
+    try { await api('/tasks/create',body); document.getElementById('task-title').value=''; document.getElementById('task-description').value=''; document.getElementById('task-url').value=''; await loadTasks(); toast('Задание создано'); }
+    catch (err) { toast(err.message,true); } finally { button.disabled=false; }
+  });
+  document.getElementById('task-list').addEventListener('click', async function (e) {
+    var b=e.target.closest('[data-task-id]'); if (!b) return; b.disabled=true;
+    try { await api('/tasks/active',{id:b.dataset.taskId,active:b.dataset.active==='true'}); await loadTasks(); } catch(err) { toast(err.message,true); b.disabled=false; }
+  });
+
+  /* ── Telegram broadcast: an explicit confirmation is required for every new message. ── */
+  async function bcAudience() {
+    try { var d = await api('/broadcast/audience'); document.getElementById('bc-audience').textContent = String(d.total); }
+    catch (err) { document.getElementById('bc-audience').textContent = 'не удалось узнать'; }
+  }
+  var bcTab = document.querySelector('[data-tab="broadcast"]');
+  if (bcTab) bcTab.addEventListener('click', bcAudience);
+  document.getElementById('bc-send').addEventListener('click', async function () {
+    var button = this; var text = document.getElementById('bc-text').value.trim();
+    if (!text || text.length > 4000) return toast('Введите текст до 4000 символов.', true);
+    button.disabled = true;
+    try {
+      var count = (await api('/broadcast/audience')).total;
+      if (!confirm('Отправить сообщение через Telegram-бота?\nВозможных получателей: ' + count + '\n\n' + text)) return;
+      var bcOp = operationId('broadcast', text);
+      var result = await api('/broadcast/start', {id:bcOp.id,text:text}); operationDone(bcOp);
+      var st = result.status || {};
+      document.getElementById('bc-status').textContent = 'В очереди: ' + (st.pending || 0) + ' · Отправлено: ' + (st.sent || 0) + ' · Ошибки: ' + (st.failed || 0) + ' · Требуют проверки: ' + ((st.sending || 0)+(st.uncertain || 0)) + '. Очередь продолжит обрабатываться автоматически.';
+      document.getElementById('bc-text').value = '';
+      toast('Рассылка добавлена в очередь');
+    } catch (err) { toast(err.message, true); }
+    finally { button.disabled = false; }
   });
 
   /* ── старт ── */

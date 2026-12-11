@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { Router, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
 import { config, loadTokenPacks } from './config.ts';
-import { getUser, isAdminTg, getActiveFeatures, getTraining, isSubscribed, rateLimit, consumeBudgetWindow, getBudgetWindow, refundBudgetWindow, aiUsageToday, aiUsageAdd, aiTokensGet, aiTokensSpend, demoCreate, demoGet, demoCounts, cardSave, cardList, cardGet, cardDelete, cardSetPostcard, getBusinessConnection } from './db.ts';
+import { getUser, isAdminTg, getActiveFeatures, getTraining, isSubscribed, rateLimit, consumeBudgetWindow, getBudgetWindow, refundBudgetWindow, aiUsageToday, aiUsageAdd, aiTokensGet, aiTokensSpend, demoCreate, demoGet, demoCounts, cardSave, cardList, cardGet, cardDelete, cardSetPostcard, getBusinessConnection, claimParseSlot, finishParseSlot } from './db.ts';
 import { requireAuth } from './auth.ts';
 import { searchTg } from './providers.ts';
 import { cleanText } from './util.ts';
@@ -199,15 +199,21 @@ appRouter.post('/parse-start', h(async (req, res) => {
   if (!(await checkChannelSubs(user.tgId))) return void res.status(403).json({ ok: false, error: 'channels_required', message: 'Подпишитесь на обязательные каналы в боте Fracs.' });
   const feats = await getActiveFeatures(user);
   if (!feats.includes('cards')) return void res.status(403).json({ ok: false, error: 'plan', message: 'Парсинг карт доступен с тарифа Start.' });
-  // Лимит «раз в 6 часов» не действует для админа (ADMIN_TG_ID).
-  if (user.tgId !== config.adminTgId && !(await rateLimit(`maps-cooldown:${user.id}`, 1, 6 * 60 * 60_000))) {
-    return void res.status(429).json({
-      ok: false,
-      error: 'cooldown',
-      message: 'Следующий парсинг будет доступен через 6 часов после предыдущего запуска.',
-    });
+  // A per-run ID prevents an old completion from releasing a newer reservation.
+  const runId = isAdminTg(user.tgId) ? null : crypto.randomUUID();
+  if (runId && !(await claimParseSlot(user.id, runId))) {
+    return void res.status(429).json({ ok:false, error:'cooldown', message:'Следующий парсинг будет доступен через 6 часов после предыдущего запуска.' });
   }
-  res.json({ ok: true });
+  res.json({ ok:true, runId });
+}));
+
+appRouter.post('/parse-finish', h(async (req, res) => {
+  const uid = parseKey(req.body?.key);
+  if (!uid || !(await getUser(uid))) return void res.status(401).json({ok:false,error:'invalid'});
+  const runId = typeof req.body?.runId === 'string' ? req.body.runId : '';
+  const outcome = req.body?.success;
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(runId) || typeof outcome !== 'boolean') return void res.status(400).json({ok:false,error:'bad_run'});
+  res.json({ok:await finishParseSlot(uid,runId,outcome)});
 }));
 
 /** Telegram-поиск для программы: ключ лицензии вместо cookie. */

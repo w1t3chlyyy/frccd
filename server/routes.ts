@@ -14,6 +14,8 @@ import { createPayment, handleCryptoBotWebhook, handleXRocketWebhook, type Payme
 import { cronHandler } from './cron.ts';
 import { rouletteState, spinRoulette, RouletteCooldownError } from './roulette.ts';
 import { cleanText, norm } from './util.ts';
+import { listTasksForUser, saveTaskSubmission, claimParseSlot, finishParseSlot } from './db.ts';
+import { drainTaskNotifications } from './tasks.ts';
 
 export const api = Router();
 
@@ -47,6 +49,27 @@ function trialOptions(body: any) {
 }
 
 api.use('/auth', authRouter);
+
+api.get('/tasks', requireAuth, h(async (req, res) => {
+  res.json({ items: await listTasksForUser(req.user!.id) });
+}));
+api.post('/tasks/:id/submissions', requireAuth, h(async (req, res) => {
+  const id = req.params.id;
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return void res.status(400).json({error:'bad_task'});
+  if (!config.botToken || !config.adminTgId) return void res.status(503).json({error:'review_unavailable',message:'Проверка временно недоступна.'});
+  if (!(await rateLimit(`task-submit:${req.user!.id}`,10,60*60_000,true))) return void res.status(429).json({error:'rate_limited',message:'Слишком много попыток. Попробуйте позже.'});
+  const caption = typeof req.body?.caption === 'string' ? req.body.caption.trim() : '';
+  const raw = typeof req.body?.screenshot === 'string' ? req.body.screenshot : '';
+  const match = raw.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/]+={0,2})$/);
+  if (!caption || caption.length>1000 || !match || match[2].length > 2_800_000) return void res.status(400).json({error:'invalid_submission',message:'Нужны подпись и PNG, JPG или WebP до 2 МБ.'});
+  const image = Buffer.from(match[2],'base64'); const mime = match[1];
+  const valid = mime==='image/png' ? image.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])) : mime==='image/jpeg' ? image[0]===0xff && image[1]===0xd8 && image[2]===0xff : image.subarray(0,4).toString()==='RIFF' && image.subarray(8,12).toString()==='WEBP';
+  if (!valid || image.length>2*1024*1024) return void res.status(400).json({error:'invalid_image',message:'Неподдерживаемый или слишком большой файл.'});
+  try { await saveTaskSubmission(req.user!.id,id,caption,image,mime); }
+  catch (e:any) { if (String(e?.message).includes('already submitted')) return void res.status(409).json({error:'already_submitted',message:'Задание уже отправлено или одобрено.'}); throw e; }
+  await drainTaskNotifications().catch(e => console.error('[tasks] send:',e));
+  res.json({ok:true});
+}));
 
 api.get('/health', h(async (_req, res) => {
   res.json({ ok: true, db: await ping().catch(() => false) });
@@ -139,7 +162,6 @@ const MASK = '•••';
 const MAPS_DOMAINS = new Set(['ru', 'kz', 'by', 'az', 'kg', 'uz', 'cz', 'eg', 'it', 'sa', 'com.cy', 'ae', 'cl', 'qa', 'om', 'bh', 'kw', 'iq']);
 const maskPhone = (p: string | null) => (p ? p.slice(0, 7) + '•••-••-' + p.slice(-2) : null);
 const maskStart = (s: string, keep = 3) => s.slice(0, keep) + MASK;
-const parseCooldownMs = 6 * 60 * 60_000;
 
 interface TrialTicket {
   userId: string;
@@ -253,9 +275,11 @@ api.post('/search/maps', requireAuth, h(async (req, res) => {
     const feats = await getActiveFeatures(req.user!);
     if (!feats.includes('cards')) return void res.status(403).json({ error: 'plan', message: 'Парсинг карт недоступен на вашем тарифе.' });
   }
-  if (subscribed && !(await rateLimit(`maps-cooldown:${req.user!.id}`, 1, parseCooldownMs))) {
+  const parseRunId = subscribed ? crypto.randomUUID() : null;
+  if (parseRunId && !(await claimParseSlot(req.user!.id, parseRunId))) {
     return void res.status(429).json({ error: 'cooldown', message: 'Следующий парсинг будет доступен через 6 часов после предыдущего запуска.' });
   }
+  let savedRows = false;
   try {
     const result = await searchMaps(niche, city, true);
     const stats = { ...result.stats };
@@ -267,8 +291,13 @@ api.post('/search/maps', requireAuth, h(async (req, res) => {
     };
     if (!subscribed && rec.rowsTotal > 0 && !(await claimTrial(req.user!.id, 'maps'))) return void trialUsed(res);
     await insertSearch(rec);
+    savedRows = rec.rowsTotal > 0;
+    if (parseRunId) await finishParseSlot(req.user!.id, parseRunId, rec.rowsTotal > 0);
     res.json(view(rec, req.user!));
   } catch (e: any) {
+    // An error while acknowledging a successful, saved search must not release
+    // the slot: the first acknowledgement may already have committed.
+    if (parseRunId && !savedRows) await finishParseSlot(req.user!.id, parseRunId, false).catch(e => console.error('[maps] release slot:', e));
     console.error('[maps]', e);
     res.status(502).json({ error: 'provider', message: 'Не удалось получить данные. Попробуйте позже или измените запрос.' });
   }

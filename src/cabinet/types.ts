@@ -43,7 +43,7 @@ export interface RoulettePrize {
   kind: 'discount' | 'tariff';
   title: string;
   createdAt: string;
-  status: 'active' | 'used' | 'expired' | 'activated';
+  status: 'active' | 'used' | 'expired' | 'activated' | 'queued';
   code?: string;
   percent?: number;
   expiresAt?: string;
