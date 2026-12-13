@@ -1,6 +1,6 @@
 "use client"
 
-import HalftoneWordmarkFooter, { FooterColumn } from "@/components/ui/halftone-wordmark-footer"
+import HalftoneWordmarkFooter, { FooterColumn } from "./ui/halftone-wordmark-footer"
 
 // Твои колонки со ссылками
 const BRAND_COLUMNS: FooterColumn[] = [
