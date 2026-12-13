@@ -31,48 +31,53 @@ const Eyebrow = ({ children }: { children: React.ReactNode }) => (
   </p>
 );
 
-const SectionHead = ({ eyebrow, line1, line2, aside }: { eyebrow: string; line1: string; line2: string; aside?: string }) => (
-  <div className="mb-14 sm:mb-20 flex flex-col lg:flex-row lg:items-end justify-between gap-8">
+/** Заголовок секции: первая строка белая, вторая оранжевая; справа — пояснение. */
+const SectionHead = ({ eyebrow, line1, line2, aside, children }: { eyebrow: string; line1: string; line2: string; aside?: string; children?: React.ReactNode }) => (
+  <div className="mb-10 lg:mb-14 grid grid-cols-1 gap-6 lg:grid-cols-[1fr_auto] lg:items-end">
     <div>
       <Eyebrow>{eyebrow}</Eyebrow>
-      <h2 className="mt-4 font-heading font-medium tracking-[-0.03em] text-white text-3xl sm:text-4xl lg:text-5xl">
-        {line1} <span className="font-serif italic font-normal text-[#F26522]">{line2}</span>
+      <h2 className="font-heading font-medium mt-5 text-white">
+        {line1}
+        <br />
+        <span className="text-[#F26522]">{line2}</span>
       </h2>
     </div>
-    {aside && <p className="max-w-md text-[15px] sm:text-[16px] text-[#8a8a8a] leading-relaxed">{aside}</p>}
+    {children ?? (aside && <p className="max-w-[26rem] text-[15px] leading-relaxed text-[#8a8a8a]">{aside}</p>)}
   </div>
 );
 
-/* ───────── 01 Источники ───────── */
+/* ───────── 1. Источники ───────── */
 
-const SOURCES = [
+type Row = { title: string; meta: string; hidden: string };
+
+const SOURCES: { icon: React.ElementType; tag: string; badge: string; title: string; text: string; rows: Row[]; cta: string; dark: boolean }[] = [
   {
-    num: '01',
+    icon: MapPin,
     tag: 'Карты 2ГИС',
-    title: 'Компании без сайта',
-    desc: 'Организации с заполненным профилем, адресом и телефоном, но без сайта. Им уже нужны клиенты — предложите сайт, рекламу или продвижение.',
-    stat: '150 000+',
-    statLabel: 'компаний в базе',
-    img: IMG.maps,
+    badge: 'без сайта',
+    title: 'Компании, которым нужен сайт',
+    text: 'Название, адрес, телефон, рейтинг и ссылка на карточку.',
+    rows: [
+      { title: 'Автосервис «Мотор»', meta: 'Казань · ★ 4.7', hidden: '+7 843 ••• •• ••' },
+      { title: 'Стоматология «Дента+»', meta: 'Казань · ★ 4.9', hidden: '+7 843 ••• •• ••' },
+      { title: 'Клининг «Чисто»', meta: 'Казань · ★ 4.5', hidden: '+7 987 ••• •• ••' },
+    ],
+    cta: 'Найти компании',
+    dark: false,
   },
   {
-    num: '02',
-    tag: 'Telegram',
-    title: 'Заявки из 350+ чатов',
-    desc: 'Живые сообщения людей, которые прямо сейчас ищут разработчика, дизайнера или маркетолога. Фильтруем по ключевым словам и минус-словам.',
-    stat: '2 400+',
-    statLabel: 'сообщений в день',
-    img: IMG.tg,
-  },
-  {
-    num: '03',
-    tag: 'Авито',
-    title: 'Исполнители и заказчики',
-    desc: 'Контакты специалистов и компаний с открытыми номерами телефонов. Готовая база для B2B-предложений и холодного обзвона.',
-    stat: 'Скоро',
-    statLabel: 'в разработке',
-    img: IMG.shop,
-    soon: true,
+    icon: Send,
+    tag: 'Telegram-чаты',
+    badge: 'за 1–3 дня',
+    title: 'Люди, которые ищут вас сейчас',
+    text: 'Автор, чат, текст сообщения и ссылка, чтобы написать.',
+    rows: [
+      { title: '«Нужен сайт для салона, кто делает?»', meta: 'Бизнес Казань · 2 ч назад', hidden: '@user_••••' },
+      { title: '«Ищу бухгалтера на ИП, недорого»', meta: 'Предприниматели РТ · 5 ч', hidden: '@user_••••' },
+      { title: '«Посоветуйте подрядчика на ремонт»', meta: 'Соседи ЖК · вчера', hidden: '@user_••••' },
+    ],
+    cta: 'Найти людей',
+    dark: true,
   },
 ];
 
@@ -80,23 +85,32 @@ function Sources() {
   return (
     <section id="sources" className="fx-section py-24 lg:py-36 px-5 sm:px-8 lg:px-12">
       <div className="max-w-[1320px] mx-auto">
-        <SectionHead eyebrow="Источники данных" line1="Где мы находим" line2="ваших клиентов" aside="Собираем открытые данные, структурируем и обновляем каждый день." />
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8">
-          {SOURCES.map((s) => (
-            <article key={s.num} className="fx-card rounded-[32px] p-7 sm:p-9 flex flex-col justify-between relative overflow-hidden group">
-              <div>
-                <div className="flex items-center justify-between mb-8">
-                  <span className="font-mono text-[13px] text-[#F26522]">{s.num}</span>
-                  <span className="text-[12px] uppercase tracking-wider text-[#8a8a8a] px-3 py-1 rounded-full bg-white/[0.04] border border-white/[0.08]">{s.tag}</span>
-                </div>
-                <h3 className="font-heading text-2xl sm:text-3xl font-medium text-white mb-3">{s.title}</h3>
-                <p className="text-[15px] text-[#8a8a8a] leading-relaxed mb-8">{s.desc}</p>
+        <SectionHead eyebrow="Источники" line1="Два источника клиентов" line2="в одном кабинете" aside="Пример выдачи — так результаты выглядят в кабинете до оплаты." />
+        <div className="grid grid-cols-1 gap-6 lg:gap-8 lg:grid-cols-2">
+          {SOURCES.map(({ icon: Icon, tag, badge, title, text, rows, cta, dark }) => (
+            <article key={tag} className="fx-card min-w-0 rounded-[32px] lg:rounded-[40px] p-6 sm:p-9 flex flex-col">
+              <div className="flex items-center justify-between gap-3">
+                <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-[#141414] px-4 py-2 text-[14px] text-[#d6d6d6]">
+                  <Icon className="w-4 h-4 text-[#F26522]" />
+                  {tag}
+                </span>
+                <span className="rounded-full bg-[#F26522]/12 px-3 py-1 text-[12px] text-[#F26522]">{badge}</span>
               </div>
-              <div className="pt-6 border-t border-white/[0.08] flex items-baseline justify-between">
-                <div>
-                  <span className="font-heading text-2xl font-medium text-white">{s.stat}</span>
-                  <span className="ml-2 text-[13px] text-[#8a8a8a]">{s.statLabel}</span>
-                </div>
+              <h3 className="font-heading font-medium mt-9 text-white">{title}</h3>
+              <p className="mt-3 text-[15px] leading-relaxed text-[#8a8a8a]">{text}</p>
+              <ul className="mt-8 space-y-3">
+                {rows.map((r) => (
+                  <li key={r.title} className="flex items-center justify-between gap-4 rounded-[20px] bg-[#151515] px-5 py-4">
+                    <div className="min-w-0">
+                      <p className="truncate text-[15px] font-semibold text-white">{r.title}</p>
+                      <p className="mt-0.5 text-[13px] text-[#8a8a8a]">{r.meta}</p>
+                    </div>
+                    <span aria-hidden="true" className="shrink-0 select-none text-[13px] text-[#9a9a9a] blur-[5px]">{r.hidden}</span>
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-8 pt-1">
+                <Cta dark={dark}>{cta}</Cta>
               </div>
             </article>
           ))}
@@ -106,28 +120,76 @@ function Sources() {
   );
 }
 
-/* ───────── 02 Как это работает ───────── */
+/* ───────── 2. Как это работает ───────── */
 
-const STEPS = [
-  { num: '01', title: 'Выбираете нишу и город', desc: 'Укажите сферу (например, «автосервисы» или «стоматологии») и нужные города из 80+ доступных.' },
-  { num: '02', title: 'Получаете готовую базу', desc: 'Сервис мгновенно выдает контакты с номерами телефонов, адресами и ссылками на соцсети.' },
-  { num: '03', title: 'Выгружаете в CSV или CRM', desc: 'Экспортируйте данные в один клик для звонков, рассылок или передачи в отдел продаж.' },
+const STEPS: { n: string; label: string; img: string | null; lead: string; text: string }[] = [
+  { n: '01', label: 'Запрос', img: IMG.maps, lead: 'Опишите, кого ищете.', text: 'Ниша и город для карт или фраза, которую пишут ваши клиенты в Telegram, — подсказки помогут сформулировать.' },
+  { n: '02', label: 'Поиск', img: IMG.tg, lead: 'Мы собираем выдачу.', text: 'Подбираем подходящие компании и свежие сообщения людей из открытых источников и показываем результат в кабинете.' },
+  { n: '03', label: 'Выгрузка', img: IMG.shop, lead: 'Забирайте в работу.', text: 'Контакты — в CSV для таблицы или CRM. Дальше менеджеры пишут тем, кто уже ищет вас.' },
 ];
 
 function HowItWorks() {
+  const [step, setStep] = useState(0);
+  const cur = STEPS[step];
+  const nav = 'w-12 h-12 sm:w-[54px] sm:h-[54px] rounded-full flex items-center justify-center transition-colors disabled:opacity-35 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F26522]';
   return (
-    <section id="how" className="fx-section py-24 lg:py-36 px-5 sm:px-8 lg:px-12 border-t border-white/[0.06]">
+    <section id="how" className="fx-section py-24 lg:py-36 px-5 sm:px-8 lg:px-12">
       <div className="max-w-[1320px] mx-auto">
-        <SectionHead eyebrow="Процесс" line1="Три шага до" line2="первых лидов" aside="Никаких сложных настроек. Зарегистрировались — получили базу." />
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8">
-          {STEPS.map((st) => (
-            <div key={st.num} className="fx-card rounded-[32px] p-7 sm:p-9 flex flex-col justify-between">
-              <div>
-                <span className="font-mono text-[13px] text-[#F26522] block mb-8">{st.num}</span>
-                <h3 className="font-heading text-2xl font-medium text-white mb-3">{st.title}</h3>
-                <p className="text-[15px] text-[#8a8a8a] leading-relaxed">{st.desc}</p>
-              </div>
-            </div>
+        <SectionHead eyebrow="Как это работает" line1="От запроса до сделки —" line2="три шага">
+          <div className="flex gap-3">
+            <button type="button" aria-label="Предыдущий шаг" disabled={step === 0} onClick={() => setStep((s) => Math.max(0, s - 1))} className={`${nav} border border-white/12 bg-[#151515] text-white hover:bg-[#1f1f1f]`}>
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+            <button type="button" aria-label="Следующий шаг" disabled={step === STEPS.length - 1} onClick={() => setStep((s) => Math.min(STEPS.length - 1, s + 1))} className={`${nav} bg-[#F26522] text-white hover:bg-[#e05a1a]`}>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+        </SectionHead>
+
+        <div className="fx-panels flex gap-3 sm:gap-4 h-[320px] sm:h-[420px] lg:h-[500px]">
+          {STEPS.map((s, i) => {
+            const active = i === step;
+            const grad = s.img === null;
+            return (
+              <button
+                key={s.n}
+                type="button"
+                onClick={() => setStep(i)}
+                aria-label={`Шаг ${s.n}: ${s.label}`}
+                aria-current={active ? 'step' : undefined}
+                style={{ flex: active ? 6.5 : 1 }}
+                className={`fx-panel relative min-w-0 overflow-hidden rounded-[28px] lg:rounded-[36px] border text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F26522] ${grad ? 'border-[#F26522]/50 fx-panel-hot' : 'border-white/9 bg-[#111]'}`}
+              >
+                <span className={`absolute top-4 sm:top-5 z-10 rounded-full px-3 sm:px-4 py-1.5 text-[13px] text-white whitespace-nowrap ${grad ? 'bg-black/35' : 'bg-black'} ${active ? 'left-4 sm:left-5' : 'left-1/2 -translate-x-1/2'}`}>
+                  {active ? `${s.n} · ${s.label}` : s.n}
+                </span>
+                {s.img && (
+                  <img
+                    src={s.img}
+                    alt=""
+                    loading="lazy"
+                    className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 object-contain pointer-events-none transition-[width,opacity] duration-500 ${active ? 'w-[min(320px,60%)] min-w-[200px]' : 'w-[200px] sm:w-[240px] opacity-90'}`}
+                  />
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-[1fr_auto] lg:items-end" aria-live="polite">
+          <p className="max-w-[44rem] text-[15px] leading-relaxed text-[#8a8a8a]">
+            <span className="text-white font-medium">{cur.lead}</span> {cur.text}
+          </p>
+          <div>
+            <Cta>Попробовать запрос</Cta>
+          </div>
+        </div>
+
+        <div className="mt-8 flex gap-2.5" role="tablist" aria-label="Шаги">
+          {STEPS.map((s, i) => (
+            <button key={s.n} type="button" role="tab" aria-selected={i === step} aria-label={`Шаг ${s.n}`} onClick={() => setStep(i)} className="py-2 group">
+              <span className={`block h-[3px] rounded-full transition-all duration-500 ${i === step ? 'w-[72px] bg-[#F26522]' : 'w-9 bg-[#2a2a2a] group-hover:bg-[#3a3a3a]'}`} />
+            </button>
           ))}
         </div>
       </div>
@@ -135,81 +197,88 @@ function HowItWorks() {
   );
 }
 
-/* ───────── 03 Статистика ───────── */
+/* ───────── 3. Цифры ───────── */
 
-const STATS = [
-  { val: '80+', label: 'городов России', hint: 'Все миллионники и крупные центры' },
-  { val: '350+', label: 'Telegram-чатов', hint: 'Непрерывный парсинг сообщений' },
-  { val: '15 мин', label: 'обновление данных', hint: 'Свежие лиды каждый день' },
-  { val: 'CSV / XLS', label: 'удобный экспорт', hint: 'Готово для любой CRM' },
+const STATS: [string, string][] = [
+  ['2', 'источника: 2ГИС и Telegram'],
+  ['1–3 дня', 'свежесть сообщений в чатах'],
+  ['< 1 мин', 'доступ после оплаты'],
+  ['CSV', 'выгрузка в таблицу или CRM'],
 ];
 
 function Stats() {
   return (
-    <section className="fx-section py-16 px-5 sm:px-8 lg:px-12">
-      <div className="max-w-[1320px] mx-auto fx-card rounded-[40px] p-8 sm:p-14">
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-8 lg:gap-12">
-          {STATS.map((s) => (
-            <div key={s.label}>
-              <p className="font-heading text-3xl sm:text-4xl lg:text-5xl font-medium text-white tracking-tight">{s.val}</p>
-              <p className="mt-2 text-[14px] text-white font-medium">{s.label}</p>
-              <p className="mt-0.5 text-[12px] text-[#8a8a8a]">{s.hint}</p>
-            </div>
-          ))}
-        </div>
+    <section className="px-5 sm:px-8 lg:px-12 py-16 lg:py-24">
+      <div className="max-w-[1320px] mx-auto grid grid-cols-2 lg:grid-cols-4 border-y border-white/8">
+        {STATS.map(([big, small], i) => (
+          <div key={big} className={`py-9 lg:py-12 px-5 sm:px-8 lg:px-10 border-white/8 ${i % 2 === 1 ? 'border-l' : ''} ${i > 1 ? 'border-t lg:border-t-0' : ''} ${i > 0 ? 'lg:border-l' : ''}`}>
+            <p className="font-heading font-normal text-[clamp(2rem,4vw,3.4rem)] leading-none text-white whitespace-nowrap">{big}</p>
+            <p className="mt-5 lg:mt-8 text-[13px] text-[#8a8a8a]">{small}</p>
+          </div>
+        ))}
       </div>
     </section>
   );
 }
 
-/* ───────── 04 Калькулятор ───────── */
+/* ───────── 4. Расчёт ───────── */
 
 const fmt = (n: number) => Math.round(n).toLocaleString('ru-RU');
+function dealsWord(n: number) {
+  const a = n % 100, b = n % 10;
+  if (a > 10 && a < 15) return 'сделок';
+  if (b === 1) return 'сделка';
+  if (b >= 2 && b <= 4) return 'сделки';
+  return 'сделок';
+}
+
+function Slider({ label, value, shown, min, max, step, onChange }: { label: string; value: number; shown: string; min: number; max: number; step: number; onChange: (n: number) => void }) {
+  const id = React.useId();
+  const pct = ((value - min) / (max - min)) * 100;
+  return (
+    <div>
+      <div className="flex items-baseline justify-between gap-4 mb-3">
+        <label htmlFor={id} className="text-[15px] text-[#cfcfcf]">{label}</label>
+        <output htmlFor={id} className="font-heading text-[15px] font-semibold text-white tabular-nums">{shown}</output>
+      </div>
+      <input id={id} type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} className="fx-range" style={{ ['--p' as string]: `${pct}%` }} />
+    </div>
+  );
+}
 
 function Calculator() {
-  const [contacts, setContacts] = useState(20);
-  const [conv, setConv] = useState(5);
-  const [check, setCheck] = useState(30000);
-
-  const deals = Math.max(1, Math.round((contacts * 22 * conv) / 100));
-  const rev = deals * check;
-
+  const [contacts, setContacts] = useState(200);
+  const [reply, setReply] = useState(8);
+  const [close, setClose] = useState(20);
+  const [check, setCheck] = useState(60000);
+  const answered = (contacts * reply) / 100;
+  const deals = (answered * close) / 100;
+  const dealsRound = Math.round(deals);
   return (
-    <section className="fx-section py-24 lg:py-36 px-5 sm:px-8 lg:px-12 border-t border-white/[0.06]">
+    <section id="calc" className="fx-section py-24 lg:py-36 px-5 sm:px-8 lg:px-12">
       <div className="max-w-[1320px] mx-auto">
-        <SectionHead eyebrow="Окупаемость" line1="Сколько вы заработаете" line2="на одной базе" aside="Посчитайте потенциальный доход при ваших конверсиях и среднем чеке." />
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-          <div className="lg:col-span-7 fx-card rounded-[32px] p-7 sm:p-10 space-y-8">
-            <div>
-              <div className="flex justify-between text-[14px] mb-3">
-                <span className="text-[#8a8a8a]">Контактов в день</span>
-                <span className="text-white font-mono font-medium">{contacts} шт.</span>
-              </div>
-              <input type="range" min="5" max="100" step="5" value={contacts} onChange={(e) => setContacts(+e.target.value)} className="w-full accent-[#F26522]" />
-            </div>
-            <div>
-              <div className="flex justify-between text-[14px] mb-3">
-                <span className="text-[#8a8a8a]">Конверсия в оплату</span>
-                <span className="text-white font-mono font-medium">{conv}%</span>
-              </div>
-              <input type="range" min="1" max="20" step="1" value={conv} onChange={(e) => setConv(+e.target.value)} className="w-full accent-[#F26522]" />
-            </div>
-            <div>
-              <div className="flex justify-between text-[14px] mb-3">
-                <span className="text-[#8a8a8a]">Средний чек услуги</span>
-                <span className="text-white font-mono font-medium">{fmt(check)} ₽</span>
-              </div>
-              <input type="range" min="5000" max="150000" step="5000" value={check} onChange={(e) => setCheck(+e.target.value)} className="w-full accent-[#F26522]" />
-            </div>
+        <SectionHead eyebrow="Расчёт" line1="Сколько сделок" line2="дадут контакты" aside="Подставьте цифры своего отдела продаж — арифметика, а не обещания." />
+        <div className="fx-card overflow-hidden rounded-[32px] lg:rounded-[40px] grid grid-cols-1 lg:grid-cols-[1.35fr_1fr]">
+          <div className="p-6 sm:p-10 space-y-9">
+            <Slider label="Контактов в работе за месяц" value={contacts} shown={String(contacts)} min={20} max={1000} step={10} onChange={setContacts} />
+            <Slider label="Отвечают на сообщение" value={reply} shown={`${reply}%`} min={1} max={30} step={1} onChange={setReply} />
+            <Slider label="Из ответивших покупают" value={close} shown={`${close}%`} min={5} max={60} step={1} onChange={setClose} />
+            <Slider label="Средний чек" value={check} shown={`${fmt(check)} ₽`} min={5000} max={500000} step={5000} onChange={setCheck} />
           </div>
-          <div className="lg:col-span-5 fx-card rounded-[32px] p-7 sm:p-10 flex flex-col justify-between h-full">
-            <div>
-              <p className="text-[13px] text-[#8a8a8a] uppercase tracking-wider mb-2">Прогноз на месяц</p>
-              <p className="font-heading text-4xl sm:text-5xl font-medium text-white">{fmt(rev)} ₽</p>
-              <p className="mt-2 text-[14px] text-[#8a8a8a]">≈ {deals} закрытых сделок при работе 22 дня в месяц</p>
-            </div>
-            <div className="pt-8 mt-8 border-t border-white/[0.08]">
-              <Cta>Получить базу</Cta>
+          <div className="p-6 sm:p-10 border-t lg:border-t-0 lg:border-l border-white/8 bg-[radial-gradient(90%_70%_at_0%_0%,rgba(242,101,34,0.10),transparent_70%)] flex flex-col">
+            <p className="text-[13px] text-[#8a8a8a]">В месяц при таких цифрах</p>
+            <p className="fx-num font-heading font-normal mt-5 text-white tabular-nums" aria-live="polite">{fmt(deals * check)} ₽</p>
+            <p className="mt-4 text-[15px] text-[#d6d6d6]">{dealsRound < 1 ? 'меньше одной сделки' : `≈ ${dealsRound} ${dealsWord(dealsRound)}`}</p>
+            <dl className="mt-8 space-y-3">
+              {[['Контакты', fmt(contacts)], ['Ответили', fmt(answered)], ['Купили', fmt(deals)]].map(([k, v], i) => (
+                <div key={k} className={`flex items-center justify-between rounded-2xl px-5 py-3.5 text-[15px] ${i === 2 ? 'bg-[#1c1c1c]' : 'bg-[#161616]'}`}>
+                  <dt className="text-[#a0a0a0]">{k}</dt>
+                  <dd className="font-semibold text-[#e6e6e6] tabular-nums">{v}</dd>
+                </div>
+              ))}
+            </dl>
+            <div className="mt-8 lg:mt-auto lg:pt-8">
+              <Cta>Проверить на своей нише</Cta>
             </div>
           </div>
         </div>
@@ -218,41 +287,36 @@ function Calculator() {
   );
 }
 
-/* ───────── 05 Тарифы и Обучение ───────── */
+/* ───────── общий конфиг (/api/config): один запрос на всю страницу ───────── */
 
-interface Plan {
-  id: string;
-  title: string;
-  priceRub: number;
-  days: number;
-  badge?: string;
-  features?: string[];
+type EducationCfg = { priceRub: number; oldPriceRub: number; links: { vk: string; rutube: string; youtube: string } };
+type SiteConfig = { plans?: Plan[]; education?: EducationCfg; supportUsername?: string };
+
+let configPromise: Promise<SiteConfig> | null = null;
+function loadSiteConfig(): Promise<SiteConfig> {
+  if (!configPromise) {
+    configPromise = fetch('/api/config')
+      .then((r) => { if (!r.ok) throw new Error('config'); return r.json(); })
+      .catch((e) => { configPromise = null; throw e; });
+  }
+  return configPromise;
 }
 
-interface SiteConfig {
-  plans?: Plan[];
-  education?: Array<{ id: string; title: string }>;
-}
+/* ───────── 5. Тарифы ───────── */
 
-async function loadSiteConfig(): Promise<SiteConfig> {
-  const r = await fetch('/api/config');
-  if (!r.ok) throw new Error('config failed');
-  return r.json();
-}
+
+type Plan = { id: string; title: string; days: number; priceRub: number; badge?: string; description?: string; features?: string[] };
 
 const NEW_FEATURES: [string, string][] = [
-  ['gis', 'База 2ГИС'],
-  ['tg', 'Парсинг Telegram-чатов'],
-  ['csv', 'Экспорт CSV / Excel'],
-  ['api', 'API доступ'],
+  ['export_pro', 'Выгрузка XLSX и JSON'],
+  ['owners', 'Владельцы компаний'],
+  ['training', 'Обучение'],
+  ['ai_provider', 'AI-агент и «Собрать макет» (свой API)'],
+  ['ai_phrases', 'Генерация фраз FracsAI'],
+  ['fracs_ai', 'Встроенный Fracs AI'],
+  ['tg_broadcast', 'Открытки и рассылка в Telegram Business'],
 ];
-
-const LOCKED_LABEL: Record<string, string> = {
-  api: 'API доступ',
-};
-
-const RAIL_PANEL = 'w-full shrink-0 flex items-center justify-center';
-
+const LOCKED_LABEL: Record<string, string> = { owners: 'Владельцы компаний', ai_provider: 'AI-агент и макеты' };
 const PLAN_SUB: Record<string, string> = { start: 'Карты и Telegram', pro: 'Для отдела продаж', ultra: 'Всё включено' };
 
 function planRows(plans: Plan[], i: number): { text: string; on: boolean }[] {
@@ -315,137 +379,304 @@ function Pricing({ rail = false }: { rail?: boolean }) {
   );
 }
 
-const LESSONS = [
-  { num: '01', title: 'Холодные звонки по 2ГИС', desc: 'Пошаговый скрипт разговора с ЛПР без секретарей и отказов.' },
-  { num: '02', title: 'Сообщения в Telegram', desc: 'Шаблоны первых сообщений с конверсией в ответ выше 40%.' },
-  { num: '03', title: 'Коммерческое за 10 минут', desc: 'Простая структура КП, которая закрывает сделки без долгих согласований.' },
-];
+/* ───────── 5а. Обучение ───────── */
+
+const EDU_DEFAULT: EducationCfg = { priceRub: 879, oldPriceRub: 1380, links: { vk: '', rutube: '', youtube: '' } };
+const fmtRub = (n: number) => `${String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.')}₽`;
+
+const VIDEO_LINKS: Record<keyof EducationCfg['links'], string> = {
+  vk: 'https://vkvideo.ru/video-243891143_456239017',
+  rutube: 'https://rutube.ru/video/1a4a4fc2e530ea7a1fa5a369c2c93eb9/',
+  youtube: 'https://www.youtube.com/watch?v=4TIfbx92Zc0&t=40s',
+};
+
+const VIDEO_ICONS: Record<keyof EducationCfg['links'], string> = {
+  vk: '/assets/education/vk-video.png',
+  rutube: '/assets/education/rutube.png',
+  youtube: '/assets/education/youtube.png',
+};
 
 function Education({ rail = false }: { rail?: boolean }) {
+  const [edu, setEdu] = useState<EducationCfg>(EDU_DEFAULT);
+  const [support, setSupport] = useState('HelpManage');
+  useEffect(() => {
+    loadSiteConfig()
+      .then((j) => {
+        if (j.education) setEdu({ ...EDU_DEFAULT, ...j.education, links: { ...EDU_DEFAULT.links, ...j.education.links } });
+        if (j.supportUsername) setSupport(j.supportUsername);
+      })
+      .catch(() => { /* остаются значения по умолчанию */ });
+  }, []);
+
+  // После покупки человека перенаправляет на саппорт (@HelpManage, SUPPORT_TG_USERNAME).
+  const buyUrl = `https://t.me/${support.replace(/^@/, '')}`;
+  const videos: { key: keyof EducationCfg['links']; label: string }[] = [
+    { key: 'vk', label: 'VK Видео' },
+    { key: 'rutube', label: 'RuTube' },
+    { key: 'youtube', label: 'YouTube' },
+  ];
+  const iconBox = 'block h-14 sm:h-[71px] shrink-0 transition-transform duration-300';
+
   return (
-    <section id={rail ? undefined : 'education'} className={rail ? RAIL_PANEL : 'fx-section py-24 lg:py-36 px-5 sm:px-8 lg:px-12 border-t border-white/[0.06]'}>
+    <section id={rail ? undefined : 'education'} className={rail ? RAIL_PANEL : 'fx-section py-24 lg:py-36 px-5 sm:px-8 lg:px-12'}>
       <div data-rail-inner className="w-full max-w-[1320px] mx-auto" style={rail ? { transform: 'scale(var(--rail-scale, 1))' } : undefined}>
-        <SectionHead eyebrow="Обучение" line1="Как продавать" line2="холодным клиентам" aside="Короткий практический курс для тех, кто хочет закрывать больше сделок." />
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8">
-          {LESSONS.map((l) => (
-            <div key={l.num} className="fx-card rounded-[32px] p-7 sm:p-9 flex flex-col justify-between">
+        <SectionHead eyebrow="Обучение" line1="Без знаний —" line2="нет смысла" aside="Прозрачные тарифы. Никаких сюрпризов в чеке. Только знания, практика и поддержка." />
+        <div className="grid grid-cols-1 gap-6 lg:gap-8 lg:grid-cols-[0.85fr_1fr] items-stretch">
+          {/* Поток V2 */}
+          <article className="relative min-w-0 rounded-[32px] lg:rounded-[56px] border-2 border-[#F26522] bg-black p-7 sm:p-10 lg:p-12 flex flex-col">
+            <h3 className="fx-num font-heading font-medium text-white tracking-tight">Поток V2</h3>
+            <p className="mt-5 max-w-[34rem] text-[15px] sm:text-[17px] leading-snug text-white/80">
+              Полный курс с наставником. В программу входит: настройка правильного общения с клиентами ( теория + практика ), оформление профилей, правильный выход на ЛПР, разбор хуков, настройка речи и немного психологии
+            </p>
+            <div className="mt-auto pt-12 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
               <div>
-                <span className="font-mono text-[13px] text-[#F26522] block mb-8">{l.num}</span>
-                <h3 className="font-heading text-2xl font-medium text-white mb-3">{l.title}</h3>
-                <p className="text-[15px] text-[#8a8a8a] leading-relaxed">{l.desc}</p>
+                {edu.oldPriceRub > 0 && (
+                  <p className="font-heading font-normal tabular-nums text-[28px] sm:text-[36px] leading-none text-white/35 line-through decoration-2">
+                    <span className="sr-only">Старая цена: </span>{fmtRub(edu.oldPriceRub)}
+                  </p>
+                )}
+                <p className="mt-2 flex items-center gap-2 sm:gap-3 font-heading font-normal tabular-nums text-white leading-none text-[48px] sm:text-[64px]">
+                  <Flame className="w-8 h-8 sm:w-11 sm:h-11 text-[#F26522] shrink-0" strokeWidth={1.5} aria-hidden="true" />
+                  <span><span className="sr-only">Цена: </span>{fmtRub(edu.priceRub)}</span>
+                </p>
               </div>
+              <a
+                href={buyUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="group inline-flex items-center gap-4 rounded-full px-1 py-2 text-[16px] sm:text-[18px] font-medium text-white hover:text-[#F26522] transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#F26522]"
+              >
+                Приобрести
+                <ArrowRight className="w-8 h-8 transition-transform duration-300 group-hover:translate-x-1" aria-hidden="true" />
+              </a>
             </div>
-          ))}
+          </article>
+
+          {/* Бесплатный видеообзор */}
+          <article
+            className="relative min-w-0 overflow-hidden rounded-[32px] lg:rounded-[56px] p-7 sm:p-10 lg:p-12 flex flex-col min-h-[420px]"
+            style={{
+              background:
+                'radial-gradient(70% 75% at 100% 100%, #c2501f 0%, rgba(194,80,31,0.55) 38%, rgba(194,80,31,0) 72%), radial-gradient(60% 55% at 100% 0%, rgba(120,50,20,0.75) 0%, rgba(120,50,20,0) 70%), #050403',
+            }}
+          >
+            <span className="absolute top-7 right-7 sm:top-9 sm:right-9 rounded-full border border-white/10 bg-white/[0.08] px-6 py-3 text-[16px] sm:text-[18px] font-medium text-white backdrop-blur-sm">Бесплатно</span>
+            <h3 className="fx-num font-heading font-medium text-white tracking-tight mt-14 sm:mt-0 sm:max-w-[70%]">Видеообзор парсера</h3>
+            <p className="mt-5 max-w-[28rem] text-[15px] sm:text-[17px] leading-snug text-white/80">Показали как выжать с парсера максимум и получить качественную информацию о клиентах</p>
+            <div className="mt-auto pt-12 flex flex-wrap items-center gap-x-5 gap-y-4">
+              <p className="flex items-center gap-3 text-[15px] sm:text-[17px] font-medium leading-tight text-white">
+                <span className="max-w-[7.5rem]">Смотрите где угодно</span>
+                <ArrowRight className="w-7 h-7 shrink-0" aria-hidden="true" />
+              </p>
+              <ul className="flex items-center gap-3 sm:gap-5">
+                {videos.map(({ key, label }) => (
+                  <li key={key}>
+                    <a
+                      href={VIDEO_LINKS[key]}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label={`Смотреть видеообзор: ${label}`}
+                      className={`${iconBox} hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white`}
+                    >
+                      <img src={VIDEO_ICONS[key]} alt="" className="h-full w-auto" draggable={false} />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </article>
         </div>
       </div>
     </section>
   );
 }
 
+/* ───────── Рельс: тарифы → (вправо) → обучение → дальше вниз ─────────
+   На ПК (≥1024px) секции закрепляются на экране, а вертикальная прокрутка двигает их
+   по горизонтали: тарифы уезжают влево, справа выезжает «Обучение», затем страница
+   продолжает идти вниз. На мобильных, при «уменьшении движения» и на очень низких окнах
+   секции просто идут друг под другом. */
+
+const RAIL_PANEL = 'w-1/2 shrink-0 h-full flex items-center px-12';
+
 function PricingEducationRail() {
-  const [tab, setTab] = useState<'pricing' | 'edu'>('pricing');
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const [rail, setRail] = useState(false);
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  const [scale, setScale] = useState(1);
+
+  // Включаем рельс только если он удобен: широкий экран, обычное движение, блоки помещаются по высоте (при необходимости слегка уменьшаются).
+  useEffect(() => {
+    const wrap = wrapRef.current;
+    if (!wrap) return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const evaluate = () => {
+      const w = document.documentElement.clientWidth;
+      const h = window.innerHeight;
+      const inner = Array.from(wrap.querySelectorAll<HTMLElement>('[data-rail-inner]'));
+      const contentH = inner.reduce((m, e) => Math.max(m, e.offsetHeight), 0) || 1;
+      const k = Math.min(1, (h - 64) / contentH); // не влезает по высоте — слегка уменьшаем блоки
+      setRail(w >= 1024 && !reduce.matches && k >= 0.72);
+      setScale(Math.round(k * 1000) / 1000);
+      setSize((o) => (o.w === w && o.h === h ? o : { w, h }));
+    };
+    evaluate();
+    const ro = new ResizeObserver(evaluate);
+    wrap.querySelectorAll('[data-rail-inner]').forEach((e) => ro.observe(e));
+    window.addEventListener('resize', evaluate);
+    reduce.addEventListener('change', evaluate);
+    return () => { ro.disconnect(); window.removeEventListener('resize', evaluate); reduce.removeEventListener('change', evaluate); };
+  }, []);
+
+  // Прогресс вертикальной прокрутки внутри обёртки → горизонтальный сдвиг дорожки.
+  useEffect(() => {
+    const wrap = wrapRef.current;
+    const track = trackRef.current;
+    if (!wrap || !track) return;
+    if (!rail) { track.style.transform = ''; return; }
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      const total = wrap.offsetHeight - window.innerHeight;
+      const p = total > 0 ? Math.min(1, Math.max(0, -wrap.getBoundingClientRect().top / total)) : 0;
+      const t = Math.min(1, Math.max(0, (p - 0.1) / 0.8)); // небольшие «паузы» в начале и в конце
+      const e = t * t * (3 - 2 * t);
+      track.style.transform = `translate3d(${-e * 50}%,0,0)`;
+    };
+    const onScroll = () => { if (!raf) raf = requestAnimationFrame(update); };
+    update();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    return () => { window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); if (raf) cancelAnimationFrame(raf); };
+  }, [rail, size.w, size.h]);
 
   return (
-    <div>
-      <div className="flex justify-center my-8">
-        <div className="inline-flex p-1.5 rounded-full bg-white/5 border border-white/10">
-          <button
-            onClick={() => setTab('pricing')}
-            className={`px-6 py-2 rounded-full text-sm font-semibold transition-all ${tab === 'pricing' ? 'bg-[#F26522] text-white shadow-md' : 'text-[#888] hover:text-white'}`}
-          >
-            Тарифы
-          </button>
-          <button
-            onClick={() => setTab('edu')}
-            className={`px-6 py-2 rounded-full text-sm font-semibold transition-all ${tab === 'edu' ? 'bg-[#F26522] text-white shadow-md' : 'text-[#888] hover:text-white'}`}
-          >
-            Обучение
-          </button>
+    <div ref={wrapRef} className="relative" style={rail ? { height: size.h + size.w } : undefined}>
+      {rail && (
+        <>
+          {/* Якоря меню: #pricing — начало рельса, #education — конец горизонтального хода */}
+          <div id="pricing" aria-hidden="true" className="absolute left-0 top-0 h-px w-px pointer-events-none" />
+          <div id="education" aria-hidden="true" className="absolute left-0 h-px w-px pointer-events-none" style={{ top: size.w }} />
+        </>
+      )}
+      <div className={rail ? 'sticky top-0 overflow-hidden' : undefined} style={rail ? ({ height: size.h, '--rail-scale': scale } as React.CSSProperties) : undefined}>
+        <div ref={trackRef} className={rail ? 'flex h-full w-[200%] will-change-transform' : undefined}>
+          <Pricing rail={rail} />
+          <Education rail={rail} />
         </div>
       </div>
-      {tab === 'pricing' ? <Pricing /> : <Education />}
     </div>
   );
 }
 
-/* ───────── 06 FAQ ───────── */
+/* ───────── 6. Вопросы ───────── */
 
-const FAQS = [
-  { q: 'Законно ли использовать эту базу?', a: 'Да, все данные собраны из открытых публичных источников (2ГИС, открытые чаты в Telegram) в соответствии с законодательством РФ.' },
-  { q: 'Как часто обновляются контакты?', a: 'Telegram-чаты парсятся непрерывно (каждые 15 минут). База 2ГИС актуализируется регулярно.' },
-  { q: 'В каком формате можно выгрузить базу?', a: 'Доступен экспорт в CSV и Excel, который легко загрузить в любую CRM-систему или Google Таблицы.' },
-  { q: 'Что если у меня возникнут вопросы?', a: 'Наша поддержка на связи в Telegram и готова помочь с любыми вопросами по работе сервиса.' },
+const FAQ: [string, string][] = [
+  ['Откуда берутся данные?', 'Из открытых источников: карточки компаний на картах и публичные Telegram-чаты. Мы ничего не выдумываем: если данные получить не удалось, вы увидите сообщение об ошибке, а не пустые цифры.'],
+  ['Что я увижу без подписки?', 'Количество найденных компаний или людей и три строки с замаскированными данными. Контакты и выгрузка CSV открываются после оплаты.'],
+  ['Как быстро открывается доступ после оплаты?', 'Оплата проходит через CryptoBot, xRocket или по реквизитам через поддержку @HelpManage. Как только платёж подтверждён, подписка включается автоматически, а в Telegram приходит уведомление.'],
+  ['Как запросить возврат?', 'Напишите в поддержку @HelpManage, укажите аккаунт Fracs, дату и сумму оплаты и, при желании, причину обращения. Условия отказа и возврата описаны в оферте; обращения рассматриваются в соответствии с законодательством РФ.'],
+  ['Как проверяется, что сайта нет?', 'В выдачу попадают компании, у которых в открытых данных сайт не указан. Данные бывают неполными, поэтому перед звонком стоит быстро проверить компанию самостоятельно.'],
+  ['Сколько запросов можно делать?', 'Действуют суточные лимиты, они нужны для стабильной работы сервиса. Актуальный остаток виден в личном кабинете.'],
 ];
 
 function Faq() {
   const [open, setOpen] = useState<number | null>(0);
-
   return (
-    <section id="faq" className="fx-section py-24 lg:py-36 px-5 sm:px-8 lg:px-12 border-t border-white/[0.06]">
-      <div className="max-w-[1320px] mx-auto">
-        <SectionHead eyebrow="FAQ" line1="Часто задаваемые" line2="вопросы" />
-        <div className="max-w-3xl space-y-4">
-          {FAQS.map((f, i) => (
-            <div key={f.q} className="fx-card rounded-[24px] overflow-hidden">
-              <button
-                onClick={() => setOpen(open === i ? null : i)}
-                className="w-full p-6 text-left flex items-center justify-between gap-4 text-white hover:text-[#F26522] transition-colors"
-              >
-                <span className="font-heading text-lg font-medium">{f.q}</span>
-                <span className="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center shrink-0">
-                  {open === i ? <Minus className="w-4 h-4 text-[#F26522]" /> : <Plus className="w-4 h-4" />}
-                </span>
-              </button>
-              {open === i && (
-                <div className="px-6 pb-6 text-[#8a8a8a] text-[15px] leading-relaxed border-t border-white/[0.06] pt-4">
-                  {f.a}
+    <section id="faq" className="fx-section py-24 lg:py-36 px-5 sm:px-8 lg:px-12">
+      <div className="max-w-[1320px] mx-auto grid grid-cols-1 gap-12 lg:grid-cols-[0.8fr_1.2fr] lg:gap-20">
+        <div>
+          <Eyebrow>Вопросы</Eyebrow>
+          <h2 className="font-heading font-medium mt-5 text-white">
+            Частые
+            <br />
+            <span className="text-[#F26522]">вопросы</span>
+          </h2>
+          <p className="mt-6 max-w-[26rem] text-[15px] leading-relaxed text-[#8a8a8a]">Не нашли ответ? Напишите нам в Telegram — отвечаем в течение дня.</p>
+          <div className="mt-8">
+            <Cta dark href="https://t.me/HelpManage" external>Написать в Telegram</Cta>
+          </div>
+        </div>
+        <div className="border-t border-white/8 lg:border-t-0">
+          {FAQ.map(([q, a], i) => {
+            const isOpen = open === i;
+            return (
+              <div key={q} className="border-b border-white/8 first:lg:border-t-0">
+                <h3>
+                  <button type="button" id={`faq-q-${i}`} aria-expanded={isOpen} aria-controls={`faq-a-${i}`} onClick={() => setOpen(isOpen ? null : i)} className="w-full py-6 sm:py-7 flex items-center justify-between gap-6 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F26522]">
+                    <span className="font-heading font-medium text-white">{q}</span>
+                    {isOpen ? <Minus className="w-5 h-5 shrink-0 text-[#F26522]" aria-hidden="true" /> : <Plus className="w-5 h-5 shrink-0 text-[#F26522]" aria-hidden="true" />}
+                  </button>
+                </h3>
+                <div id={`faq-a-${i}`} role="region" aria-labelledby={`faq-q-${i}`} className={`grid transition-[grid-template-rows] duration-300 ${isOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}>
+                  <div className="overflow-hidden">
+                    <p className="pb-7 max-w-[40rem] text-[15px] leading-relaxed text-[#8a8a8a]">{a}</p>
+                  </div>
                 </div>
-              )}
-            </div>
-          ))}
+              </div>
+            );
+          })}
         </div>
       </div>
     </section>
   );
 }
 
-/* ───────── 07 Closing CTA ───────── */
+/* ───────── 7. Финальный призыв и подвал ───────── */
 
 function Closing() {
   return (
-    <section className="fx-section py-24 lg:py-36 px-5 sm:px-8 lg:px-12">
-      <div className="max-w-[1320px] mx-auto fx-card rounded-[40px] p-8 sm:p-16 text-center relative overflow-hidden">
-        <div className="relative z-10 max-w-2xl mx-auto">
-          <Eyebrow>Начать работу</Eyebrow>
-          <h2 className="mt-4 font-heading font-medium tracking-[-0.03em] text-white text-3xl sm:text-4xl lg:text-5xl">
-            Получите доступ к базе <span className="font-serif italic font-normal text-[#F26522]">прямо сейчас</span>
-          </h2>
-          <p className="mt-4 text-[15px] sm:text-[16px] text-[#8a8a8a] leading-relaxed mb-8">
-            Тысячи потенциальных клиентов уже ждут ваших предложений. Начните поиск за 1 минуту.
-          </p>
-          <Cta>Попробовать бесплатно</Cta>
+    <section className="fx-section px-5 sm:px-8 lg:px-12 py-20 lg:py-28">
+      <div className="w-full max-w-[1320px] mx-auto fx-final rounded-[32px] lg:rounded-[40px] p-8 sm:p-12 lg:p-16 grid grid-cols-1 gap-10 lg:grid-cols-[1.6fr_1fr] lg:items-end">
+        <h2 className="font-heading font-medium text-white">
+          Клиенты уже ищут&nbsp;вас.
+          <br />
+          Осталось их найти.
+        </h2>
+        <div>
+          <p className="max-w-[28rem] text-[15px] leading-relaxed text-[#f1d9c9]">Первый поиск — бесплатно: увидите количество и примеры контактов ещё до оплаты.</p>
+          <div className="mt-7">
+            <Cta dark>Попробовать поиск</Cta>
+          </div>
         </div>
       </div>
+      <Footer />
     </section>
   );
 }
 
-/* ───────── Главный компонент ───────── */
+function Footer() {
+  const link = 'text-[#7a7a7a] hover:text-white transition-colors';
+  return (
+    <footer className="w-full max-w-[1320px] mx-auto mt-16 lg:mt-20 border-t border-white/8 pt-10 pb-4 text-[13px]">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="space-y-1.5 text-[#a3a3a3] leading-relaxed">
+          <p>© 2026 Fracs</p>
+          <p>Самозанятый Бенаи Тимур Рустамович · ИНН 920159216794</p>
+          <p>Поддержка: <a href="https://t.me/HelpManage" target="_blank" rel="noreferrer" className="underline underline-offset-4 hover:text-white">@HelpManage</a></p>
+        </div>
+        <nav aria-label="Документы" className="flex flex-wrap items-center gap-x-5 gap-y-2">
+          <a href="/offer" className={link}>Оферта</a>
+          <a href="/privacy" className={link}>Конфиденциальность</a>
+          <a href="/terms" className={link}>Условия</a>
+          <a href="https://t.me/HelpManage" target="_blank" rel="noreferrer" className={link}>Telegram</a>
+        </nav>
+      </div>
+    </footer>
+  );
+}
+
+/* ───────── страница ───────── */
 
 export default function App() {
   const [menu, setMenu] = useState(false);
-  const links = [
-    ['Источники', '#sources'],
-    ['Как работает', '#how'],
-    ['Тарифы', '#pricing'],
-    ['FAQ', '#faq'],
-  ];
-
+  const links = [['Источники', '#sources'], ['Как это работает', '#how'], ['Расчёт', '#calc'], ['Тарифы', '#pricing'], ['Обучение', '#education'], ['Вопросы', '#faq']];
   return (
-    <div className="min-h-screen bg-[#0e0a08] text-white selection:bg-[#F26522] selection:text-white">
-      <section className="relative">
-        <header className="absolute top-0 left-0 right-0 z-30 px-4 sm:px-8 py-4 sm:py-6">
-          <nav className="max-w-7xl mx-auto ember-glass rounded-full px-4 sm:px-6 py-2.5 flex items-center justify-between">
+    <div className="fx-landing fx-bg min-h-screen text-white font-sans antialiased selection:bg-[#F26522] selection:text-white">
+      <section className="fx-section fx-hero relative">
+        <header className="absolute top-4 sm:top-6 inset-x-0 z-30 w-full max-w-[1440px] mx-auto px-4 sm:px-6">
+          <nav className="ember-glass rounded-full p-[4px] flex items-center justify-between">
             <div className="flex items-center gap-5">
               <a href="#" className="flex items-center gap-2 group">
                 <img src="/assets/aistudio/image_a4a02fc4.png" alt="Fracs" className="w-8 h-8 rounded-full object-cover ring-1 ring-white/10 group-hover:scale-105 transition-transform shrink-0" />
@@ -483,7 +714,6 @@ export default function App() {
       <PricingEducationRail />
       <Faq />
       <Closing />
-      <SiteFooter />
     </div>
   );
 }
