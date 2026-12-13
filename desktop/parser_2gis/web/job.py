@@ -113,7 +113,8 @@ class ParseJob:
               labels: Optional[dict[str, str]] = None,
               require_license: bool = True,
               save_history: bool = True,
-              parse_slot: Optional[dict[str, Any]] = None) -> None:
+              parse_slot: Optional[dict[str, Any]] = None,
+              auto_yandex: bool = False) -> None:
         with self._lock:
             if self.running:
                 raise RuntimeError('Парсинг уже запущен')
@@ -124,7 +125,7 @@ class ParseJob:
             self.collector = CollectorWriter(config.writer, require_license=require_license, max_docs=config.parser.max_records)
 
         self._urls = list(urls)
-        self._thread = threading.Thread(target=self._run, args=(config, urls, labels or {}, require_license, save_history, parse_slot),
+        self._thread = threading.Thread(target=self._run, args=(config, urls, labels or {}, require_license, save_history, parse_slot, auto_yandex),
                                         daemon=True)
         self._thread.start()
 
@@ -159,7 +160,8 @@ class ParseJob:
         self._thread.start()
 
     def _run_yandex(self, config: Configuration, only_missing_website: bool,
-                    remove_with_website: bool = True, remove_not_found: bool = False) -> None:
+                    remove_with_website: bool = True, remove_not_found: bool = False,
+                    require_license: bool = True, save_history: bool = True, fail_on_captcha: bool = False) -> None:
         handler = _ListLogHandler(self.logs)
         logger.addHandler(handler)
         logger.setLevel(logging.INFO)
@@ -174,6 +176,8 @@ class ParseJob:
                 nonlocal expired, license_error
                 if self._cancelled:
                     return True
+                if not require_license:
+                    return False
                 state = fracs_license.check()
                 if not state.get('ok') or state.get('update_required'):
                     expired = True
@@ -183,7 +187,7 @@ class ParseJob:
 
             stats = enricher.enrich(self.collector.docs, only_missing_website,
                                     _should_stop, config.chrome.headless,
-                                    add_site_to_record=not remove_with_website)
+                                    add_site_to_record=not remove_with_website, strict=fail_on_captcha)
             if expired:
                 self.error = license_error
                 self.status = 'error'
@@ -211,7 +215,9 @@ class ParseJob:
                         stats['checked'], stats['total'], stats['found_site'], stats['closed'], removed,
                         stats['not_found'], stats['mismatch'], len(self.collector.docs))
         except YandexCaptcha as e:
-            self.status = 'done'
+            self.status = 'error' if fail_on_captcha else 'done'
+            if fail_on_captcha:
+                self.error = 'Яндекс временно ограничил проверку. Попробуйте позже.'
             logger.error('%s', e)
         except Exception as e:
             if self._cancelled:
@@ -225,7 +231,7 @@ class ParseJob:
         finally:
             self._parser = None
             # Save the enriched results as a new history entry.
-            if self.collector and self.collector.docs:
+            if save_history and self.collector and self.collector.docs:
                 try:
                     History().save((self._urls or []) + ['Яндекс Карты'], self.collector.docs,
                                    self.collector._options.model_dump(mode='json'),
@@ -326,7 +332,8 @@ class ParseJob:
              labels: Optional[dict[str, str]] = None,
              require_license: bool = True,
              save_history: bool = True,
-             parse_slot: Optional[dict[str, Any]] = None) -> None:
+             parse_slot: Optional[dict[str, Any]] = None,
+             auto_yandex: bool = False) -> None:
         labels = labels or {}
         handler = _ListLogHandler(self.logs)
         logger.addHandler(handler)
@@ -372,6 +379,10 @@ class ParseJob:
                         logger.debug('Подробности ошибки', exc_info=True)
                         continue
 
+            if auto_yandex and not self._cancelled and self.collector.docs:
+                logger.info('Автоматически проверяем найденные организации в Яндекс Картах.')
+                self._run_yandex(config, True, True, False, require_license=False, save_history=False, fail_on_captcha=True)
+                return
             self.status = 'stopped' if self._cancelled else 'done'
             if self._cancelled:
                 logger.info('Парсинг остановлен.')

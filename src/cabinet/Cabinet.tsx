@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ClipboardList, Database, Gift, GraduationCap, Loader2, LogOut, Map, Send } from 'lucide-react';
 import { api } from './api';
 import AppPanel from './gis/AppPanel';
+import DemoMaps from './DemoMaps';
 import BasePanel from './gis/BasePanel';
 import PlansModal from './PlansModal';
 import Roulette from './Roulette';
@@ -284,11 +285,19 @@ export default function Cabinet() {
   // Промокод приза рулетки: открываем окно подписки сразу с применённой скидкой.
   const [plansPromo, setPlansPromo] = useState<string | undefined>(undefined);
   const [paidBanner, setPaidBanner] = useState(false);
+  const [demoEnabled, setDemoEnabled] = useState(false);
+  useEffect(() => {
+    if (!me?.user) { setDemoEnabled(false); return; }
+    let active = true;
+    fetch('/api/cabinet-demo', { credentials: 'same-origin' }).then(r => r.ok ? r.json() : null)
+      .then(d => { if (active) setDemoEnabled(d?.enabled === true); }).catch(() => { if (active) setDemoEnabled(false); });
+    return () => { active = false; };
+  }, [me?.user?.id]);
   // Вкладка кабинета: «Карты 2ГИС» (программа) или «База» (миниапп-просмотр карточек).
   // Кнопка «Открыть базу» в боте ведёт на /app?tab=base — открываем сразу Базу.
   // ВАЖНО: хук объявлен до любых условных return, иначе число хуков
   // меняется между рендерами → React error #310.
-  const [tab, setTab] = useState<'app' | 'base' | 'bonus' | 'tasks' | 'training'>(() => {
+  const [tab, setTab] = useState<'app' | 'base' | 'bonus' | 'tasks' | 'training' | 'demo'>(() => {
     const p = new URLSearchParams(window.location.search);
     const t = p.get('tab');
     if (t === 'base' || t === 'bonus' || t === 'tasks' || t === 'training') {
@@ -420,6 +429,7 @@ export default function Cabinet() {
           >
             <Map className="w-4 h-4" /> Программа
           </button>
+          {demoEnabled && <button onClick={() => setTab('demo')} className={`px-2 sm:px-4 py-3 -mb-px text-[13px] font-medium border-b-2 whitespace-nowrap ${tab === 'demo' ? 'border-[#F26522] text-white' : 'border-transparent text-[#888] hover:text-white'}`}>Демопоиск</button>}
           <button
             onClick={() => setTab('base')}
             className={`px-2 sm:px-4 py-3 -mb-px text-[13px] font-medium flex items-center gap-2 border-b-2 whitespace-nowrap transition-colors cursor-pointer ${tab === 'base' ? 'border-[#F26522] text-white' : 'border-transparent text-[#888888] hover:text-white'}`}
@@ -443,7 +453,7 @@ export default function Cabinet() {
               <Loader2 className="w-4 h-4 animate-spin text-[#F26522]" /> Ждём подтверждения оплаты…
             </p>
           )}
-          {tab === 'training' ? <Potok userId={me.user.id} identity={me.user.username ? '@'+me.user.username : me.user.firstName || me.user.id} /> : tab === 'tasks' ? <Tasks /> : tab === 'bonus' ? (
+          {tab === 'demo' ? <DemoMaps /> : tab === 'training' ? <Potok userId={me.user.id} identity={me.user.username ? '@'+me.user.username : me.user.firstName || me.user.id} /> : tab === 'tasks' ? <Tasks /> : tab === 'bonus' ? (
             <Roulette
               onSubscriptionChanged={() => { refresh().catch(() => {}); }}
               onUsePromo={(code) => { setPlansPromo(code); setPlansOpen(true); }}

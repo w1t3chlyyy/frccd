@@ -350,7 +350,7 @@ class YandexMaps:
 
     def enrich(self, docs: list[Any], only_missing_website: bool,
                should_stop: Callable[[], bool], headless: bool,
-               add_site_to_record: bool = False) -> dict[str, Any]:
+               add_site_to_record: bool = False, strict: bool = False) -> dict[str, Any]:
         """Проверить на Яндекс Картах, есть ли у организаций сайт.
 
         Телефоны не собираются. Индексы записей, у которых Яндекс нашёл сайт,
@@ -393,6 +393,8 @@ class YandexMaps:
                     except Exception as e:
                         if self._closed or should_stop():
                             break
+                        if strict:
+                            raise
                         logger.warning('Яндекс [%d/%d] %s: ошибка %s: %s', i, len(targets),
                                        record['name'], type(e).__name__, e)
                         continue

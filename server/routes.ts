@@ -18,6 +18,7 @@ import { listTasksForUser, saveTaskSubmission, claimParseSlot, finishParseSlot }
 import { drainTaskNotifications } from './tasks.ts';
 import { hasPotokAccess } from './db.ts';
 import { POTOK_LESSONS } from './potokCourse.ts';
+import { cabinetDemo } from './cabinetDemo.ts';
 
 export const api = Router();
 
@@ -51,6 +52,7 @@ function trialOptions(body: any) {
 }
 
 api.use('/auth', authRouter);
+api.use('/cabinet-demo', cabinetDemo);
 
 api.get('/tasks', requireAuth, h(async (req, res) => {
   res.json({ items: await listTasksForUser(req.user!.id) });

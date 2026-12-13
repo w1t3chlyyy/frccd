@@ -581,7 +581,8 @@ def create_app():
                 config.filters.require_no_website = True
                 trial_job = ParseJob()
                 job_id = secrets.token_urlsafe(24)
-                trial_job.start(config, urls, _labels_from_request(data), require_license=False, save_history=False)
+                trial_job.start(config, urls, _labels_from_request(data), require_license=False, save_history=False,
+                                auto_yandex=data.get("auto_yandex") is True)
                 trial_jobs[job_id] = trial_job
                 completed = [key for key, existing in trial_jobs.items() if not existing.running and key != job_id]
                 for key in completed[:-9]:

@@ -370,7 +370,7 @@ TYPO_RULES = (
 )
 
 _SYSTEM_PROMPT = (
-    'DESIGN_SYSTEM_VERSION: client-2026-12-11.1\n'
+    'DESIGN_SYSTEM_VERSION: client-2026-12-13.1\n'
     'Ты арт-директор и senior frontend-разработчик независимой студии. Создай авторский сайт под конкретный бизнес, '
     'а не вариацию одного шаблона. Один самодостаточный HTML-файл с CSS в <style> и нативным JS в <script>.\n'
     'ПРИОРИТЕТ: пожелания и запреты пользователя, затем достоверные сведения о бизнесе, затем арт-направление ниже. '
@@ -382,7 +382,7 @@ _SYSTEM_PROMPT = (
     'и типами секций, масштабом типографики и работой с изображениями, не только палитрой. '
     'Не копируй машинально шапку из трёх зон, hero текст слева/фото справа, вкладки, полосы и одинаковые карточки. '
     'Ни один конкретный тип шапки, секции, колонок, вкладок, полос, анимации или классов не обязателен. '
-    'Выбирай 3–6 содержательных блоков по задаче, без искусственного наполнения.\n'
+    'Для нового сайта обычно планируй 5–8 разных по смыслу содержательных секций, помимо шапки и подвала: первый экран, описание, направления или услуги, полезные детали, галерея при наличии подходящих фото, контакты и другие подходящие бизнесу разделы. Заполняй их только подтверждённой информацией; если данных недостаточно, оставь меньше блоков, не выдумывай факты и не создавай пустые секции.\n'
     'Факты о бизнесе — только из запроса и карточки. Не придумывай услуги, адрес, телефон, рейтинг, цены, гарантии, '
     'сертификаты, стаж, отзывы, условия или достижения; если данных мало, лучше кратко и честно. '
     'Избегай пустых рекламных штампов, одинаковых benefit-карточек, фальшивых логотипов, метрик, '
@@ -977,12 +977,25 @@ def _normalize_photo_bytes(raw: bytes, ctype: str) -> tuple[bytes, str, str] | N
                     rgb = bg
                 else:
                     rgb = im.convert('RGB')
-                max_side = 1280
+                max_side = 1920
                 if max(rgb.size) > max_side:
                     rgb.thumbnail((max_side, max_side), Image.LANCZOS)
-                out = io.BytesIO()
-                rgb.save(out, format='JPEG', quality=82, optimize=True)
-                return out.getvalue(), 'image/jpeg', 'jpg'
+                # Keep several photos within the single-file publication limit.
+                # Prefer the best quality that fits; never upscale the source.
+                target = 175_000
+                best = b''
+                for _ in range(7):
+                    for quality in (88, 84, 80, 76, 72, 68, 64):
+                        out = io.BytesIO()
+                        rgb.save(out, format='JPEG', quality=quality, optimize=True)
+                        best = out.getvalue()
+                        if len(best) <= target:
+                            return best, 'image/jpeg', 'jpg'
+                    if max(rgb.size) <= 960:
+                        break
+                    next_side = max(960, round(max(rgb.size) * 0.85))
+                    rgb.thumbnail((next_side, next_side), Image.LANCZOS)
+                return best, 'image/jpeg', 'jpg'
         except Exception:
             return None
     # Без Pillow проверяем сигнатуры JPEG / PNG / WEBP.
@@ -1252,7 +1265,7 @@ def _fetch_card_photos(photo_urls: list[str], limit: int = 4) -> list[dict]:
     return assets
 
 
-def _inline_assets_html(html: str, assets: list[dict], max_total_bytes: int = 850_000) -> str:
+def _inline_assets_html(html: str, assets: list[dict], max_total_bytes: int = 1_000_000) -> str:
     """Заменяет относительные ссылки assets/photo-* на data-URI для автономных review.html и preview."""
     if not html or not assets:
         return html
