@@ -3612,6 +3612,23 @@ def register(app, base_url: str = 'http://127.0.0.1:8666') -> None:
     def ai_approve(job_id: str):
         return jsonify(mgr.approve(job_id))
 
+    @app.route('/api/ai/publish/<job_id>', methods=['POST'])
+    def ai_publish(job_id: str):
+        job = mgr.get(job_id)
+        if not job or job.status != 'done' or not job.html:
+            return jsonify({'ok': False, 'message': 'Сначала одобрите и соберите сайт.'}), 400
+        data = request.get_json(silent=True) or {}
+        slug = str(data.get('slug') or '').strip().lower()
+        if not re.fullmatch(r'[a-z0-9][a-z0-9-]{1,46}[a-z0-9]', slug):
+            return jsonify({'ok': False, 'message': 'Используйте 3–48 латинских букв, цифр или дефисов.'}), 400
+        html = _inline_assets_html(job.html, job.assets, max_total_bytes=10_000_000)
+        if len(html.encode('utf-8')) > 1_200_000:
+            return jsonify({'ok': False, 'message': 'Сайт с изображениями больше 1,2 МБ. Уменьшите изображения.'}), 413
+        result = _lic_mod().app_fetch('/api/app/publish-site', {'slug': slug, 'html': html})
+        if not result.get('ok') and result.get('error') == 'offline':
+            result['message'] = 'Нет ответа сервера. Публикация могла состояться — проверьте адрес перед повтором.'
+        return jsonify(result), (200 if result.get('ok') else int(result.get('status') or 400))
+
     @app.route('/api/ai/download/<job_id>')
     def ai_download(job_id: str):
         job = mgr.get(job_id)

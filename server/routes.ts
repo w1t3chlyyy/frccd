@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { Router, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
 import { config, loadTokenPacks } from './config.ts';
 import {
-  claimTrial, countSearchesSince, getActiveFeatures, getEducation, getPlans, getSearch, getTraining, hasUsedTrial, insertSearch, isSubscribed, listSearches, newId, ping, rateLimit, recentSearches, validatePromoCode,
+  sb, useSupabase, claimTrial, countSearchesSince, getActiveFeatures, getEducation, getPlans, getSearch, getTraining, hasUsedTrial, insertSearch, isSubscribed, listSearches, newId, ping, rateLimit, recentSearches, validatePromoCode,
   type SearchRecord, type User,
 } from './db.ts';
 import { authRouter, requireAuth } from './auth.ts';
@@ -97,6 +97,16 @@ api.get('/config', h(async (_req, res) => {
  *  дёргает локальный Flask /api/plans, который проксирует сюда) и для любого внешнего клиента. */
 api.get('/plans', h(async (_req, res) => {
   res.json({ ok: true, plans: await getPlans(), tokenPacks: loadTokenPacks() });
+}));
+
+// Public content for the Cloudflare worker. JSON only, never executed on the main origin.
+api.get('/published-site/:slug', h(async (req, res) => {
+  const slug=req.params.slug;
+  if(!useSupabase || !/^[a-z0-9][a-z0-9-]{1,46}[a-z0-9]$/.test(slug)) return void res.sendStatus(404);
+  const r=await sb().from('published_sites').select('html,expires_at').eq('slug',slug).gt('expires_at',new Date().toISOString()).maybeSingle();
+  if(r.error)throw r.error;
+  if(!r.data)return void res.sendStatus(404);
+  res.set('Cache-Control','no-store'); res.json({html:r.data.html,expiresAt:r.data.expires_at});
 }));
 
 api.get('/cities', (req, res) => {

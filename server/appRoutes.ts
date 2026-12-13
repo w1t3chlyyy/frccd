@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { Router, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
 import { config, loadTokenPacks } from './config.ts';
-import { getUser, isAdminTg, getActiveFeatures, getTraining, isSubscribed, rateLimit, consumeBudgetWindow, getBudgetWindow, refundBudgetWindow, aiUsageToday, aiUsageAdd, aiTokensGet, aiTokensSpend, demoCreate, demoGet, demoCounts, cardSave, cardList, cardGet, cardDelete, cardSetPostcard, getBusinessConnection, resolveBusinessChat, claimParseSlot, finishParseSlot } from './db.ts';
+import { getUser, isAdminTg, getActiveFeatures, getTraining, isSubscribed, rateLimit, consumeBudgetWindow, getBudgetWindow, refundBudgetWindow, aiUsageToday, aiUsageAdd, aiTokensGet, aiTokensSpend, demoCreate, demoGet, demoCounts, cardSave, cardList, cardGet, cardDelete, cardSetPostcard, getBusinessConnection, resolveBusinessChat, claimParseSlot, finishParseSlot, sb, useSupabase } from './db.ts';
 import { requireAuth } from './auth.ts';
 import { searchTg } from './providers.ts';
 import { cleanText } from './util.ts';
@@ -1472,6 +1472,24 @@ appRouter.post('/demo', h(async (req, res) => {
   }
   const url = `${config.appUrl}/v/${id}`;
   res.json({ ok: true, id, url, slug: slug || null });
+}));
+
+// Independently published single-file sites. This does not change the /v/ review.
+const PUBLICATION_RESERVED = new Set(['www','api','app','admin','mail','smtp','imap','pop','ftp','cdn','static','assets','support','help','ns1','ns2','autodiscover','webmail']);
+appRouter.post('/publish-site', h(async (req, res) => {
+  const gate = await fracsAiGate(req);
+  if ('error' in gate) return void res.status(gate.error[0]).json(gate.error[1]);
+  if (!isAdminTg(gate.user.tgId) && !(await getActiveFeatures(gate.user)).includes('fracs_ai')) return void res.status(403).json({ok:false,message:'Публикация доступна на тарифе Ultra.'});
+  if (!useSupabase || process.env.FRACS_PUBLISH_ENABLED !== 'true') return void res.status(503).json({ok:false,message:'Публикация ещё не настроена.'});
+  if (!(await rateLimit(`site-publish:${gate.user.id}`, 20, 86400_000, true))) return void res.status(429).json({ok:false,message:'Достигнут суточный лимит публикаций.'});
+  const slug=typeof req.body?.slug==='string'?req.body.slug.trim().toLowerCase():'';
+  if (!/^[a-z0-9][a-z0-9-]{1,46}[a-z0-9]$/.test(slug) || PUBLICATION_RESERVED.has(slug)) return void res.status(400).json({ok:false,message:'Введите 3–48 латинских букв, цифр или дефисов; первый и последний символ — буква или цифра.'});
+  const html=req.body?.html;
+  if(typeof html!=='string'||!/<html[\s>]/i.test(html)||Buffer.byteLength(html)>1_200_000) return void res.status(400).json({ok:false,message:'Нужен HTML-сайт размером до 1,2 МБ вместе с изображениями.'});
+  const result=await sb().rpc('publish_fracs_site',{p_slug:slug,p_user:gate.user.id,p_html:html});
+  if(result.error) throw result.error;
+  if(!result.data)return void res.status(409).json({ok:false,message:'Это имя занято. Выберите другое.'});
+  res.json({ok:true,url:`https://${slug}.fracs.pro/`,expiresAt:result.data});
 }));
 
 /* ── База: сохранённые карточки + отправка открыток через Telegram Business ── */

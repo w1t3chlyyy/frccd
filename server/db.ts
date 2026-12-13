@@ -63,7 +63,7 @@ export interface PaymentRecord {
 export const useSupabase = Boolean(config.supabaseUrl && config.supabaseKey);
 
 let client: SupabaseClient | null = null;
-function sb(): SupabaseClient {
+export function sb(): SupabaseClient {
   if (!client) {
     if (!config.supabaseUrl || !config.supabaseKey) {
       throw new Error('Не заданы SUPABASE_URL и SUPABASE_SERVICE_ROLE_KEY');
@@ -1030,6 +1030,10 @@ export async function cleanup(retentionDays: number) {
     await c.from('rate_limits').delete().lt('reset_at', new Date().toISOString());
     await c.from('searches').delete().lt('created_at', ago(retentionDays * 86400_000));
     await c.from('demos').delete().lt('created_at', ago(DEMO_TTL_DAYS * 86400_000));
+    if (process.env.FRACS_PUBLISH_ENABLED === 'true') {
+      const expired = await c.from('published_sites').delete().lt('expires_at', new Date().toISOString());
+      if (expired.error) console.error('[cleanup] published sites:', expired.error.message);
+    }
     return;
   }
   const now = Date.now();

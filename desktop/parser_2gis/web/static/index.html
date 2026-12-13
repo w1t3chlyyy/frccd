@@ -900,6 +900,14 @@
               <div class="ai-files" id="aiFilesOut">
                 <div class="ai-files-empty">Появятся здесь после одобрения: site.zip и открытка с QR</div>
               </div>
+              <div id="aiPublishBox" style="display:none;margin:12px 0;padding:12px;border:1px solid #423127;border-radius:10px">
+                <b>Публикация сайта · Ultra</b>
+                <p style="font-size:12px;color:#aaa">Сайт будет доступен 7 дней, затем ссылка перестанет работать.</p>
+                <input id="aiPublishSlug" maxlength="48" placeholder="pekarnya" style="width:100%;box-sizing:border-box;padding:8px;background:#15171d;color:#fff;border:1px solid #444;border-radius:7px">
+                <div style="font-size:12px;color:#aaa;margin:5px 0 8px">.fracs.pro · латиница, цифры и дефис</div>
+                <button type="button" class="btn-export" id="aiPublish">Опубликовать на 7 дней</button>
+                <div id="aiPublishResult" style="font-size:12px;color:#eee;margin-top:8px;overflow-wrap:anywhere"></div>
+              </div>
               <div class="ai-side-h" data-i18n="files_my">Мои файлы (в чате)</div>
               <div class="ai-files" id="aiFilesIn">
                 <div class="ai-files-empty">Пусто — нажмите скрепку в чате и приложите прайс, фото или текст</div>
@@ -2371,7 +2379,7 @@
 
   function resetActiveBuildUi(){
     if(poller){clearInterval(poller);poller=null;}
-    currentJob=null;approvingJob='';activeBotTurn=null;
+    currentJob=null;approvingJob='';activeBotTurn=null;var pb=$('aiPublishBox');if(pb)pb.style.display='none';var pr=$('aiPublishResult');if(pr)pr.textContent='';
     seenLogs=0;previewShown=false;previewMsgShown=false;doneShown=false;
     setEditMode(false);
     setAgentFiles([]);
@@ -2427,6 +2435,16 @@
         failActiveBotTurn('Нет связи с сервером.',false);
       });
   }
+
+  $('aiPublish').addEventListener('click',function(){
+    var slug=$('aiPublishSlug').value.trim().toLowerCase(), box=$('aiPublishResult'), btn=this;
+    if(!/^[a-z0-9][a-z0-9-]{1,46}[a-z0-9]$/.test(slug)){box.textContent='Введите 3–48 латинских букв, цифр или дефисов.';return;}
+    if(!currentJob){box.textContent='Сначала соберите сайт.';return;}
+    btn.disabled=true;box.textContent='Публикуем…';
+    fetch('/api/ai/publish/'+encodeURIComponent(currentJob),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({slug:slug})})
+      .then(function(r){return r.json()}).then(function(d){box.textContent='';if(!d.ok){box.textContent=d.message||d.error||'Не удалось опубликовать.';return;}var a=document.createElement('a');a.href=d.url;a.target='_blank';a.rel='noopener noreferrer';a.textContent=d.url;a.style.color='#ff873d';box.appendChild(a);box.appendChild(document.createTextNode(' · до '+new Date(d.expiresAt).toLocaleString('ru-RU')));})
+      .catch(function(){box.textContent='Нет ответа. Публикация могла состояться — проверьте адрес.';}).finally(function(){btn.disabled=false;});
+  });
 
   function enterEditMode(){
     if(!currentJob){addMsg('sys','Сначала соберите макет.');return;}
@@ -2496,6 +2514,7 @@
         clearInterval(poller);poller=null;approvingJob='';
         var runBtn=$('aiRun'); if(runBtn){runBtn.disabled=false;runBtn.textContent='Запустить';}
         if(d.status==='done'){
+          var publishBox=$('aiPublishBox');if(publishBox)publishBox.style.display='';
           if(!doneShown){
             doneShown=true;
             var doneText='Готово: ZIP со всем сайтом, открытка с QR и видеообзор — справа в «Передача файлов». QR на открытке открывает видеообзор — можно пересылать заказчику.';
