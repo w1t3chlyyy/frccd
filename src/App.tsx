@@ -717,7 +717,7 @@ export default function App() {
         meta="Самозанятый Бенаи Тимур Рустамович · ИНН 920159216794"
         columns={FOOTER_COLUMNS}
         palette={{ background: '#0b0908', ink: '#f3e6dc', warm: '#F26522' }}
-        crop={0.14}
+        crop={0}
       />
     </div>
   );

@@ -36,20 +36,19 @@ export function hwfStep(x:number,y:number,vx:number,vy:number,hx:number,hy:numbe
 }
 const CSS = `
 .hwf-root{position:relative;display:flex;flex-direction:column;width:100%;overflow:hidden;isolation:isolate;background:var(--hwf-bg);color:var(--hwf-ink);-webkit-font-smoothing:antialiased}
-.hwf-top{width:100%;max-width:1408px;margin:0 auto;box-sizing:border-box;display:grid;grid-template-columns:minmax(240px,1.5fr) repeat(3,minmax(0,1fr));gap:32px;padding:clamp(32px,4vw,56px) clamp(20px,3.4vw,44px) 0;font-family:var(--hwf-mono);font-size:12px;line-height:1.8}
+.hwf-top{width:100%;max-width:1408px;margin:0 auto;box-sizing:border-box;display:grid;grid-template-columns:minmax(240px,1.5fr) repeat(3,minmax(0,1fr));gap:32px;padding:clamp(48px,5vw,80px) clamp(20px,3.4vw,44px) 0;font-family:var(--hwf-mono);font-size:12px;line-height:1.8}
 .hwf-brand strong{display:block;font-family:var(--hwf-word);font-weight:700;font-size:clamp(20px,2vw,26px);line-height:1.2;letter-spacing:-.03em}
 .hwf-brand span{display:block;max-width:285px;margin-top:12px;opacity:.65;line-height:1.7}
 .hwf-col h3{margin:0 0 12px;font-family:var(--hwf-mono);font-size:10px;font-weight:600;line-height:1.6;letter-spacing:.15em;text-transform:uppercase;opacity:.55}
 .hwf-col ul{list-style:none;margin:0;padding:0}.hwf-col li+li{margin-top:6px}
-.hwf-col a,.hwf-up{color:inherit;text-decoration:none;background:none;border:0;padding:0;font:inherit;cursor:pointer;transition:color .2s ease}
-.hwf-col a:hover,.hwf-up:hover{color:var(--hwf-warm)}.hwf-col a:focus-visible,.hwf-up:focus-visible{outline:2px solid var(--hwf-warm);outline-offset:4px}
-.hwf-rule{width:calc(100% - 2 * clamp(20px,3.4vw,44px));max-width:1320px;margin:clamp(26px,3vw,40px) auto 0;padding-top:14px;border-top:1px solid currentColor;display:flex;justify-content:space-between;align-items:center;gap:16px;font-family:var(--hwf-mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase}
-.hwf-rule span{opacity:.6}.hwf-art{position:relative;width:100%;height:clamp(120px,28vw,430px);min-height:120px;flex:1 0 auto;margin-top:12px;overflow:hidden}
+.hwf-col a{color:inherit;text-decoration:none;background:none;border:0;padding:0;font:inherit;cursor:pointer;transition:color .2s ease}
+.hwf-col a:hover{color:var(--hwf-warm)}.hwf-col a:focus-visible{outline:2px solid var(--hwf-warm);outline-offset:4px}
+.hwf-art{position:relative;width:100%;height:clamp(120px,36vw,560px);min-height:120px;flex:1 0 auto;margin-top:clamp(24px,3vw,48px);overflow:hidden}
 .hwf-art canvas{position:absolute;inset:0;width:100%;height:100%;display:block;max-width:none}.hwf-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-@media(max-width:720px){.hwf-top{grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 20px}.hwf-brand{grid-column:1/-1}.hwf-rule{font-size:9px}}
-@media(prefers-reduced-motion:reduce){.hwf-col a,.hwf-up{transition:none}}
+@media(max-width:720px){.hwf-top{grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 20px}.hwf-brand{grid-column:1/-1}}
+@media(prefers-reduced-motion:reduce){.hwf-col a{transition:none}}
 `;
-export default function HalftoneWordmarkFooter({wordmark='fracs',label='Fracs',meta='',columns=[],backToTop=true,preset='night',palette,dotGap=6,radius=80,crop=.2,grain=.5,interactive=true,fontFamily=SANS,fontWeight=800,monoFamily=MONO,height,className=''}:HalftoneWordmarkFooterProps){
+export default function HalftoneWordmarkFooter({wordmark='fracs',label='Fracs',meta='',columns=[],preset='night',palette,dotGap=6,radius=80,crop=.2,grain=.5,interactive=true,fontFamily=SANS,fontWeight=800,monoFamily=MONO,height,className=''}:HalftoneWordmarkFooterProps){
   const colors={...PRESETS[preset],...palette};
   const stageRef=React.useRef<HTMLDivElement>(null),canvasRef=React.useRef<HTMLCanvasElement>(null);
   React.useEffect(()=>{
@@ -64,9 +63,15 @@ export default function HalftoneWordmarkFooter({wordmark='fracs',label='Fracs',m
       dpr=Math.min(window.devicePixelRatio||1,2);canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
       const mask=document.createElement('canvas');mask.width=w;mask.height=h;
       const m=mask.getContext('2d',{willReadFrequently:true});if(!m)return;
-      m.font=`${fontWeight} 100px ${fontFamily}`;const word=wordmark||' ',fit=hwfFitSize(m.measureText(word).width,w*1.02);
-      m.font=`${fontWeight} ${fit}px ${fontFamily}`;const box=m.measureText(word),cap=box.actualBoundingBoxAscent||fit*.72;
-      m.fillStyle='#000';m.textBaseline='alphabetic';m.fillText(word,(w-box.width)/2,h+cap*Math.max(0,Math.min(.6,crop)));
+      m.font=`${fontWeight} 100px ${fontFamily}`;const word=wordmark||' ',base=m.measureText(word);
+      const baseWidth=(base.actualBoundingBoxLeft+base.actualBoundingBoxRight)||base.width||1;
+      const baseHeight=(base.actualBoundingBoxAscent+base.actualBoundingBoxDescent)||72;
+      const fit=Math.min(hwfFitSize(baseWidth,w*.98),hwfFitSize(baseHeight,h*.92));
+      m.font=`${fontWeight} ${fit}px ${fontFamily}`;const box=m.measureText(word);
+      const left=box.actualBoundingBoxLeft||0,right=box.actualBoundingBoxRight||box.width;
+      const ascent=box.actualBoundingBoxAscent||fit*.72,descent=box.actualBoundingBoxDescent||0;
+      m.fillStyle='#000';m.textBaseline='alphabetic';
+      m.fillText(word,(w-left-right)/2+left,(h-ascent-descent)/2+ascent+ascent*Math.max(0,Math.min(.6,crop)));
       const img=m.getImageData(0,0,w,h).data,gap=Math.max(3,dotGap),tmp:number[]=[];
       for(let gy=0;gy<Math.ceil(h/gap);gy++)for(let gx=0;gx<Math.ceil(w/gap);gx++){
         let sum=0;for(let sy=0;sy<3;sy++)for(let sx=0;sx<3;sx++){
@@ -109,7 +114,6 @@ export default function HalftoneWordmarkFooter({wordmark='fracs',label='Fracs',m
   return <footer className={`hwf-root ${className}`} style={{minHeight:height,'--hwf-bg':colors.background,'--hwf-ink':colors.ink,'--hwf-warm':colors.warm,'--hwf-word':fontFamily,'--hwf-mono':monoFamily} as React.CSSProperties}>
     <style>{CSS}</style><div className="hwf-top"><div className="hwf-brand"><strong>{label}</strong><span>{meta}</span></div>
     {columns.map(col=><nav className="hwf-col" key={col.title} aria-label={col.title}><h3>{col.title}</h3><ul>{col.links.map(link=><li key={link.label}>{link.href?<a href={link.href}>{link.label}</a>:<span>{link.label}</span>}</li>)}</ul></nav>)}</div>
-    <div className="hwf-rule"><span>© {new Date().getFullYear()} {label}</span>{backToTop&&<button type="button" className="hwf-up" onClick={()=>window.scrollTo({top:0,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}>Наверх ↑</button>}</div>
     <div className="hwf-art" ref={stageRef}><canvas ref={canvasRef} aria-hidden="true"/><span className="hwf-sr">{wordmark}</span></div>
   </footer>;
 }
