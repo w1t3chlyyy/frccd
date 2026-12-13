@@ -326,6 +326,7 @@ function planRows(plans: Plan[], i: number): { text: string; on: boolean }[] {
     ? [{ text: 'Контакты компаний и людей', on: true }, { text: 'Выгрузка CSV и HTML', on: true }]
     : [{ text: `Всё из ${plans[i - 1].title}`, on: true }];
   NEW_FEATURES.forEach(([code, label]) => { if (feats.includes(code) && !prev.includes(code)) rows.push({ text: label, on: true }); });
+  if (plans[i].id === 'ultra') rows.push({ text: 'Публикация сайтов на fracs.pro на 7 дней', on: true });
   if (i === 0) Object.entries(LOCKED_LABEL).forEach(([code, label]) => { if (!feats.includes(code)) rows.push({ text: label, on: false }); });
   return rows;
 }
