@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ClipboardList, Database, Gift, GraduationCap, Loader2, LogOut, Map, Send } from 'lucide-react';
+import { ArrowLeft, ClipboardList, Database, Gift, GraduationCap, Loader2, LogOut, Map, Search, Send } from 'lucide-react';
 import { api } from './api';
 import AppPanel from './gis/AppPanel';
 import DemoMaps from './DemoMaps';
@@ -429,7 +429,7 @@ export default function Cabinet() {
           >
             <Map className="w-4 h-4" /> Программа
           </button>
-          {demoEnabled && <button onClick={() => setTab('demo')} className={`px-2 sm:px-4 py-3 -mb-px text-[13px] font-medium border-b-2 whitespace-nowrap ${tab === 'demo' ? 'border-[#F26522] text-white' : 'border-transparent text-[#888] hover:text-white'}`}>Демопоиск</button>}
+          {demoEnabled && <button onClick={() => setTab('demo')} className={`px-2 sm:px-4 py-3 -mb-px text-[13px] font-medium flex items-center gap-2 border-b-2 whitespace-nowrap ${tab === 'demo' ? 'border-[#F26522] text-white' : 'border-transparent text-[#888] hover:text-white'}`}><Search className="w-4 h-4" aria-hidden="true" /> Демопоиск</button>}
           <button
             onClick={() => setTab('base')}
             className={`px-2 sm:px-4 py-3 -mb-px text-[13px] font-medium flex items-center gap-2 border-b-2 whitespace-nowrap transition-colors cursor-pointer ${tab === 'base' ? 'border-[#F26522] text-white' : 'border-transparent text-[#888888] hover:text-white'}`}

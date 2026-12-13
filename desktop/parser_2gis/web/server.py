@@ -578,11 +578,13 @@ def create_app():
                 max_records = min(60, max(1, int(data.get('max_records', 20))))
                 config = _build_config({**data, 'max_records': max_records, 'headless': True})
                 config.filters.require_website = False
-                config.filters.require_no_website = True
+                if data.get("auto_yandex") is not True:
+                    config.filters.require_no_website = True
                 trial_job = ParseJob()
                 job_id = secrets.token_urlsafe(24)
                 trial_job.start(config, urls, _labels_from_request(data), require_license=False, save_history=False,
-                                auto_yandex=data.get("auto_yandex") is True)
+                                auto_yandex=data.get("auto_yandex") is True,
+                                max_accepted=15 if data.get("auto_yandex") is True else None)
                 trial_jobs[job_id] = trial_job
                 completed = [key for key, existing in trial_jobs.items() if not existing.running and key != job_id]
                 for key in completed[:-9]:

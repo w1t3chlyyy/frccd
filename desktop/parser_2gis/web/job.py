@@ -114,7 +114,7 @@ class ParseJob:
               require_license: bool = True,
               save_history: bool = True,
               parse_slot: Optional[dict[str, Any]] = None,
-              auto_yandex: bool = False) -> None:
+              auto_yandex: bool = False, max_accepted: Optional[int] = None) -> None:
         with self._lock:
             if self.running:
                 raise RuntimeError('Парсинг уже запущен')
@@ -122,7 +122,7 @@ class ParseJob:
             self.logs = []
             self.error = None
             self._cancelled = False
-            self.collector = CollectorWriter(config.writer, require_license=require_license, max_docs=config.parser.max_records)
+            self.collector = CollectorWriter(config.writer, require_license=require_license, max_docs=max_accepted if max_accepted is not None else config.parser.max_records)
 
         self._urls = list(urls)
         self._thread = threading.Thread(target=self._run, args=(config, urls, labels or {}, require_license, save_history, parse_slot, auto_yandex),
@@ -203,6 +203,8 @@ class ParseJob:
             if remove_not_found:
                 drop |= set(stats['not_found_idx'])
             removed = len(drop)
+            if fail_on_captcha:
+                print(f"FRACS_DEMO stage=yandex checked={stats['checked']} total={stats['total']} removed={removed}", flush=True)
             if drop:
                 self.collector.docs = [d for i, d in enumerate(self.collector.docs) if i not in drop]
                 self.collector.labels = [l for i, l in enumerate(self.collector.labels) if i not in drop]
@@ -217,6 +219,7 @@ class ParseJob:
         except YandexCaptcha as e:
             self.status = 'error' if fail_on_captcha else 'done'
             if fail_on_captcha:
+                print('FRACS_DEMO stage=yandex error=captcha', flush=True)
                 self.error = 'Яндекс временно ограничил проверку. Попробуйте позже.'
             logger.error('%s', e)
         except Exception as e:
@@ -226,6 +229,8 @@ class ParseJob:
             else:
                 self.error = str(e)
                 self.status = 'error'
+                if fail_on_captcha:
+                    print(f'FRACS_DEMO stage=yandex error={type(e).__name__}', flush=True)
                 logger.error('Ошибка Яндекс Карт: %s: %s', type(e).__name__, e)
                 logger.debug('Подробности ошибки', exc_info=True)
         finally:
@@ -375,13 +380,23 @@ class ParseJob:
                         if self._cancelled:
                             break  # clean stop, not a failure
                         failed += 1
+                        if auto_yandex:
+                            print(f'FRACS_DEMO 2gis_error={type(e).__name__}', flush=True)
                         logger.error('Ссылка пропущена из-за ошибки: %s: %s', type(e).__name__, e or '(без описания)')
                         logger.debug('Подробности ошибки', exc_info=True)
                         continue
 
+            if auto_yandex:
+                print(f'FRACS_DEMO stage=2gis urls={len(urls)} failed={failed} candidates={self.count}', flush=True)
+            # A failed 2GIS request is not an empty search result. Keep the
+            # trial available and return an error instead of silently hiding it.
+            if auto_yandex and not self._cancelled and failed and not self.collector.docs:
+                self.error = 'Не удалось обработать запрос к 2ГИС. Попробуйте позже.'
+                self.status = 'error'
+                return
             if auto_yandex and not self._cancelled and self.collector.docs:
                 logger.info('Автоматически проверяем найденные организации в Яндекс Картах.')
-                self._run_yandex(config, True, True, False, require_license=False, save_history=False, fail_on_captcha=True)
+                self._run_yandex(config, config.filters.require_no_website, config.filters.require_no_website, False, require_license=False, save_history=False, fail_on_captcha=True)
                 return
             self.status = 'stopped' if self._cancelled else 'done'
             if self._cancelled:
