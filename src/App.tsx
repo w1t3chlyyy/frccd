@@ -31,182 +31,102 @@ const Eyebrow = ({ children }: { children: React.ReactNode }) => (
   </p>
 );
 
-/* ───────── секции ───────── */
+const SectionHead = ({ eyebrow, line1, line2, aside }: { eyebrow: string; line1: string; line2: string; aside?: string }) => (
+  <div className="mb-14 sm:mb-20 flex flex-col lg:flex-row lg:items-end justify-between gap-8">
+    <div>
+      <Eyebrow>{eyebrow}</Eyebrow>
+      <h2 className="mt-4 font-heading font-medium tracking-[-0.03em] text-white text-3xl sm:text-4xl lg:text-5xl">
+        {line1} <span className="font-serif italic font-normal text-[#F26522]">{line2}</span>
+      </h2>
+    </div>
+    {aside && <p className="max-w-md text-[15px] sm:text-[16px] text-[#8a8a8a] leading-relaxed">{aside}</p>}
+  </div>
+);
+
+/* ───────── 01 Источники ───────── */
+
+const SOURCES = [
+  {
+    num: '01',
+    tag: 'Карты 2ГИС',
+    title: 'Компании без сайта',
+    desc: 'Организации с заполненным профилем, адресом и телефоном, но без сайта. Им уже нужны клиенты — предложите сайт, рекламу или продвижение.',
+    stat: '150 000+',
+    statLabel: 'компаний в базе',
+    img: IMG.maps,
+  },
+  {
+    num: '02',
+    tag: 'Telegram',
+    title: 'Заявки из 350+ чатов',
+    desc: 'Живые сообщения людей, которые прямо сейчас ищут разработчика, дизайнера или маркетолога. Фильтруем по ключевым словам и минус-словам.',
+    stat: '2 400+',
+    statLabel: 'сообщений в день',
+    img: IMG.tg,
+  },
+  {
+    num: '03',
+    tag: 'Авито',
+    title: 'Исполнители и заказчики',
+    desc: 'Контакты специалистов и компаний с открытыми номерами телефонов. Готовая база для B2B-предложений и холодного обзвона.',
+    stat: 'Скоро',
+    statLabel: 'в разработке',
+    img: IMG.shop,
+    soon: true,
+  },
+];
 
 function Sources() {
-  const cards = [
-    {
-      num: '01',
-      title: 'Карты 2ГИС',
-      desc: 'Компании, у которых в карточке не указан сайт. Им уже нужен сайт, реклама или SEO. Вы звоните первым, пока они не нашли агентство.',
-      badge: 'B2B холодная база',
-      metric: 'от 1 200 новых фирм/нед.',
-      img: IMG.maps,
-      alt: '2ГИС база компаний без сайта',
-      cta: 'Смотреть выборку по городам',
-    },
-    {
-      num: '02',
-      title: 'Telegram-чаты',
-      desc: 'Сообщения из 350+ профильных чатов. Поиск по ключевым словам («ищу дизайнера», «нужен таргетолог», «разработка сайта»). Ссылка на автора сообщения сразу в кабинете.',
-      badge: 'Горячие B2C/B2B лиды',
-      metric: 'обновление каждые 15 мин',
-      img: IMG.tg,
-      alt: 'Telegram чаты с заявками',
-      cta: 'Открыть ленту заявок',
-    },
-    {
-      num: '03',
-      title: 'Авито Услуги',
-      desc: 'Исполнители и заказчики с Авито с открытыми номерами. Фильтр по городам и категориям — выгружайте готовые базы для звонков и рассылок.',
-      badge: 'Скоро в сервисе',
-      metric: 'в разработке',
-      img: IMG.shop,
-      alt: 'Авито база исполнителей',
-      cta: 'Узнать о запуске',
-      soon: true,
-    },
-  ];
-
   return (
-    <section id="sources" className="py-24 sm:py-32 px-5 sm:px-8 max-w-7xl mx-auto">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-16">
-        <div>
-          <Eyebrow>Откуда лиды</Eyebrow>
-          <h2 className="font-heading text-3xl sm:text-4xl md:text-5xl font-semibold tracking-tight text-white mt-4">
-            Два источника. <span className="font-serif italic font-normal text-[#F26522]">Тысячи контактов</span> ежедневно.
-          </h2>
+    <section id="sources" className="fx-section py-24 lg:py-36 px-5 sm:px-8 lg:px-12">
+      <div className="max-w-[1320px] mx-auto">
+        <SectionHead eyebrow="Источники данных" line1="Где мы находим" line2="ваших клиентов" aside="Собираем открытые данные, структурируем и обновляем каждый день." />
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8">
+          {SOURCES.map((s) => (
+            <article key={s.num} className="fx-card rounded-[32px] p-7 sm:p-9 flex flex-col justify-between relative overflow-hidden group">
+              <div>
+                <div className="flex items-center justify-between mb-8">
+                  <span className="font-mono text-[13px] text-[#F26522]">{s.num}</span>
+                  <span className="text-[12px] uppercase tracking-wider text-[#8a8a8a] px-3 py-1 rounded-full bg-white/[0.04] border border-white/[0.08]">{s.tag}</span>
+                </div>
+                <h3 className="font-heading text-2xl sm:text-3xl font-medium text-white mb-3">{s.title}</h3>
+                <p className="text-[15px] text-[#8a8a8a] leading-relaxed mb-8">{s.desc}</p>
+              </div>
+              <div className="pt-6 border-t border-white/[0.08] flex items-baseline justify-between">
+                <div>
+                  <span className="font-heading text-2xl font-medium text-white">{s.stat}</span>
+                  <span className="ml-2 text-[13px] text-[#8a8a8a]">{s.statLabel}</span>
+                </div>
+              </div>
+            </article>
+          ))}
         </div>
-        <p className="text-[#888] max-w-md text-[15px] leading-relaxed">
-          Собираем открытые данные с карт и из открытых Telegram-чатов. Фильтруем дубли, проверяем актуальность, отдаём в удобном виде.
-        </p>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {cards.map((c) => (
-          <div
-            key={c.num}
-            className={`ember-card rounded-2xl p-6 sm:p-7 flex flex-col justify-between relative overflow-hidden group ${c.soon ? 'opacity-70' : ''}`}
-          >
-            <div>
-              <div className="flex items-center justify-between mb-6">
-                <span className="font-mono text-xs text-[#F26522] tracking-wider">{c.num}</span>
-                <span className="text-[11px] font-medium uppercase tracking-wider text-[#999] px-2.5 py-1 rounded-full bg-white/[0.04] border border-white/[0.08]">
-                  {c.badge}
-                </span>
-              </div>
-
-              <div className="rounded-xl overflow-hidden mb-6 aspect-[16/10] bg-black/40 border border-white/5 relative">
-                <img
-                  src={c.img}
-                  alt={c.alt}
-                  className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500"
-                  loading="lazy"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#0e0a08] via-transparent to-transparent opacity-60" />
-              </div>
-
-              <h3 className="font-heading text-2xl font-semibold text-white tracking-tight mb-3">
-                {c.title}
-              </h3>
-              <p className="text-[#888] text-[14px] leading-relaxed mb-6">
-                {c.desc}
-              </p>
-            </div>
-
-            <div className="pt-4 border-t border-white/5 flex items-center justify-between">
-              <span className="text-xs text-[#bbb] font-mono">{c.metric}</span>
-              <a
-                href="/app"
-                className="text-xs font-semibold text-[#F26522] hover:text-[#ff7d42] inline-flex items-center gap-1 group-hover:gap-2 transition-all"
-              >
-                {c.cta} →
-              </a>
-            </div>
-          </div>
-        ))}
       </div>
     </section>
   );
 }
+
+/* ───────── 02 Как это работает ───────── */
+
+const STEPS = [
+  { num: '01', title: 'Выбираете нишу и город', desc: 'Укажите сферу (например, «автосервисы» или «стоматологии») и нужные города из 80+ доступных.' },
+  { num: '02', title: 'Получаете готовую базу', desc: 'Сервис мгновенно выдает контакты с номерами телефонов, адресами и ссылками на соцсети.' },
+  { num: '03', title: 'Выгружаете в CSV или CRM', desc: 'Экспортируйте данные в один клик для звонков, рассылок или передачи в отдел продаж.' },
+];
 
 function HowItWorks() {
-  const steps = [
-    {
-      num: '01',
-      title: 'Выберите нишу и город',
-      desc: 'Например: «Автосервисы в Казани» или «Сообщения по слову сайт в Telegram».',
-    },
-    {
-      num: '02',
-      title: 'Получите свежую базу',
-      desc: 'Сервис покажет компании с телефонами, адресами и пометкой «Сайт: нет», либо посты с контактами авторов.',
-    },
-    {
-      num: '03',
-      title: 'Напишите или позвоните',
-      desc: 'Используйте готовые скрипты из нашего обучения — конверсия первого звонка вырастает в 2–3 раза.',
-    },
-    {
-      num: '04',
-      title: 'Закройте сделку',
-      desc: 'Предложите сайт, таргет, чат-бота или SEO. Клиенту это нужно прямо сейчас.',
-    },
-  ];
-
   return (
-    <section id="how" className="py-24 px-5 sm:px-8 max-w-7xl mx-auto border-t border-white/5">
-      <div className="text-center max-w-2xl mx-auto mb-16">
-        <Eyebrow>Простой процесс</Eyebrow>
-        <h2 className="font-heading text-3xl sm:text-4xl md:text-5xl font-semibold tracking-tight text-white mt-4">
-          От регистрации до первого лида — <span className="font-serif italic font-normal text-[#F26522]">3 минуты</span>
-        </h2>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-        {steps.map((s, i) => (
-          <div key={s.num} className="ember-card rounded-2xl p-6 relative">
-            <div className="w-10 h-10 rounded-full bg-[#F26522]/10 border border-[#F26522]/30 flex items-center justify-center font-mono text-sm font-semibold text-[#F26522] mb-5">
-              {s.num}
-            </div>
-            <h3 className="font-heading text-lg font-semibold text-white tracking-tight mb-2">
-              {s.title}
-            </h3>
-            <p className="text-[#888] text-[13px] leading-relaxed">
-              {s.desc}
-            </p>
-            {i < steps.length - 1 && (
-              <div className="hidden lg:block absolute -right-3 top-1/2 -translate-y-1/2 text-white/20 z-10">
-                →
+    <section id="how" className="fx-section py-24 lg:py-36 px-5 sm:px-8 lg:px-12 border-t border-white/[0.06]">
+      <div className="max-w-[1320px] mx-auto">
+        <SectionHead eyebrow="Процесс" line1="Три шага до" line2="первых лидов" aside="Никаких сложных настроек. Зарегистрировались — получили базу." />
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8">
+          {STEPS.map((st) => (
+            <div key={st.num} className="fx-card rounded-[32px] p-7 sm:p-9 flex flex-col justify-between">
+              <div>
+                <span className="font-mono text-[13px] text-[#F26522] block mb-8">{st.num}</span>
+                <h3 className="font-heading text-2xl font-medium text-white mb-3">{st.title}</h3>
+                <p className="text-[15px] text-[#8a8a8a] leading-relaxed">{st.desc}</p>
               </div>
-            )}
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function Stats() {
-  const stats = [
-    { val: '350+', label: 'Telegram-чатов в мониторинге', hint: 'Фриланс, диджитал, бизнес, стройка' },
-    { val: '80+', label: 'Городов России на картах', hint: 'Все миллионники и крупные центры' },
-    { val: '15 мин', label: 'Интервал обновления Telegram', hint: 'Горячие заявки не успевают остыть' },
-    { val: 'CSV', label: 'Экспорт в один клик', hint: 'Для CRM, рассылок и таблиц' },
-  ];
-
-  return (
-    <section className="py-20 px-5 sm:px-8 max-w-7xl mx-auto">
-      <div className="ember-card rounded-3xl p-8 sm:p-12 relative overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-br from-[#F26522]/10 via-transparent to-transparent opacity-50" />
-        <div className="relative grid grid-cols-2 lg:grid-cols-4 gap-8">
-          {stats.map((s) => (
-            <div key={s.label}>
-              <p className="font-heading text-3xl sm:text-4xl lg:text-5xl font-bold text-white tracking-tight mb-2">
-                {s.val}
-              </p>
-              <p className="text-[14px] font-medium text-[#ccc] mb-1">{s.label}</p>
-              <p className="text-[12px] text-[#777]">{s.hint}</p>
             </div>
           ))}
         </div>
@@ -215,87 +135,81 @@ function Stats() {
   );
 }
 
-function Calculator() {
-  const [leadsPerDay, setLeadsPerDay] = useState(20);
-  const [conversion, setConversion] = useState(5);
-  const [avgCheck, setAvgCheck] = useState(25000);
+/* ───────── 03 Статистика ───────── */
 
-  const monthlyDeals = Math.round((leadsPerDay * 22 * (conversion / 100)));
-  const monthlyRevenue = monthlyDeals * avgCheck;
+const STATS = [
+  { val: '80+', label: 'городов России', hint: 'Все миллионники и крупные центры' },
+  { val: '350+', label: 'Telegram-чатов', hint: 'Непрерывный парсинг сообщений' },
+  { val: '15 мин', label: 'обновление данных', hint: 'Свежие лиды каждый день' },
+  { val: 'CSV / XLS', label: 'удобный экспорт', hint: 'Готово для любой CRM' },
+];
+
+function Stats() {
+  return (
+    <section className="fx-section py-16 px-5 sm:px-8 lg:px-12">
+      <div className="max-w-[1320px] mx-auto fx-card rounded-[40px] p-8 sm:p-14">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-8 lg:gap-12">
+          {STATS.map((s) => (
+            <div key={s.label}>
+              <p className="font-heading text-3xl sm:text-4xl lg:text-5xl font-medium text-white tracking-tight">{s.val}</p>
+              <p className="mt-2 text-[14px] text-white font-medium">{s.label}</p>
+              <p className="mt-0.5 text-[12px] text-[#8a8a8a]">{s.hint}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* ───────── 04 Калькулятор ───────── */
+
+const fmt = (n: number) => Math.round(n).toLocaleString('ru-RU');
+
+function Calculator() {
+  const [contacts, setContacts] = useState(20);
+  const [conv, setConv] = useState(5);
+  const [check, setCheck] = useState(30000);
+
+  const deals = Math.max(1, Math.round((contacts * 22 * conv) / 100));
+  const rev = deals * check;
 
   return (
-    <section className="py-24 px-5 sm:px-8 max-w-7xl mx-auto border-t border-white/5">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-        <div className="lg:col-span-5">
-          <Eyebrow>Окупаемость</Eyebrow>
-          <h2 className="font-heading text-3xl sm:text-4xl font-semibold tracking-tight text-white mt-4 mb-4">
-            Посчитайте, сколько принесёт <span className="font-serif italic font-normal text-[#F26522]">одна база</span>
-          </h2>
-          <p className="text-[#888] text-[15px] leading-relaxed mb-6">
-            Даже при консервативной конверсии в 5% одна подписка окупается с первого же закрытого клиента.
-          </p>
-          <Cta href="/app">Начать зарабатывать</Cta>
-        </div>
-
-        <div className="lg:col-span-7 ember-card rounded-3xl p-6 sm:p-8 space-y-6">
-          <div>
-            <div className="flex justify-between text-sm mb-2">
-              <span className="text-[#bbb]">Контактов обрабатываете в день</span>
-              <span className="text-white font-mono font-semibold">{leadsPerDay}</span>
-            </div>
-            <input
-              type="range"
-              min="5"
-              max="100"
-              step="5"
-              value={leadsPerDay}
-              onChange={(e) => setLeadsPerDay(+e.target.value)}
-              className="w-full accent-[#F26522]"
-            />
-          </div>
-
-          <div>
-            <div className="flex justify-between text-sm mb-2">
-              <span className="text-[#bbb]">Конверсия в оплату</span>
-              <span className="text-white font-mono font-semibold">{conversion}%</span>
-            </div>
-            <input
-              type="range"
-              min="1"
-              max="20"
-              step="1"
-              value={conversion}
-              onChange={(e) => setConversion(+e.target.value)}
-              className="w-full accent-[#F26522]"
-            />
-          </div>
-
-          <div>
-            <div className="flex justify-between text-sm mb-2">
-              <span className="text-[#bbb]">Ваш средний чек</span>
-              <span className="text-white font-mono font-semibold">{avgCheck.toLocaleString('ru-RU')} ₽</span>
-            </div>
-            <input
-              type="range"
-              min="5000"
-              max="150000"
-              step="5000"
-              value={avgCheck}
-              onChange={(e) => setAvgCheck(+e.target.value)}
-              className="w-full accent-[#F26522]"
-            />
-          </div>
-
-          <div className="pt-6 border-t border-white/10 grid grid-cols-2 gap-4">
+    <section className="fx-section py-24 lg:py-36 px-5 sm:px-8 lg:px-12 border-t border-white/[0.06]">
+      <div className="max-w-[1320px] mx-auto">
+        <SectionHead eyebrow="Окупаемость" line1="Сколько вы заработаете" line2="на одной базе" aside="Посчитайте потенциальный доход при ваших конверсиях и среднем чеке." />
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+          <div className="lg:col-span-7 fx-card rounded-[32px] p-7 sm:p-10 space-y-8">
             <div>
-              <p className="text-xs text-[#888] uppercase tracking-wider mb-1">Сделок в месяц</p>
-              <p className="font-heading text-2xl sm:text-3xl font-bold text-white font-mono">≈ {monthlyDeals}</p>
+              <div className="flex justify-between text-[14px] mb-3">
+                <span className="text-[#8a8a8a]">Контактов в день</span>
+                <span className="text-white font-mono font-medium">{contacts} шт.</span>
+              </div>
+              <input type="range" min="5" max="100" step="5" value={contacts} onChange={(e) => setContacts(+e.target.value)} className="w-full accent-[#F26522]" />
             </div>
             <div>
-              <p className="text-xs text-[#888] uppercase tracking-wider mb-1">Потенциальная выручка</p>
-              <p className="font-heading text-2xl sm:text-3xl font-bold text-[#F26522] font-mono">
-                {monthlyRevenue.toLocaleString('ru-RU')} ₽
-              </p>
+              <div className="flex justify-between text-[14px] mb-3">
+                <span className="text-[#8a8a8a]">Конверсия в оплату</span>
+                <span className="text-white font-mono font-medium">{conv}%</span>
+              </div>
+              <input type="range" min="1" max="20" step="1" value={conv} onChange={(e) => setConv(+e.target.value)} className="w-full accent-[#F26522]" />
+            </div>
+            <div>
+              <div className="flex justify-between text-[14px] mb-3">
+                <span className="text-[#8a8a8a]">Средний чек услуги</span>
+                <span className="text-white font-mono font-medium">{fmt(check)} ₽</span>
+              </div>
+              <input type="range" min="5000" max="150000" step="5000" value={check} onChange={(e) => setCheck(+e.target.value)} className="w-full accent-[#F26522]" />
+            </div>
+          </div>
+          <div className="lg:col-span-5 fx-card rounded-[32px] p-7 sm:p-10 flex flex-col justify-between h-full">
+            <div>
+              <p className="text-[13px] text-[#8a8a8a] uppercase tracking-wider mb-2">Прогноз на месяц</p>
+              <p className="font-heading text-4xl sm:text-5xl font-medium text-white">{fmt(rev)} ₽</p>
+              <p className="mt-2 text-[14px] text-[#8a8a8a]">≈ {deals} закрытых сделок при работе 22 дня в месяц</p>
+            </div>
+            <div className="pt-8 mt-8 border-t border-white/[0.08]">
+              <Cta>Получить базу</Cta>
             </div>
           </div>
         </div>
@@ -304,278 +218,127 @@ function Calculator() {
   );
 }
 
-/* ───────── Тарифы и Обучение (в табах на десктопе, рельс на мобиле) ───────── */
+/* ───────── 05 Тарифы и Обучение ───────── */
 
 interface Plan {
   id: string;
-  name: string;
-  price: number;
-  period: string;
-  popular?: boolean;
-  desc: string;
+  title: string;
+  priceRub: number;
+  days: number;
   badge?: string;
-  features: string[];
+  features?: string[];
 }
 
 interface SiteConfig {
   plans?: Plan[];
-  education?: {
-    price?: number;
-    oldPrice?: number;
-    title?: string;
-    desc?: string;
-  };
+  education?: Array<{ id: string; title: string }>;
 }
-
-const FALLBACK_PLANS: Plan[] = [
-  {
-    id: 'start',
-    name: 'Старт',
-    price: 1260,
-    period: '30 дней',
-    desc: 'Для фрилансеров и новичков. Быстрый старт в поиске клиентов.',
-    features: [
-      'Доступ к базе 2ГИС (до 5 городов)',
-      'Telegram-чаты (задержка 1 час)',
-      'Выгрузка до 300 контактов/день',
-      'Базовые фильтры по нишам',
-      'Поддержка в Telegram',
-    ],
-  },
-  {
-    id: 'pro',
-    name: 'Про',
-    price: 2100,
-    period: '30 дней',
-    popular: true,
-    badge: 'Хит продаж',
-    desc: 'Для активных специалистов и небольших студий. Полный фарш.',
-    features: [
-      'Все 80+ городов 2ГИС без ограничений',
-      'Telegram в реальном времени (без задержки)',
-      'Выгрузка до 1 500 контактов/день',
-      'Экспорт в CSV / Excel',
-      'Уведомления о новых лидах в Telegram-бота',
-      'Приоритетная поддержка',
-    ],
-  },
-  {
-    id: 'ultra',
-    name: 'Ультра',
-    price: 3150,
-    period: '30 дней',
-    desc: 'Для агентств и отделов продаж с командой менеджеров.',
-    features: [
-      'Всё из тарифа «Про»',
-      'Неограниченная выгрузка контактов',
-      '3 рабочих места в одном аккаунте',
-      'API-доступ к базе данных',
-      'Персональный менеджер',
-      'Ранний доступ к базе Авито',
-    ],
-  },
-];
 
 async function loadSiteConfig(): Promise<SiteConfig> {
-  try {
-    const r = await fetch('/api/config');
-    if (!r.ok) return {};
-    return await r.json();
-  } catch {
-    return {};
-  }
+  const r = await fetch('/api/config');
+  if (!r.ok) throw new Error('config failed');
+  return r.json();
 }
 
-const COMPARISON_ROWS = [
-  'Все города 2ГИС',
-  'Telegram в реальном времени',
-  'Лимит выгрузки / день',
-  'Экспорт в CSV',
-  'Telegram-бот с уведомлениями',
-  'Командный доступ (места)',
-  'API-доступ',
+const NEW_FEATURES: [string, string][] = [
+  ['gis', 'База 2ГИС'],
+  ['tg', 'Парсинг Telegram-чатов'],
+  ['csv', 'Экспорт CSV / Excel'],
+  ['api', 'API доступ'],
 ];
 
+const LOCKED_LABEL: Record<string, string> = {
+  api: 'API доступ',
+};
+
+const RAIL_PANEL = 'w-full shrink-0 flex items-center justify-center';
+
+const PLAN_SUB: Record<string, string> = { start: 'Карты и Telegram', pro: 'Для отдела продаж', ultra: 'Всё включено' };
+
 function planRows(plans: Plan[], i: number): { text: string; on: boolean }[] {
-  const p = plans[i] || FALLBACK_PLANS[i];
-  if (i === 0) {
-    return [
-      { text: '5 городов', on: true },
-      { text: 'Задержка 1 ч', on: false },
-      { text: '300 шт.', on: true },
-      { text: 'Базовый', on: true },
-      { text: 'Нет', on: false },
-      { text: '1', on: true },
-      { text: 'Нет', on: false },
-    ];
-  }
-  if (i === 1) {
-    return [
-      { text: 'Все 80+', on: true },
-      { text: 'Мгновенно', on: true },
-      { text: '1 500 шт.', on: true },
-      { text: 'Да', on: true },
-      { text: 'Да', on: true },
-      { text: '1', on: true },
-      { text: 'Нет', on: false },
-    ];
-  }
-  return [
-    { text: 'Все 80+', on: true },
-    { text: 'Мгновенно', on: true },
-    { text: 'Без лимита', on: true },
-    { text: 'Да', on: true },
-    { text: 'Да', on: true },
-    { text: '3 места', on: true },
-    { text: 'Да', on: true },
-  ];
+  const feats = plans[i].features ?? [];
+  const prev = i > 0 ? plans[i - 1].features ?? [] : [];
+  const rows: { text: string; on: boolean }[] = i === 0
+    ? [{ text: 'Контакты компаний и людей', on: true }, { text: 'Выгрузка CSV и HTML', on: true }]
+    : [{ text: `Всё из ${plans[i - 1].title}`, on: true }];
+  NEW_FEATURES.forEach(([code, label]) => { if (feats.includes(code) && !prev.includes(code)) rows.push({ text: label, on: true }); });
+  if (i === 0) Object.entries(LOCKED_LABEL).forEach(([code, label]) => { if (!feats.includes(code)) rows.push({ text: label, on: false }); });
+  return rows;
 }
 
 function Pricing({ rail = false }: { rail?: boolean }) {
-  const [plans, setPlans] = useState<Plan[]>(FALLBACK_PLANS);
-
+  const [plans, setPlans] = useState<Plan[]>([]);
+  const [state, setState] = useState<'loading' | 'ok' | 'error'>('loading');
   useEffect(() => {
-    loadSiteConfig().then((cfg) => {
-      if (cfg.plans && cfg.plans.length >= 3) {
-        setPlans(cfg.plans);
-      }
-    });
+    loadSiteConfig()
+      .then((j) => { setPlans(j.plans || []); setState('ok'); })
+      .catch(() => setState('error'));
   }, []);
-
   return (
-    <div className={rail ? '' : 'max-w-7xl mx-auto'}>
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {plans.map((p, idx) => (
-          <div
-            key={p.id}
-            className={`ember-card rounded-2xl p-6 sm:p-8 flex flex-col justify-between relative ${p.popular ? 'ring-2 ring-[#F26522] shadow-[0_0_40px_rgba(242,101,34,0.15)]' : ''}`}
-          >
-            {p.popular && (
-              <span className="absolute -top-3 left-1/2 -translate-x-1/2 bg-[#F26522] text-white text-[11px] font-bold uppercase tracking-wider px-3 py-0.5 rounded-full">
-                {p.badge || 'Популярный'}
-              </span>
-            )}
-
-            <div>
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="font-heading text-2xl font-bold text-white tracking-tight">{p.name}</h3>
-                <span className="text-xs text-[#888] font-mono">{p.period}</span>
-              </div>
-
-              <p className="text-[#888] text-[13px] leading-relaxed mb-6 min-h-[38px]">{p.desc}</p>
-
-              <div className="mb-6 pb-6 border-b border-white/5">
-                <div className="flex items-baseline gap-1">
-                  <span className="font-heading text-4xl font-bold text-white font-mono tracking-tight">
-                    {p.price.toLocaleString('ru-RU')}
-                  </span>
-                  <span className="text-lg text-[#888]">₽</span>
-                  <span className="text-xs text-[#666] ml-2">/ {p.period}</span>
-                </div>
-              </div>
-
-              <ul className="space-y-3 mb-8">
-                {p.features.map((f) => (
-                  <li key={f} className="flex items-start gap-2.5 text-[13px] text-[#ccc]">
-                    <Check className="w-4 h-4 text-[#F26522] shrink-0 mt-0.5" />
-                    <span>{f}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <a
-              href={`/app?plan=${p.id}`}
-              className={`w-full py-3 rounded-xl text-center text-sm font-semibold transition-all ${p.popular ? 'bg-[#F26522] hover:bg-[#e05a1a] text-white shadow-lg shadow-[#F26522]/20' : 'bg-white/5 hover:bg-white/10 text-white border border-white/10'}`}
-            >
-              Выбрать {p.name}
-            </a>
-          </div>
-        ))}
+    <section id={rail ? undefined : 'pricing'} className={rail ? RAIL_PANEL : 'fx-section py-24 lg:py-36 px-5 sm:px-8 lg:px-12'}>
+      <div data-rail-inner className="w-full max-w-[1320px] mx-auto" style={rail ? { transform: 'scale(var(--rail-scale, 1))' } : undefined}>
+        <SectionHead eyebrow="Тарифы" line1="Одна подписка —" line2="все контакты" aside="Цены и состав — те же, что в личном кабинете." />
+        <div className="grid grid-cols-1 gap-6 lg:gap-8 md:grid-cols-3 items-stretch">
+          {plans.map((p, i) => {
+            const hot = p.id === 'pro';
+            const sub = PLAN_SUB[p.id] ?? p.badge ?? '';
+            return (
+              <article key={p.id} className={`relative min-w-0 rounded-[32px] lg:rounded-[40px] p-7 sm:p-9 flex flex-col ${hot ? 'fx-card-hot' : 'fx-card'}`}>
+                {hot && <span className="absolute top-7 right-7 rounded-full bg-[#F26522]/15 px-3 py-1 text-[12px] text-[#F26522]">Популярный</span>}
+                <h3 className="font-heading font-medium text-white">{p.title}</h3>
+                {sub && <p className="mt-1.5 text-[13px] text-[#8a8a8a]">{sub}</p>}
+                <p className="fx-num mt-10 font-heading font-normal text-white tabular-nums">
+                  {p.priceRub.toLocaleString('ru-RU')} ₽
+                  <span className="ml-2 font-sans text-[15px] text-[#8a8a8a] font-normal">/ {p.days} дн.</span>
+                </p>
+                <ul className="mt-9 space-y-4 text-[15px]">
+                  {planRows(plans, i).map((r) => (
+                    <li key={r.text} className={`flex items-center gap-3 ${r.on ? 'text-[#e6e6e6]' : 'text-[#5f5f5f]'}`}>
+                      {r.on ? <Check className="w-4 h-4 shrink-0 text-[#F26522]" aria-hidden="true" /> : <Minus className="w-4 h-4 shrink-0" aria-hidden="true" />}
+                      <span>{r.text}{!r.on && <span className="sr-only"> — недоступно в этом тарифе</span>}</span>
+                    </li>
+                  ))}
+                </ul>
+                <div className="mt-auto pt-10"><Cta dark={!hot}>Оформить</Cta></div>
+              </article>
+            );
+          })}
+          {state === 'loading' && <p className="text-[#8a8a8a] text-[15px] md:col-span-3">Тарифы загружаются…</p>}
+          {state === 'error' && (
+            <p className="text-[#8a8a8a] text-[15px] md:col-span-3">
+              Не удалось загрузить тарифы. Актуальные цены — <a href="/app" className="text-[#F26522] underline underline-offset-4">в личном кабинете</a>.
+            </p>
+          )}
+        </div>
       </div>
-    </div>
+    </section>
   );
 }
 
+const LESSONS = [
+  { num: '01', title: 'Холодные звонки по 2ГИС', desc: 'Пошаговый скрипт разговора с ЛПР без секретарей и отказов.' },
+  { num: '02', title: 'Сообщения в Telegram', desc: 'Шаблоны первых сообщений с конверсией в ответ выше 40%.' },
+  { num: '03', title: 'Коммерческое за 10 минут', desc: 'Простая структура КП, которая закрывает сделки без долгих согласований.' },
+];
+
 function Education({ rail = false }: { rail?: boolean }) {
-  const [edu, setEdu] = useState({
-    price: 879,
-    oldPrice: 1380,
-    title: 'Курс: Как продавать сайты и услуги холодным клиентам',
-    desc: 'Пошаговая система: от первого звонка по базе 2ГИС до закрытия чека на 50 000+ ₽. Скрипты, шаблоны КП, записи реальных диалогов.',
-  });
-
-  useEffect(() => {
-    loadSiteConfig().then((cfg) => {
-      if (cfg.education?.price) {
-        setEdu((prev) => ({
-          ...prev,
-          price: cfg.education?.price || prev.price,
-          oldPrice: cfg.education?.oldPrice || prev.oldPrice,
-          title: cfg.education?.title || prev.title,
-          desc: cfg.education?.desc || prev.desc,
-        }));
-      }
-    });
-  }, []);
-
-  const lessons = [
-    { num: '01', title: 'Анализ карточки 2ГИС', time: '15 мин', desc: 'Как за 30 секунд понять, что предложить клиенту и сколько он готов заплатить.' },
-    { num: '02', title: 'Скрипт первого звонка / сообщения', time: '25 мин', desc: 'Убираем страх отказа. Дословный скрипт без «втюхивания», который открывает диалог.' },
-    { num: '03', title: 'Быстрое КП за 10 минут', time: '20 мин', desc: 'Шаблон коммерческого предложения, которое закрывает 4 из 10 клиентов.' },
-    { num: '04', title: 'Дожим и работа с возражениями', time: '30 мин', desc: '«У нас есть сайт в соцсетях», «дорого», «подумаем» — готовые ответы на частые сомнения.' },
-  ];
-
   return (
-    <div className={rail ? '' : 'max-w-7xl mx-auto'}>
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        <div className="lg:col-span-7 space-y-4">
-          {lessons.map((l) => (
-            <div key={l.num} className="ember-card rounded-2xl p-5 sm:p-6 flex items-start gap-4">
-              <span className="font-mono text-sm font-bold text-[#F26522] px-2.5 py-1 rounded bg-[#F26522]/10 border border-[#F26522]/20">
-                {l.num}
-              </span>
-              <div className="flex-1">
-                <div className="flex items-center justify-between mb-1">
-                  <h4 className="font-heading text-base font-semibold text-white">{l.title}</h4>
-                  <span className="text-xs text-[#777] font-mono">{l.time}</span>
-                </div>
-                <p className="text-[#888] text-[13px] leading-relaxed">{l.desc}</p>
+    <section id={rail ? undefined : 'education'} className={rail ? RAIL_PANEL : 'fx-section py-24 lg:py-36 px-5 sm:px-8 lg:px-12 border-t border-white/[0.06]'}>
+      <div data-rail-inner className="w-full max-w-[1320px] mx-auto" style={rail ? { transform: 'scale(var(--rail-scale, 1))' } : undefined}>
+        <SectionHead eyebrow="Обучение" line1="Как продавать" line2="холодным клиентам" aside="Короткий практический курс для тех, кто хочет закрывать больше сделок." />
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8">
+          {LESSONS.map((l) => (
+            <div key={l.num} className="fx-card rounded-[32px] p-7 sm:p-9 flex flex-col justify-between">
+              <div>
+                <span className="font-mono text-[13px] text-[#F26522] block mb-8">{l.num}</span>
+                <h3 className="font-heading text-2xl font-medium text-white mb-3">{l.title}</h3>
+                <p className="text-[15px] text-[#8a8a8a] leading-relaxed">{l.desc}</p>
               </div>
             </div>
           ))}
         </div>
-
-        <div className="lg:col-span-5 ember-card rounded-2xl p-6 sm:p-8 sticky top-24">
-          <div className="flex items-center gap-2 text-xs font-semibold text-[#F26522] uppercase tracking-wider mb-3">
-            <Flame className="w-4 h-4" /> Интенсивный курс
-          </div>
-          <h3 className="font-heading text-2xl font-bold text-white mb-3 tracking-tight">{edu.title}</h3>
-          <p className="text-[#888] text-[13px] leading-relaxed mb-6">{edu.desc}</p>
-
-          <div className="p-4 rounded-xl bg-black/40 border border-white/5 mb-6">
-            <div className="flex items-baseline gap-2 mb-1">
-              <span className="font-heading text-3xl font-bold text-white font-mono">
-                {edu.price.toLocaleString('ru-RU')} ₽
-              </span>
-              {edu.oldPrice && (
-                <span className="text-base text-[#666] line-through font-mono">
-                  {edu.oldPrice.toLocaleString('ru-RU')} ₽
-                </span>
-              )}
-            </div>
-            <p className="text-[12px] text-[#22c55e]">Доступ навсегда + обновления</p>
-          </div>
-
-          <a
-            href="/app?buy=education"
-            className="w-full py-3.5 rounded-xl bg-[#F26522] hover:bg-[#e05a1a] text-white text-center font-semibold text-sm transition-colors block shadow-lg shadow-[#F26522]/20"
-          >
-            Купить курс за {edu.price} ₽
-          </a>
-        </div>
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -583,146 +346,103 @@ function PricingEducationRail() {
   const [tab, setTab] = useState<'pricing' | 'edu'>('pricing');
 
   return (
-    <section id="pricing" className="py-24 sm:py-32 px-5 sm:px-8 max-w-7xl mx-auto border-t border-white/5">
-      <div className="text-center max-w-2xl mx-auto mb-12">
-        <Eyebrow>Инвестиция в результат</Eyebrow>
-        <h2 className="font-heading text-3xl sm:text-4xl md:text-5xl font-semibold tracking-tight text-white mt-4 mb-6">
-          Тарифы и <span className="font-serif italic font-normal text-[#F26522]">обучение</span>
-        </h2>
-
-        {/* Переключатель тарифов / обучения */}
+    <div>
+      <div className="flex justify-center my-8">
         <div className="inline-flex p-1.5 rounded-full bg-white/5 border border-white/10">
           <button
             onClick={() => setTab('pricing')}
             className={`px-6 py-2 rounded-full text-sm font-semibold transition-all ${tab === 'pricing' ? 'bg-[#F26522] text-white shadow-md' : 'text-[#888] hover:text-white'}`}
           >
-            Базы лидов
+            Тарифы
           </button>
           <button
             onClick={() => setTab('edu')}
             className={`px-6 py-2 rounded-full text-sm font-semibold transition-all ${tab === 'edu' ? 'bg-[#F26522] text-white shadow-md' : 'text-[#888] hover:text-white'}`}
           >
-            Обучение продажам
+            Обучение
           </button>
         </div>
       </div>
-
       {tab === 'pricing' ? <Pricing /> : <Education />}
-    </section>
+    </div>
   );
 }
+
+/* ───────── 06 FAQ ───────── */
+
+const FAQS = [
+  { q: 'Законно ли использовать эту базу?', a: 'Да, все данные собраны из открытых публичных источников (2ГИС, открытые чаты в Telegram) в соответствии с законодательством РФ.' },
+  { q: 'Как часто обновляются контакты?', a: 'Telegram-чаты парсятся непрерывно (каждые 15 минут). База 2ГИС актуализируется регулярно.' },
+  { q: 'В каком формате можно выгрузить базу?', a: 'Доступен экспорт в CSV и Excel, который легко загрузить в любую CRM-систему или Google Таблицы.' },
+  { q: 'Что если у меня возникнут вопросы?', a: 'Наша поддержка на связи в Telegram и готова помочь с любыми вопросами по работе сервиса.' },
+];
 
 function Faq() {
   const [open, setOpen] = useState<number | null>(0);
 
-  const faqs = [
-    {
-      q: 'Законно ли собирать и использовать эти контакты?',
-      a: 'Да. Мы собираем только общедоступные данные, которые компании сами опубликовали в открытых источниках (2ГИС, открытые чаты Telegram). Это не нарушает 152-ФЗ, так как данные юридических лиц и публичные сообщения не являются скрытой персональной информацией.',
-    },
-    {
-      q: 'Как часто обновляется база 2ГИС?',
-      a: 'Парсинг 2ГИС обновляется еженедельно. Мы проверяем свежесть карточек и убираем компании, которые добавили сайт или закрылись.',
-    },
-    {
-      q: 'Из каких Telegram-чатов идут заявки?',
-      a: 'В мониторинге более 350 открытых чатов по фрилансу, веб-разработке, дизайну, маркетингу, бизнесу и строительству. Алгоритм фильтрует спам и рекламу, оставляя только реальные запросы на услуги.',
-    },
-    {
-      q: 'Можно ли выгрузить данные в CRM?',
-      a: 'Да. Доступен экспорт в CSV / Excel за любой выбранный период. Файл легко импортируется в amoCRM, Bitrix24 или Google Таблицы.',
-    },
-    {
-      q: 'Что делать, если я никогда не продавал в холодную?',
-      a: 'Для этого мы создали отдельный блок обучения. Там есть пошаговые скрипты, записи звонков и шаблоны сообщений. Начните с них — это снимет 90% страха первого контакта.',
-    },
-  ];
-
   return (
-    <section id="faq" className="py-24 px-5 sm:px-8 max-w-4xl mx-auto border-t border-white/5">
-      <div className="text-center mb-16">
-        <Eyebrow>Частые вопросы</Eyebrow>
-        <h2 className="font-heading text-3xl sm:text-4xl font-semibold tracking-tight text-white mt-4">
-          Всё, что нужно знать перед стартом
-        </h2>
-      </div>
-
-      <div className="space-y-4">
-        {faqs.map((f, i) => (
-          <div key={f.q} className="ember-card rounded-2xl overflow-hidden">
-            <button
-              onClick={() => setOpen(open === i ? null : i)}
-              className="w-full p-6 text-left flex items-center justify-between gap-4 text-white hover:text-[#F26522] transition-colors"
-            >
-              <span className="font-heading text-lg font-semibold">{f.q}</span>
-              <span className="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center shrink-0">
-                {open === i ? <Minus className="w-4 h-4 text-[#F26522]" /> : <Plus className="w-4 h-4" />}
-              </span>
-            </button>
-            {open === i && (
-              <div className="px-6 pb-6 text-[#888] text-[14px] leading-relaxed border-t border-white/5 pt-4">
-                {f.a}
-              </div>
-            )}
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function Closing() {
-  return (
-    <section className="py-24 sm:py-32 px-5 sm:px-8 max-w-5xl mx-auto text-center">
-      <div className="ember-card rounded-3xl p-8 sm:p-16 relative overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-t from-[#F26522]/15 via-transparent to-transparent opacity-60" />
-        <div className="relative z-10 max-w-2xl mx-auto">
-          <Eyebrow>Начните сегодня</Eyebrow>
-          <h2 className="font-heading text-3xl sm:text-4xl md:text-5xl font-semibold tracking-tight text-white mt-4 mb-6">
-            Ваши будущие клиенты прямо сейчас ищут подрядчика
-          </h2>
-          <p className="text-[#888] text-[15px] sm:text-[16px] leading-relaxed mb-8">
-            Не ждите сарафанного радио. Возьмите готовую базу и закройте первую сделку уже на этой неделе.
-          </p>
-          <Cta href="/app">Получить доступ к сервису</Cta>
+    <section id="faq" className="fx-section py-24 lg:py-36 px-5 sm:px-8 lg:px-12 border-t border-white/[0.06]">
+      <div className="max-w-[1320px] mx-auto">
+        <SectionHead eyebrow="FAQ" line1="Часто задаваемые" line2="вопросы" />
+        <div className="max-w-3xl space-y-4">
+          {FAQS.map((f, i) => (
+            <div key={f.q} className="fx-card rounded-[24px] overflow-hidden">
+              <button
+                onClick={() => setOpen(open === i ? null : i)}
+                className="w-full p-6 text-left flex items-center justify-between gap-4 text-white hover:text-[#F26522] transition-colors"
+              >
+                <span className="font-heading text-lg font-medium">{f.q}</span>
+                <span className="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center shrink-0">
+                  {open === i ? <Minus className="w-4 h-4 text-[#F26522]" /> : <Plus className="w-4 h-4" />}
+                </span>
+              </button>
+              {open === i && (
+                <div className="px-6 pb-6 text-[#8a8a8a] text-[15px] leading-relaxed border-t border-white/[0.06] pt-4">
+                  {f.a}
+                </div>
+              )}
+            </div>
+          ))}
         </div>
       </div>
     </section>
   );
 }
 
-function Footer() {
+/* ───────── 07 Closing CTA ───────── */
+
+function Closing() {
   return (
-    <footer className="py-12 px-5 sm:px-8 max-w-7xl mx-auto border-t border-white/5 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#666]">
-      <div className="flex items-center gap-2">
-        <img src="/assets/aistudio/image_a4a02fc4.png" alt="Fracs" className="w-5 h-5 rounded-full" />
-        <span className="font-heading font-semibold text-white">Fracs</span>
-        <span>© {new Date().getFullYear()}</span>
+    <section className="fx-section py-24 lg:py-36 px-5 sm:px-8 lg:px-12">
+      <div className="max-w-[1320px] mx-auto fx-card rounded-[40px] p-8 sm:p-16 text-center relative overflow-hidden">
+        <div className="relative z-10 max-w-2xl mx-auto">
+          <Eyebrow>Начать работу</Eyebrow>
+          <h2 className="mt-4 font-heading font-medium tracking-[-0.03em] text-white text-3xl sm:text-4xl lg:text-5xl">
+            Получите доступ к базе <span className="font-serif italic font-normal text-[#F26522]">прямо сейчас</span>
+          </h2>
+          <p className="mt-4 text-[15px] sm:text-[16px] text-[#8a8a8a] leading-relaxed mb-8">
+            Тысячи потенциальных клиентов уже ждут ваших предложений. Начните поиск за 1 минуту.
+          </p>
+          <Cta>Попробовать бесплатно</Cta>
+        </div>
       </div>
-      <div className="flex gap-6">
-        <a href="/offer" className="hover:text-white transition-colors">Оферта</a>
-        <a href="/privacy" className="hover:text-white transition-colors">Конфиденциальность</a>
-        <a href="https://t.me" className="hover:text-white transition-colors">Поддержка в Telegram</a>
-      </div>
-    </footer>
+    </section>
   );
 }
 
-/* ───────── Главный компонент страницы ───────── */
+/* ───────── Главный компонент ───────── */
 
 export default function App() {
   const [menu, setMenu] = useState(false);
-
   const links = [
     ['Источники', '#sources'],
     ['Как работает', '#how'],
     ['Тарифы', '#pricing'],
-    ['Вопросы', '#faq'],
+    ['FAQ', '#faq'],
   ];
 
   return (
     <div className="min-h-screen bg-[#0e0a08] text-white selection:bg-[#F26522] selection:text-white">
-      {/* Навигация / Хедер */}
       <section className="relative">
         <header className="absolute top-0 left-0 right-0 z-30 px-4 sm:px-8 py-4 sm:py-6">
           <nav className="max-w-7xl mx-auto ember-glass rounded-full px-4 sm:px-6 py-2.5 flex items-center justify-between">
