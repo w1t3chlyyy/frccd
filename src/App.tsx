@@ -1,4 +1,4 @@
-import SiteFooter from "../components/site-footer"
+import HalftoneWordmarkFooter from "../components/ui/halftone-wordmark-footer"
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, ArrowLeft, MapPin, Menu, X, Send, Plus, Minus, Check, Flame } from 'lucide-react';
 import HalftoneFlowHero from './HalftoneFlowHero';
@@ -641,31 +641,28 @@ function Closing() {
           </div>
         </div>
       </div>
-      <Footer />
     </section>
   );
 }
 
-function Footer() {
-  const link = 'text-[#7a7a7a] hover:text-white transition-colors';
-  return (
-    <footer className="w-full max-w-[1320px] mx-auto mt-16 lg:mt-20 border-t border-white/8 pt-10 pb-4 text-[13px]">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="space-y-1.5 text-[#a3a3a3] leading-relaxed">
-          <p>© 2026 Fracs</p>
-          <p>Самозанятый Бенаи Тимур Рустамович · ИНН 920159216794</p>
-          <p>Поддержка: <a href="https://t.me/HelpManage" target="_blank" rel="noreferrer" className="underline underline-offset-4 hover:text-white">@HelpManage</a></p>
-        </div>
-        <nav aria-label="Документы" className="flex flex-wrap items-center gap-x-5 gap-y-2">
-          <a href="/offer" className={link}>Оферта</a>
-          <a href="/privacy" className={link}>Конфиденциальность</a>
-          <a href="/terms" className={link}>Условия</a>
-          <a href="https://t.me/HelpManage" target="_blank" rel="noreferrer" className={link}>Telegram</a>
-        </nav>
-      </div>
-    </footer>
-  );
-}
+const FOOTER_COLUMNS = [
+  { title: 'Продукт', links: [
+    { label: 'Источники', href: '#sources' },
+    { label: 'Как это работает', href: '#how' },
+    { label: 'Тарифы', href: '#pricing' },
+    { label: 'Личный кабинет', href: '/app' },
+  ] },
+  { title: 'Информация', links: [
+    { label: 'Обучение', href: '#education' },
+    { label: 'Вопросы и ответы', href: '#faq' },
+    { label: 'Оферта', href: '/offer' },
+    { label: 'Конфиденциальность', href: '/privacy' },
+    { label: 'Условия', href: '/terms' },
+  ] },
+  { title: 'Поддержка', links: [
+    { label: 'Telegram · @HelpManage', href: 'https://t.me/HelpManage' },
+  ] },
+];
 
 /* ───────── страница ───────── */
 
@@ -714,6 +711,14 @@ export default function App() {
       <PricingEducationRail />
       <Faq />
       <Closing />
+      <HalftoneWordmarkFooter
+        wordmark="fracs"
+        label="Fracs"
+        meta="Самозанятый Бенаи Тимур Рустамович · ИНН 920159216794"
+        columns={FOOTER_COLUMNS}
+        palette={{ background: '#0b0908', ink: '#f3e6dc', warm: '#F26522' }}
+        crop={0.14}
+      />
     </div>
   );
 }
