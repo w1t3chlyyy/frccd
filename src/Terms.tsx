@@ -50,7 +50,7 @@ export default function Terms() {
           <section className="space-y-3">
             <h2 className="font-heading text-lg sm:text-xl font-semibold text-white">1. Общие положения</h2>
             <p>
-              1.1. Настоящее Пользовательское соглашение (далее — «Соглашение») регулирует отношения между администрацией сервиса Fracs (далее — «Исполнитель» / «Администрация»), и физическим или юридическим лицом, использующим веб-сайт{' '}
+              1.1. Настоящее Пользовательское соглашение (далее — «Соглашение») регулирует отношения между самозанятым Бенаи Тимуром Рустамовичем, ИНН 920159216794 (далее — «Исполнитель» / «Администрация»), и физическим или юридическим лицом, использующим веб-сайт{' '}
               <a href="https://fracs.pro" target="_blank" rel="noreferrer" className="text-[#F26522] hover:underline">https://fracs.pro</a>, личный кабинет, Telegram-бот и программу Fracs Parser (далее — «Пользователь» / «Заказчик» и «Сервис» соответственно).
             </p>
             <p>
@@ -204,6 +204,8 @@ export default function Terms() {
 
           <section className="space-y-2 border-t border-white/10 pt-6">
             <h2 className="font-heading text-lg sm:text-xl font-semibold text-white mb-3">11. Контакты Исполнителя</h2>
+            <p><strong>Исполнитель:</strong> Самозанятый Бенаи Тимур Рустамович</p>
+            <p><strong>ИНН:</strong> 920159216794</p>
             <p><strong>Сервис:</strong> Fracs</p>
             <p>
               <strong>Контактный e-mail:</strong>{' '}
