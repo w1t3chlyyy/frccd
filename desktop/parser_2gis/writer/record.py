@@ -153,5 +153,6 @@ def extract_record(catalog_doc: Any) -> Optional[dict[str, Any]]:
         'url': catalog_item.url,
         'owner': extra.get('owner') or {},
         'ymaps': extra.get('ymaps'),
+        'ymaps_status': extra.get('ymaps_status'),
         'photos': photos,
     }

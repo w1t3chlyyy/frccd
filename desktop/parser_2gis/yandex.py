@@ -295,8 +295,9 @@ def add_contacts(doc: Any, website: Optional[str], phone: Optional[str]) -> bool
 class YandexMaps:
     """Обогащение собранных записей контактами с Яндекс Карт (без API)."""
 
-    def __init__(self, chrome_options: ChromeOptions) -> None:
+    def __init__(self, chrome_options: ChromeOptions, demo: bool = False) -> None:
         self._chrome_options = chrome_options
+        self._demo = demo
         self._remote: Optional[ChromeRemote] = None
         self._closed = False
 
@@ -323,12 +324,12 @@ class YandexMaps:
         assert self._remote is not None
         self._remote.navigate('https://yandex.ru/maps/?text=' + quote(query), timeout=30)
 
-        deadline = time.time() + 25
+        deadline = time.time() + (12 if self._demo else 25)
         captcha_end: Optional[float] = None
         while time.time() < deadline:
             if self._closed or should_stop():
                 return None
-            time.sleep(1.0)
+            time.sleep(0.5 if self._demo else 1.0)
             data = self._probe()
             state = data.get('state')
             if state == 'card' and data.get('name'):
@@ -350,7 +351,8 @@ class YandexMaps:
 
     def enrich(self, docs: list[Any], only_missing_website: bool,
                should_stop: Callable[[], bool], headless: bool,
-               add_site_to_record: bool = False, strict: bool = False) -> dict[str, Any]:
+               add_site_to_record: bool = False, strict: bool = False,
+               max_kept: Optional[int] = None) -> dict[str, Any]:
         """Проверить на Яндекс Картах, есть ли у организаций сайт.
 
         Телефоны не собираются. Индексы записей, у которых Яндекс нашёл сайт,
@@ -360,7 +362,7 @@ class YandexMaps:
         """
         stats: dict[str, Any] = {'total': 0, 'checked': 0, 'found_site': 0, 'found_phone': 0,
                                  'not_found': 0, 'mismatch': 0, 'closed': 0,
-                                 'with_site': [], 'closed_idx': [], 'not_found_idx': []}
+                                 'with_site': [], 'closed_idx': [], 'not_found_idx': [], 'unprocessed_idx': []}
 
         targets = []
         for idx, doc in enumerate(docs):
@@ -377,6 +379,7 @@ class YandexMaps:
         with ChromeRemote(self._chrome_options, []) as remote:
             self._remote = remote
             try:
+                kept = 0
                 for i, (doc_idx, doc) in enumerate(targets, 1):
                     if self._closed or should_stop():
                         break
@@ -400,12 +403,14 @@ class YandexMaps:
                         continue
 
                     if not data:
+                        doc.setdefault('_fracs', {})['ymaps_status'] = 'not_found'
                         doc.setdefault('_fracs', {})['ymaps'] = 'https://yandex.ru/maps/?text=' + quote(query)
                         stats['not_found'] += 1
                         stats['not_found_idx'].append(doc_idx)
                         logger.info('Яндекс [%d/%d] %s — не найдено', i, len(targets), record['name'])
                     elif not (names_match(record['name'], data.get('name', ''))
                               or address_match(record.get('address') or '', data.get('address', ''))):
+                        doc.setdefault('_fracs', {})['ymaps_status'] = 'mismatch'
                         stats['mismatch'] += 1
                         logger.info('Яндекс [%d/%d] %s — найдена другая организация («%s», %s), пропуск',
                                     i, len(targets), record['name'], data.get('name'),
@@ -413,6 +418,7 @@ class YandexMaps:
                     else:
                         fracs_meta = doc.setdefault('_fracs', {})
                         fracs_meta['ymaps'] = (data.get('url') or '').split('#')[0]
+                        fracs_meta['ymaps_status'] = 'matched'
                         photos = clean_photos(data.get('photos') or [])
                         if photos:
                             fracs_meta['photos'] = clean_photos(list(fracs_meta.get('photos') or []) + photos)
@@ -421,7 +427,7 @@ class YandexMaps:
                             stats['closed_idx'].append(doc_idx)
                             logger.info('Яндекс [%d/%d] %s — ЗАКРЫТО по данным Яндекса', i, len(targets),
                                         record['name'])
-                            time.sleep(random.uniform(1.5, 3.5))
+                            time.sleep(random.uniform(1.0, 2.0) if self._demo else random.uniform(1.5, 3.5))
                             continue
                         website = pick_website(data)
                         logger.debug('Яндекс ссылки карточки: %s', data.get('links'))
@@ -436,8 +442,13 @@ class YandexMaps:
                             logger.info('Яндекс [%d/%d] %s — карточка найдена («%s», %s), сайта нет', i, len(targets),
                                         record['name'], data.get('name'), data.get('address') or 'адрес не считан')
 
-                    # Небольшая случайная пауза: меньше шанс капчи.
-                    time.sleep(random.uniform(1.5, 3.5))
+                    # Оставляем паузу между запросами; не обходим блокировки и капчи.
+                    if doc_idx not in stats['closed_idx'] and (add_site_to_record or doc_idx not in stats['with_site']):
+                        kept += 1
+                    if max_kept and kept >= max_kept:
+                        stats['unprocessed_idx'] = [idx for idx, _ in targets[i:]]
+                        break
+                    time.sleep(random.uniform(1.0, 2.0) if self._demo else random.uniform(1.5, 3.5))
             finally:
                 self._remote = None
 

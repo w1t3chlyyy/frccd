@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import List, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 
 from .schedule import Schedule
 
@@ -50,7 +50,12 @@ class Contact(BaseModel):
 
 class ContactGroup(BaseModel):
     # Список контактов
-    contacts: List[Contact]
+    contacts: List[Contact] = Field(default_factory=list)
+
+    @field_validator('contacts', mode='before')
+    @classmethod
+    def empty_contacts(cls, value):
+        return [] if value is None else value
 
     # Расписание группы контактов
     schedule: Optional[Schedule] = None

@@ -167,7 +167,7 @@ class ParseJob:
         logger.setLevel(logging.INFO)
         try:
             assert self.collector is not None
-            enricher = YandexMaps(config.chrome)
+            enricher = YandexMaps(config.chrome, demo=fail_on_captcha)
             self._parser = enricher  # `stop()` closes it
             expired = False
             license_error = ''
@@ -187,7 +187,8 @@ class ParseJob:
 
             stats = enricher.enrich(self.collector.docs, only_missing_website,
                                     _should_stop, config.chrome.headless,
-                                    add_site_to_record=not remove_with_website, strict=fail_on_captcha)
+                                    add_site_to_record=not remove_with_website, strict=fail_on_captcha,
+                                    max_kept=15 if fail_on_captcha else None)
             if expired:
                 self.error = license_error
                 self.status = 'error'
@@ -197,7 +198,7 @@ class ParseJob:
             #  - businesses that DO have a website on Yandex Maps,
             #  - businesses Yandex says are permanently closed,
             #  - (optional) businesses with no Yandex card at all.
-            drop: set[int] = set(stats['closed_idx'])
+            drop: set[int] = set(stats['closed_idx']) | set(stats.get('unprocessed_idx', []))
             if remove_with_website:
                 drop |= set(stats['with_site'])
             if remove_not_found:

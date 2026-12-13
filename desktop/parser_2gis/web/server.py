@@ -584,7 +584,7 @@ def create_app():
                 job_id = secrets.token_urlsafe(24)
                 trial_job.start(config, urls, _labels_from_request(data), require_license=False, save_history=False,
                                 auto_yandex=data.get("auto_yandex") is True,
-                                max_accepted=15 if data.get("auto_yandex") is True else None)
+                                max_accepted=25 if data.get("auto_yandex") is True else None)
                 trial_jobs[job_id] = trial_job
                 completed = [key for key, existing in trial_jobs.items() if not existing.running and key != job_id]
                 for key in completed[:-9]:
