@@ -978,12 +978,14 @@ export async function cardDelete(id: string, userId: string): Promise<void> {
 
 export async function cardSetPostcard(id: string, userId: string, pngBase64: string, demoSlug: string | null): Promise<void> {
   if (useSupabase) {
-    const r = await sb().from('cards').update({ postcard_data: pngBase64, demo_slug: demoSlug, postcard_built: true }).eq('id', id).eq('user_id', userId);
+    const r = await sb().from('cards').update({ postcard_data: pngBase64, ...(demoSlug ? {demo_slug: demoSlug} : {}), postcard_built: true }).eq('id', id).eq('user_id', userId).select('id').maybeSingle();
     if (r.error) throw new Error(`[db] cardSetPostcard: ${r.error.message}`);
+    if (!r.data) throw new Error('Карточка не найдена');
     return;
   }
   const c = memCards.get(id);
-  if (c && c.userId === userId) { c.postcardData = pngBase64; c.demoSlug = demoSlug; c.postcardBuilt = true; }
+  if (!c || c.userId !== userId) throw new Error('Карточка не найдена');
+  c.postcardData = pngBase64; if (demoSlug) c.demoSlug = demoSlug; c.postcardBuilt = true;
 }
 
 /* ── Telegram Business: подключение бота к аккаунту пользователя (нужен Telegram Premium) ──
@@ -1729,4 +1731,60 @@ export async function awardRouletteTariff(userId:string,prize:{id:string;kind:st
   await awardSubscriptionReward(userId,`roulette:${prize.id}`,planId,days);
   const key=`roulette:${userId}`; const saved=await settingsGet<{prizes:any[]}>(key);
   await settingsSet(key,{prizes:[prize,...(saved?.prizes || []).filter(p=>p.id!==prize.id)].slice(0,30)});
+}
+
+/* Отдельное право на платный курс — не зависит от тарифа и его срока. */
+const memPotokAccess = new Set<string>();
+export async function hasPotokAccess(userId: string): Promise<boolean> {
+  if (!UUID.test(userId)) return false;
+  if (!useSupabase) return memPotokAccess.has(userId);
+  const r = await sb().from('fracs_course_access').select('user_id').eq('user_id', userId).eq('course_slug', 'potok-v2').maybeSingle();
+  if (r.error) throw new Error(`[db] hasPotokAccess: ${r.error.message}`);
+  return !!r.data;
+}
+export async function setPotokAccess(userId: string, enabled: boolean): Promise<void> {
+  if (!UUID.test(userId)) throw new Error('invalid user');
+  if (!useSupabase) { if (enabled) memPotokAccess.add(userId); else memPotokAccess.delete(userId); return; }
+  const r = enabled
+    ? await sb().from('fracs_course_access').upsert({user_id:userId, course_slug:'potok-v2'}, {onConflict:'user_id,course_slug',ignoreDuplicates:true})
+    : await sb().from('fracs_course_access').delete().eq('user_id',userId).eq('course_slug','potok-v2');
+  if (r.error) throw new Error(`[db] setPotokAccess: ${r.error.message}`);
+}
+
+/* Telegram присылает business_message только для разрешённых подключением чатов. */
+const memBusinessChats = new Map<string,{chatId:string; username:string; time:number}>();
+export async function recordBusinessIncoming(connectionId:string, chatId:string, username:string, timestamp:number): Promise<void> {
+  if (!connectionId || !/^\d{1,16}$/.test(chatId) || !Number.isFinite(timestamp)) return;
+  const time = Math.min(Date.now(), timestamp * 1000);
+  if (time < Date.now() - 24 * 60 * 60_000) return;
+  const handle = /^[A-Za-z0-9_]{4,32}$/.test(username) ? username.toLowerCase() : '';
+  if (!useSupabase) { memBusinessChats.set(`${connectionId}:${chatId}`,{chatId,username:handle,time}); return; }
+  const owner = await sb().from('users').select('id').eq('business_connection_id',connectionId).maybeSingle();
+  if (owner.error) throw new Error(`[db] business owner: ${owner.error.message}`);
+  if (!owner.data) return;
+  // Telegram может доставлять обновления не по порядку; старые не должны продлевать окно.
+  const prev = await sb().from('fracs_business_chats').select('last_incoming_at').eq('user_id',owner.data.id).eq('connection_id',connectionId).eq('chat_id',chatId).maybeSingle();
+  if (prev.error) throw new Error(`[db] business chat read: ${prev.error.message}`);
+  if (prev.data && Date.parse(prev.data.last_incoming_at) > time) return;
+  const r = await sb().from('fracs_business_chats').upsert({user_id:owner.data.id,connection_id:connectionId,chat_id:chatId,username:handle || null,last_incoming_at:new Date(time).toISOString()},{onConflict:'user_id,connection_id,chat_id'});
+  if (r.error) throw new Error(`[db] business chat save: ${r.error.message}`);
+}
+export async function resolveBusinessChat(userId:string, connectionId:string, recipient:string): Promise<string|null> {
+  const id = /^\d{1,16}$/.test(recipient) ? recipient : '';
+  const username = recipient.replace(/^@/,'').toLowerCase();
+  if (!id && !/^[a-z0-9_]{4,32}$/.test(username)) return null;
+  if (!useSupabase) { const x=[...memBusinessChats.entries()].find(([key,v])=>key.startsWith(connectionId+':') && v.time>Date.now()-86400_000 && (id ? v.chatId===id : v.username===username)); return x?.[1].chatId || null; }
+  let q=sb().from('fracs_business_chats').select('chat_id').eq('user_id',userId).eq('connection_id',connectionId).gte('last_incoming_at',new Date(Date.now()-86400_000).toISOString());
+  q = id ? q.eq('chat_id',id) : q.eq('username',username);
+  const r=await q.order('last_incoming_at',{ascending:false}).limit(1).maybeSingle();
+  if (r.error) throw new Error(`[db] resolveBusinessChat: ${r.error.message}`);
+  return r.data ? String(r.data.chat_id) : null;
+}
+export async function listPotokAccess(userIds:string[]): Promise<Set<string>> {
+  const ids=userIds.filter(id=>UUID.test(id));
+  if (!ids.length) return new Set();
+  if (!useSupabase) return new Set(ids.filter(id=>memPotokAccess.has(id)));
+  const r=await sb().from('fracs_course_access').select('user_id').eq('course_slug','potok-v2').in('user_id',ids);
+  if (r.error) throw new Error(`[db] listPotokAccess: ${r.error.message}`);
+  return new Set((r.data||[]).map((x:any)=>String(x.user_id)));
 }

@@ -5,7 +5,7 @@ import { notify, resolveChannel, tg } from './bot.ts';
 import { botText, botTextsList, saveBotText, BOT_TEXTS } from './botTexts.ts';
 import { adminTopUpStars, giftInfo, giftEligible, maybeSendGift } from './gifts.ts';
 import {
-  extendSubscription, findUser, getUser, getPlans, getPromocodes, savePromoCode, deletePromoCode, togglePromoCode,
+  listPotokAccess, setPotokAccess, extendSubscription, findUser, getUser, getPlans, getPromocodes, savePromoCode, deletePromoCode, togglePromoCode,
   getTraining, addLesson, updateLesson, deleteLesson, aiTokensGet, aiTokensAdd, refundBudgetWindow,
   listRecentUsers, resetPlans, setSubscription, adminGrantAtomic, updatePlan, getRequiredChannels, setRequiredChannels, broadcastAudienceCount, broadcastSummary, listAdminTasks, createTask, setTaskActive, type User,
 } from './db.ts';
@@ -83,7 +83,8 @@ adminRouter.get('/users', h(async (req, res) => {
   const limit = Math.min(Number(req.query.limit) || 100, 200);
   const users = await listRecentUsers(limit);
   const balances = await Promise.all(users.map((u) => aiTokensGet(u.id).catch(() => 0)));
-  res.json({ users: users.map((u, i) => publicUser(u, balances[i])) });
+  const courseAccess = await listPotokAccess(users.map(u => u.id));
+  res.json({ users: users.map((u, i) => ({ ...publicUser(u, balances[i]), potokAccess: courseAccess.has(u.id) })) });
 }));
 
 /** Определяет пользователя по любому из идентификаторов: user-id (UUID), Telegram ID или email. */
@@ -96,6 +97,14 @@ async function locateUser(body: any): Promise<User | null> {
   if (email) return await findUser(email);
   return null;
 }
+
+adminRouter.post('/potok/access', h(async (req, res) => {
+  if (typeof req.body?.enabled !== 'boolean') return void res.status(400).json({error:'bad_access'});
+  const user = await locateUser(req.body);
+  if (!user) return void res.status(404).json({error:'user_not_found',message:'Пользователь не найден.'});
+  await setPotokAccess(user.id, req.body.enabled);
+  res.json({ok:true, enabled:req.body.enabled});
+}));
 
 adminRouter.post('/grant', h(async (req, res) => {
   const days = Math.round(Number(req.body?.days));

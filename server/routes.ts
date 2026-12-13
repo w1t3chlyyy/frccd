@@ -16,6 +16,8 @@ import { rouletteState, spinRoulette, RouletteCooldownError } from './roulette.t
 import { cleanText, norm } from './util.ts';
 import { listTasksForUser, saveTaskSubmission, claimParseSlot, finishParseSlot } from './db.ts';
 import { drainTaskNotifications } from './tasks.ts';
+import { hasPotokAccess } from './db.ts';
+import { POTOK_LESSONS } from './potokCourse.ts';
 
 export const api = Router();
 
@@ -145,6 +147,13 @@ api.get('/me', h(async (req, res) => {
     trial: { maps: !mapsTrialUsed, tg: !tgTrialUsed },
     quota: { used: await usedToday(u), limit: config.dailySearchLimit },
   });
+}));
+
+/** Содержимое платного курса отдаётся только авторизованному покупателю. */
+api.get('/potok-v2', requireAuth, h(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  if (!(await hasPotokAccess(req.user!.id))) return void res.status(403).json({error:'course_required', message:'Доступ к Потоку V2 выдаёт менеджер после покупки.'});
+  res.json({lessons: POTOK_LESSONS});
 }));
 
 /** Раздел «Обучение»: только для подписчиков с features.training (тарифы PRO и Ultra). */

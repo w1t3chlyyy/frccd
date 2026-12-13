@@ -184,10 +184,9 @@
         '<button class="btn danger sm" data-act="r">Снять</button>' +
         '</div>' +
         '<div class="grid2" style="margin-top:6px">' +
-        '<button class="btn sm" data-act="gt" data-tokens="100000">+100к ток.</button>' +
-        '<button class="btn sm" data-act="gt" data-tokens="500000">+500к ток.</button>' +
-        '<button class="btn sm" data-act="gt" data-tokens="1000000">+1М ток.</button>' +
-        '</div></div>';
+        '<button class="btn sm" data-act="gt" data-tokens="25000">+25к ток.</button>' +
+        '<button class="btn sm" data-act="gt" data-tokens="50000">+50к ток.</button>' +
+        '</div><div style="margin-top:6px"><button class="btn sm" data-act="potok" data-enabled="' + (u.potokAccess ? 'false' : 'true') + '">' + (u.potokAccess ? '✓ Поток V2 · снять доступ' : 'Выдать Поток V2') + '</button></div></div>';
     }).join('');
   }
   document.getElementById('u-search').addEventListener('input', renderUsers);
@@ -203,19 +202,25 @@
         var grantBody = { id: uid, days: Number(b.dataset.days), planId: b.dataset.plan };
         var grantOp = operationId('grant', grantBody); grantBody.requestId = grantOp.id;
         var data = await api('/grant', grantBody); operationDone(grantOp);
-        if (idx >= 0) USERS[idx] = data.user;
+        if (idx >= 0) USERS[idx] = Object.assign({}, USERS[idx], data.user);
         renderUsers();
         toast('Выдано ' + b.dataset.plan.toUpperCase() + ' ' + b.dataset.days + ' дн.');
+      } else if (b.dataset.act === 'potok') {
+        var enabled = b.dataset.enabled === 'true';
+        if (!enabled && !confirm('Снять доступ к Потоку V2?')) return;
+        await api('/potok/access', {id:uid, enabled:enabled});
+        if (idx >= 0) USERS[idx].potokAccess = enabled;
+        renderUsers(); toast(enabled ? 'Доступ к Потоку V2 выдан' : 'Доступ к Потоку V2 снят');
       } else if (b.dataset.act === 'gt') {
         var addTokens = Number(b.dataset.tokens || 0);
         var dt = await api('/tokens/grant', { id: uid, tokens: addTokens });
-        if (idx >= 0) USERS[idx] = dt.user;
+        if (idx >= 0) USERS[idx] = Object.assign({}, USERS[idx], dt.user);
         renderUsers();
         toast('Начислено ' + addTokens.toLocaleString('ru-RU') + ' токенов (баланс: ' + Number(dt.tokenBalance || 0).toLocaleString('ru-RU') + ')');
       } else if (b.dataset.act === 'r') {
         if (!confirm('Снять подписку у этого пользователя?')) return;
         var d2 = await api('/revoke', { id: uid });
-        if (idx >= 0) USERS[idx] = d2.user;
+        if (idx >= 0) USERS[idx] = Object.assign({}, USERS[idx], d2.user);
         renderUsers();
         toast('Подписка снята');
       }
@@ -238,12 +243,25 @@
       var grantOp = operationId('grant', body); body.requestId = grantOp.id;
       var data = await api('/grant', body); operationDone(grantOp);
       var idx = USERS.findIndex(function (u) { return u.id === data.user.id; });
-      if (idx >= 0) USERS[idx] = data.user; else await loadUsers();
+      if (idx >= 0) USERS[idx] = Object.assign({}, USERS[idx], data.user); else await loadUsers();
       renderUsers();
       toast('Выдано ' + planId.toUpperCase() + ' ' + days + ' дн. до ' + fmt(data.user.subscriptionUntil));
     } catch (err) { toast(err.message, true); }
     finally { b.disabled = false; }
   });
+
+  async function courseByIdentifier(enabled, button) {
+    var who = (document.getElementById('course-who').value || '').trim();
+    var isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(who.toLowerCase());
+    var isTg = /^\d+$/.test(who) && Number(who) > 0;
+    if (!isEmail && !isTg) { toast('Введите Telegram ID или адрес эл. почты', true); return; }
+    if (!enabled && !confirm('Снять доступ к Потоку V2?')) return;
+    button.disabled = true;
+    try { var body = isEmail ? {email:who.toLowerCase(), enabled:enabled} : {tgId:Number(who), enabled:enabled}; await api('/potok/access',body); await loadUsers(); toast(enabled ? 'Доступ к Потоку V2 выдан' : 'Доступ к Потоку V2 снят'); }
+    catch (err) { toast(err.message, true); } finally { button.disabled=false; }
+  }
+  document.getElementById('course-grant').addEventListener('click',function(){courseByIdentifier(true,this);});
+  document.getElementById('course-revoke').addEventListener('click',function(){courseByIdentifier(false,this);});
 
   // Выдача токенов Fracs AI по Telegram ID или email (после оплаты по реквизитам)
   var tkPackEl = document.getElementById('tk-pack');
@@ -274,7 +292,7 @@
         else body.tokens = amount;
         var data = await api('/tokens/grant', body);
         var idx = USERS.findIndex(function (u) { return u.id === data.user.id; });
-        if (idx >= 0) USERS[idx] = data.user; else await loadUsers();
+        if (idx >= 0) USERS[idx] = Object.assign({}, USERS[idx], data.user); else await loadUsers();
         renderUsers();
         toast('Выдано ' + Number(data.addedTokens || amount).toLocaleString('ru-RU') + ' токенов (баланс: ' + Number(data.tokenBalance || 0).toLocaleString('ru-RU') + ')');
       } catch (err) { toast(err.message, true); }

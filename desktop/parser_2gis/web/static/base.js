@@ -214,12 +214,11 @@
     fetch('/api/business/state').then(function(r){return r.json()}).then(function(d){
       if(!d||!d.ok){el.innerHTML='<span class="bad">Не удалось загрузить статус.</span>';return;}
       var bot=d.botUsername?('@'+d.botUsername):'бота Fracs';
-      if(d.connected && d.isPremium){
-        el.innerHTML='<span class="ok">✓ Подключено</span> (Premium). Открытки отправляются от вашего имени через '+bot+'.';
-      }else if(d.connected && !d.isPremium){
-        el.innerHTML='<span class="bad">✗ Нет Premium</span>. Telegram Business требует Telegram Premium. Оформите Premium и переподключите '+bot+' в настройках Telegram → Business.';
+      if(d.connected){
+        el.innerHTML='<span class="ok">✓ Подключено</span>. Можно отвечать в личных чатах с входящим сообщением за последние 24 часа при наличии прав бота.';
+
       }else{
-        el.innerHTML='Не подключено. '+(d.hasUltra?'Откройте Telegram → Настройки → Business → подключите '+bot+' (нужен Telegram Premium).':'Подключение бота доступно на тарифе Ultra.');
+        el.innerHTML='Не подключено. '+(d.hasUltra?'Откройте Telegram → Настройки → Business → подключите '+bot+' и разрешите доступ к личным чатам.':'Подключение бота доступно на тарифе Ultra.');
       }
     }).catch(function(){el.innerHTML='<span class="bad">Нет связи с сервером.</span>';});
   }
@@ -438,13 +437,13 @@
     var overlay=document.createElement('div'); overlay.className='send-modal';
     overlay.innerHTML='<div class="box">'+
       '<h3>Отправить открытку</h3>'+
-      '<label>Кому (@username или номер телефона владельца)</label>'+
-      '<input id="smRcpt" placeholder="@username или +7…" autocomplete="off" value="'+esc(prefill)+'">'+
+      '<label>Кому (@username или числовой ID чата)</label>'+
+      '<input id="smRcpt" placeholder="@username или ID" autocomplete="off" value="'+esc(prefill)+'">'+
       '<label>Шаблон сообщения</label>'+
       '<select id="smTpl">'+tpls.map(function(t,i){return '<option value="'+i+'">'+esc(t.slice(0,50))+(t.length>50?'…':'')+'</option>';}).join('')+'</select>'+
       '<label>Текст (можно править, {company} → название)</label>'+
       '<textarea id="smMsg"></textarea>'+
-      '<div class="hint">Открытка уходит от вашего имени через Telegram Business. Если у получателя нет @username и номер не зарегистрирован в Telegram — придёт ошибка.</div>'+
+      '<div class="hint">Telegram позволяет отвечать только в доступном личном чате с входящим сообщением за последние 24 часа. По номеру найти человека нельзя.</div>'+
       '<div class="acts"><button class="cancel">Отмена</button><button class="go">Отправить</button></div>'+
       '<div class="err" id="smErr"></div>'+
       '</div>';
@@ -457,7 +456,7 @@
     overlay.querySelector('.go').onclick=function(){
       err.textContent='';
       var r=rcpt.value.trim(), m=msg.value.trim();
-      if(!r){err.textContent='Укажите получателя: @username или номер телефона.';return;}
+      if(!r){err.textContent='Укажите @username или числовой ID доступного чата.';return;}
       if(!m){err.textContent='Введите сообщение.';return;}
       var goBtn=overlay.querySelector('.go'); goBtn.disabled=true; goBtn.textContent='Отправка…';
       fetch('/api/cards/'+encodeURIComponent(cardId)+'/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({recipient:r,message:m})})
@@ -481,7 +480,7 @@
     var overlay=document.createElement('div'); overlay.className='send-modal';
     overlay.innerHTML='<div class="box">'+
       '<h3>Разослать владельцам</h3>'+
-      '<div class="hint">Получателей: <b>'+list.length+'</b> из '+allCards.length+' карточек (у остальных нет Telegram или телефона). Каждому уйдёт открытка, а если макет ещё не собран — сообщение со ссылкой. Отправка от вашего имени через Telegram Business, с паузами, чтобы Telegram не ограничил рассылку.</div>'+
+      '<div class="hint">Получателей: <b>'+list.length+'</b> из '+allCards.length+' карточек (у остальных нет Telegram или телефона). Каждому уйдёт открытка, а если макет ещё не собран — сообщение со ссылкой. Только чаты, где собеседник написал вам за последние 24 часа и бот получил сообщение. По номеру телефона Telegram не находит личный чат.</div>'+
       '<label>Шаблон сообщения ({company} → название)</label>'+
       '<select id="smTpl">'+tpls.map(function(t,i){return '<option value="'+i+'">'+esc(t.slice(0,50))+(t.length>50?'…':'')+'</option>';}).join('')+'</select>'+
       '<textarea id="smMsg"></textarea>'+
@@ -505,14 +504,14 @@
       var sent=[], failed=[];
       (function next(i){
         if(i>=list.length){
-          goBtn.disabled=false; goBtn.textContent='Готово'; busy=false;
+          goBtn.disabled=false; goBtn.textContent='Закрыть'; goBtn.onclick=function(){overlay.remove();}; busy=false;
           var html='<div class="rr ok">Отправлено: '+sent.length+'</div><div class="rr bad">Ошибок: '+failed.length+'</div>';
           if(failed.length)html+='<div class="rlist">'+failed.map(function(f){return '<div><b>'+esc(f.name)+'</b> — '+esc(f.reason)+'</div>';}).join('')+'</div>';
           rep.innerHTML=html;
           load();
           /* Отчёт о рассылке дублируем в бота: итоги + кнопка «Открыть базу» (миниапп). */
           fetch('/api/cards/send-report',{method:'POST',headers:{'Content-Type':'application/json'},
-            body:JSON.stringify({total:list.length,sent:sent.length,failed:failed})}).catch(function(){});
+            body:JSON.stringify({total:list.length,sent:sent.length,failed:failed})}).then(function(r){return r.json();}).then(function(d){if(!d.reportDelivered && !d.skipped)err.textContent='Итог не удалось отправить в бота; результаты выше.';}).catch(function(){err.textContent='Итог не удалось отправить в бота; результаты выше.';});
           return;
         }
         var c=list[i], d=c.data||{};
@@ -524,7 +523,7 @@
           .then(function(res){return res.json()}).then(function(r){
             if(r&&r.ok)sent.push(name);
             else failed.push({name:name,reason:(r&&r.message)||(r&&r.error)||'ошибка'});
-          }).catch(function(){failed.push({name:name,reason:'Нет связи с сервером'});})
+          }).catch(function(){failed.push({name:name,reason:'Ответ не получен: проверьте диалог перед повторной отправкой'});})
           .then(function(){setTimeout(function(){next(i+1);},700);});   // пауза: Telegram не любит очереди
       })(0);
     };

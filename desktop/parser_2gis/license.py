@@ -529,7 +529,10 @@ def app_fetch(path: str, payload: dict[str, Any] | None = None, method: str = 'P
             body: dict[str, Any] = {'key': key}
             if payload:
                 body.update(payload)
-            r = requests.post(site + path, json=body, headers=headers, timeout=15)
+            # sendPhoto может выполняться до 30 с на сервере; короткий таймаут
+            # создавал ложную ошибку и риск повторной отправки.
+            timeout = 50 if path.endswith('/send') else (40 if path.endswith('/send-report') else 15)
+            r = requests.post(site + path, json=body, headers=headers, timeout=timeout)
         elif method == 'DELETE':
             r = requests.delete(site + path, headers=headers, timeout=15)
         else:  # GET
@@ -546,6 +549,8 @@ def app_fetch(path: str, payload: dict[str, Any] | None = None, method: str = 'P
                 data.setdefault('status', r.status_code)
         return data
     except requests.RequestException:
+        if path.endswith('/send'):
+            return {'ok': False, 'error': 'delivery_unknown', 'message': 'Ответ не получен. Сообщение могло быть доставлено — проверьте диалог перед повторной отправкой.'}
         return {'ok': False, 'error': 'offline'}
 
 

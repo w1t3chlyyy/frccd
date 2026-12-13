@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { Router, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
 import { config, loadTokenPacks } from './config.ts';
-import { getUser, isAdminTg, getActiveFeatures, getTraining, isSubscribed, rateLimit, consumeBudgetWindow, getBudgetWindow, refundBudgetWindow, aiUsageToday, aiUsageAdd, aiTokensGet, aiTokensSpend, demoCreate, demoGet, demoCounts, cardSave, cardList, cardGet, cardDelete, cardSetPostcard, getBusinessConnection, claimParseSlot, finishParseSlot } from './db.ts';
+import { getUser, isAdminTg, getActiveFeatures, getTraining, isSubscribed, rateLimit, consumeBudgetWindow, getBudgetWindow, refundBudgetWindow, aiUsageToday, aiUsageAdd, aiTokensGet, aiTokensSpend, demoCreate, demoGet, demoCounts, cardSave, cardList, cardGet, cardDelete, cardSetPostcard, getBusinessConnection, resolveBusinessChat, claimParseSlot, finishParseSlot } from './db.ts';
 import { requireAuth } from './auth.ts';
 import { searchTg } from './providers.ts';
 import { cleanText } from './util.ts';
@@ -1566,6 +1566,8 @@ appRouter.post('/cards/:id/postcard', h(async (req, res) => {
   if (!hasUltra(a.features)) return void res.status(402).json({ ok: false, error: 'feature_required', message: 'Сборка макета и отправка открыток — на тарифе Ultra.' });
   const png = String(req.body?.png || '');
   if (!png || png.length > 2_000_000 || !/^[A-Za-z0-9+/=]+$/.test(png)) return void res.status(400).json({ ok: false, error: 'bad_png' });
+  const image = Buffer.from(png, 'base64');
+  if (!image.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) return void res.status(400).json({ok:false,error:'bad_png',message:'Открытка должна быть PNG.'});
   const demoSlug = req.body?.demoSlug ? String(req.body.demoSlug) : null;
   try {
     await cardSetPostcard(String(req.params.id), a.user.id, png, demoSlug);
@@ -1575,30 +1577,15 @@ appRouter.post('/cards/:id/postcard', h(async (req, res) => {
   }
 }));
 
-/** Отправка открытки/сообщения владельцу через Telegram Business (от имени пользователя).
- *  Получатель: @username, числовой chat_id или номер телефона. Telegram Bot API не умеет
- *  искать людей по номеру: если передан телефон — пробуем Telegram-контакт из карточки
- *  (@username), иначе понятная ошибка. Гейт Ultra + business_connection_id + Premium. */
-/** Номер телефона → похоже на телефон? */
-const isPhoneRecipient = (r: string) => /^\+?\d[\d\s\-()]{7,16}\d$/.test(r) && r.replace(/\D/g, '').length >= 8;
-
-/** Telegram-контакт из данных карточки: contacts.telegram / owner.telegram (username или ссылка t.me). */
-function tgHandleFromCard(card: any): string {
-  const d = card?.data || {};
-  const raw = String(d.contacts?.telegram || d.owner?.telegram || '').trim();
-  if (!raw) return '';
-  const m = raw.match(/(?:t\.me|telegram\.me)\/(@?[A-Za-z0-9_+]+)/i) || raw.match(/^@?([A-Za-z0-9_]{4,32})$/);
-  return m ? '@' + m[1].replace(/^@/, '').replace(/^\+/, '') : '';
-}
-
 /** Понятный текст ошибки Telegram для пользователя. */
 function friendlySendError(res: { ok?: boolean; error?: string; error_code?: number }): string | null {
   if (res.ok) return null;
   const d = String(res.error || '').toLowerCase();
+  if (d === 'delivery_unknown') return 'Ответ от Telegram не получен. Сообщение могло быть доставлено — проверьте диалог перед повторной отправкой.';
   if (d.includes('chat not found'))
-    return 'Получатель не найден в Telegram: номер не зарегистрирован в Telegram (или неверный @username).';
+    return 'Telegram не нашёл доступный диалог. Получатель должен написать вам, а подключённый бот — получить это сообщение.';
   if (d.includes("can't initiate") || d.includes('cannot initiate') || d.includes('not have rights to send'))
-    return 'Telegram не разрешает написать первым: получатель должен написать вам (или боту) первым, либо быть в ваших контактах.';
+    return 'Telegram не разрешает отправку: проверьте права бизнес-бота и входящее сообщение в личном чате за последние 24 часа.';
   if (d.includes('blocked'))
     return 'Получатель запретил сообщения от вас / заблокировал.';
   if (d.includes('premium'))
@@ -1615,42 +1602,32 @@ appRouter.post('/cards/:id/send', h(async (req, res) => {
   if ('error' in a) return void res.status(a.error[0]).json(a.error[1]);
   if (!hasUltra(a.features)) return void res.status(402).json({ ok: false, error: 'feature_required', message: 'Отправка открыток — на тарифе Ultra.' });
   const bc = await getBusinessConnection(a.user.id);
-  if (!bc.connectionId) return void res.status(403).json({ ok: false, error: 'no_business', message: 'Подключите бота в Telegram → Business (нужен Telegram Premium).' });
-  if (!bc.isPremium) return void res.status(403).json({ ok: false, error: 'no_premium', message: 'Telegram Business доступен только с Telegram Premium.' });
+  if (!bc.connectionId) return void res.status(403).json({ ok: false, error: 'no_business', message: 'Подключите бота в настройках Telegram Business и разрешите доступ к личным чатам.' });
   const recipient = String(req.body?.recipient || '').trim();
-  if (!recipient) return void res.status(400).json({ ok: false, error: 'bad_recipient', message: 'Укажите получателя: @username или номер телефона.' });
+  if (!recipient) return void res.status(400).json({ ok: false, error: 'bad_recipient', message: 'Укажите @username или числовой ID личного чата.' });
   const message = String(req.body?.message || '').trim();
   if (!message) return void res.status(400).json({ ok: false, error: 'bad_message', message: 'Выберите или напишите шаблон сообщения.' });
   const card = await cardGet(String(req.params.id), a.user.id);
   if (!card) return void res.status(404).json({ ok: false, error: 'not_found' });
-  // Получатель: @username/числовой id — как есть; телефон — Telegram Bot API номера не
-  // резолвит, поэтому пробуем @username из карточки владельца, иначе честная ошибка.
-  let chatId = recipient;
-  let note = '';
-  if (isPhoneRecipient(recipient)) {
-    const handle = tgHandleFromCard(card);
-    if (handle) {
-      chatId = handle;
-      note = `По номеру Telegram людей найти нельзя — отправлено на ${handle} из карточки.`;
-    } else {
-      return void res.json({ ok: false, error: 'no_telegram_by_phone',
-        message: 'Номер не зарегистрирован в Telegram либо Telegram не даёт ботам находить людей по номеру, а в карточке нет Telegram-контакта. Укажите @username получателя.' });
-    }
-  } else if (!recipient.startsWith('@') && !/^-?\d+$/.test(recipient) && /^[A-Za-z0-9_]{4,32}$/.test(recipient)) {
-    chatId = '@' + recipient;   // «username» без собаки — тоже принимаем
-  }
+  // Телефон и произвольный username Bot API не резолвит. Допускаем только
+  // идентификаторы ранее полученных личных сообщений этого подключения.
+  const normal = recipient.replace(/^(?:https?:\/\/)?(?:t\.me|telegram\.me)\//i, '').replace(/\/$/,'');
+  if (/^\+/.test(normal) || /[ ()-]/.test(normal)) return void res.status(400).json({ok:false,error:'phone_not_supported',message:'Telegram не позволяет боту находить личные чаты по номеру. Укажите @username или ID человека, который написал вам за последние 24 часа.'});
+  const chatId = await resolveBusinessChat(a.user.id, bc.connectionId, normal);
+  if (!chatId) return void res.status(400).json({ok:false,error:'no_recent_business_chat',message:'Нет доступного входящего сообщения от этого человека за последние 24 часа. Попросите его написать вам и проверьте разрешения подключённого бота.'});
+  if (card.postcardData && message.length > 1024) return void res.status(400).json({ok:false,error:'caption_too_long',message:'Текст открытки длиннее 1024 символов. Сократите его.'});
   try {
     let result;
     if (card.postcardData) {
       const png = Buffer.from(card.postcardData, 'base64');
-      result = await businessSendPhoto(bc.connectionId, chatId, png, message.slice(0, 1024));
+      result = await businessSendPhoto(bc.connectionId, chatId, png, message);
     } else {
       const link = card.demoSlug ? `https://fracs.pro/v/${card.demoSlug}` : '';
       result = await businessSendMessage(bc.connectionId, chatId, link ? `${message}\n\n${link}` : message);
     }
     const friendly = friendlySendError(result);
     if (friendly) return void res.json({ ok: false, error: result.error || 'send_failed', message: friendly });
-    res.json({ ok: true, ...(note ? { message: note } : {}) });
+    res.json({ ok: true });
   } catch (e: any) {
     res.status(500).json({ ok: false, error: 'send', message: String(e?.message || e) });
   }
@@ -1673,10 +1650,10 @@ appRouter.post('/cards/send-report', h(async (req, res) => {
   const failedBlock = failed.length
     ? `\n\nНе доставлено: ${failed.length}\n\n${failed.slice(0, 15).map((f: any) => `• ${f.name}${f.reason ? ` — ${f.reason}` : ''}`).join('\n')}`
     : '';
-  notifyWithBanner(a.user.tgId, await botText('mail_report', { sent: String(sent), total: String(total), failed: failedBlock }), {
+  const reportDelivered = await notifyWithBanner(a.user.tgId, await botText('mail_report', { sent: String(sent), total: String(total), failed: failedBlock }), {
     reply_markup: { inline_keyboard: [[{ text: '🗂 Открыть базу', web_app: { url: `${publicUrl()}/app?tab=base` } }]] },
   }, 'mail');
-  res.json({ ok: true });
+  res.json({ ok: true, reportDelivered });
 }));
 
 /** Статус подключения Telegram Business: {connected, isPremium, botUsername, hasUltra}. */

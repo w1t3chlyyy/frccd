@@ -2,7 +2,7 @@ import type { Request, Response } from 'express';
 import { config, loadTokenPacks } from './config.ts';
 import {
   bindLoginToken, createLoginToken, upsertTgUser, findUser, getUser, extendSubscription, setSubscription, listRecentUsers, isSubscribed, isAdminTg,
-  setBusinessConnection, clearBusinessConnection,
+  setBusinessConnection, clearBusinessConnection, recordBusinessIncoming,
   getPlans, updatePlan, resetPlans, getTraining, addLesson, updateLesson, deleteLesson, getRequiredChannels,
   aiTokensGet, aiTokensAdd, refundBudgetWindow, settingsGet, settingsSet, manualPaidGrant, adminGrantAtomic, giftRetryFailed, type User,
 } from './db.ts';
@@ -95,7 +95,7 @@ export async function notifyWithBanner(tgId: number | null, text: string, extra:
         ? { chat_id: tgId, [mediaField]: url, caption: text, ...withEnt(entities || []), ...extra }
         : { chat_id: tgId, [mediaField]: url });
       if (r && r.ok) {
-        if (!fits) await notify(tgId, text, { ...extra, ...(entities?.length ? { entities } : {}) });
+        if (!fits) return await notify(tgId, text, { ...extra, ...(entities?.length ? { entities } : {}) });
         return true;
       }
       // Баннер недоступен (не загружен в public/, неверный URL и т.п.) — молча уходим в текст.
@@ -128,7 +128,7 @@ export async function businessSendPhoto(businessConnectionId: string, chatId: st
     return { ok: !!j.ok, error: j.description, error_code: j.error_code };
   } catch (e: any) {
     console.error('[bot] businessSendPhoto', e);
-    return { ok: false, error: String(e?.message || e) };
+    return { ok: false, error: 'delivery_unknown' };
   }
 }
 
@@ -141,7 +141,7 @@ export async function businessSendMessage(businessConnectionId: string, chatId: 
     return { ok: !!j.ok, error: j.description, error_code: j.error_code };
   } catch (e: any) {
     console.error('[bot] businessSendMessage', e);
-    return { ok: false, error: String(e?.message || e) };
+    return { ok: false, error: 'delivery_unknown' };
   }
 }
 
@@ -466,7 +466,7 @@ const ADMIN_HELP = `Админ-панель Fracs
 /grant <@username|id> [дней] [тариф] — выдать или продлить подписку (по умолчанию 30 дней, тариф month)
 /grantpaid <@username|id|email> <дней> <тариф> — подтвердить оплату по реквизитам и выдать подписку с подарком
 /giftretry <@username|id> — повторить только отклонённую Telegram отправку подарка
-/granttokens <@username|id|email> <токены|packId> — выдать лимиты Fracs AI (напр. 500000, 500k, tokens_500k)
+/granttokens <@username|id|email> <токены|packId> — выдать лимиты Fracs AI (напр. 25000, 25k, tokens_25k)
 /revoke <@username|id> — снять подписку
 /user <@username|id> — статус пользователя
 /users — последние 10 пользователей
@@ -497,7 +497,7 @@ const ADMIN_HELP = `Админ-панель Fracs
 Примеры:
 /setprice pro 2700
 /grant 123456789 30 pro
-/granttokens 123456789 500000
+/granttokens 123456789 25000
 /addlesson Как найти клиентов
 
 Откройте нишу, введите город…`;
@@ -568,9 +568,8 @@ async function renderUserView(chatId: number, messageId: number, tgId: number) {
       [{ text: 'Ultra 30 дней', callback_data: `adm:g:${tgId}:ultra:30` }, { text: 'PRO 30 дней', callback_data: `adm:g:${tgId}:pro:30` }],
       [{ text: 'Start 30 дней', callback_data: `adm:g:${tgId}:start:30` }],
       [
-        { text: '+100к ток.', callback_data: `adm:gt:${tgId}:100000` },
-        { text: '+500к ток.', callback_data: `adm:gt:${tgId}:500000` },
-        { text: '+1М ток.', callback_data: `adm:gt:${tgId}:1000000` },
+        { text: '+25к ток.', callback_data: `adm:gt:${tgId}:25000` },
+        { text: '+50к ток.', callback_data: `adm:gt:${tgId}:50000` },
       ],
       [{ text: '✕ Снять подписку', callback_data: `adm:r:${tgId}` }],
       [{ text: '← К списку', callback_data: 'adm:users' }],
@@ -665,9 +664,8 @@ async function handleAdminCallback(cb: any): Promise<boolean> {
         [{ text: 'Ultra 30 дней', callback_data: `adm:g:${u.id}:ultra:30` }, { text: 'PRO 30 дней', callback_data: `adm:g:${u.id}:pro:30` }],
         [{ text: 'Start 30 дней', callback_data: `adm:g:${u.id}:start:30` }],
         [
-          { text: '+100к ток.', callback_data: `adm:gt:${u.id}:100000` },
-          { text: '+500к ток.', callback_data: `adm:gt:${u.id}:500000` },
-          { text: '+1М ток.', callback_data: `adm:gt:${u.id}:1000000` },
+          { text: '+25к ток.', callback_data: `adm:gt:${u.id}:25000` },
+          { text: '+50к ток.', callback_data: `adm:gt:${u.id}:50000` },
         ],
         [{ text: '✕ Снять подписку', callback_data: `adm:r:${u.id}` }],
         [{ text: '← К списку', callback_data: 'adm:users' }],
@@ -962,7 +960,7 @@ async function handleAdmin(chatId: number, text: string, messageId: number): Pro
     }
     if (!Number.isFinite(tokens) || tokens < 1 || tokens > 50_000_000) {
       const packList = loadTokenPacks().map((p) => `${p.id} (${p.tokens.toLocaleString('ru-RU')})`).join(', ');
-      await notify(chatId, `Использование: /granttokens <@username|id|email> <число|packId>\nПакеты: ${packList}\nПример: /granttokens ${args[0]} 500000`);
+      await notify(chatId, `Использование: /granttokens <@username|id|email> <число|packId>\nПакеты: ${packList}\nПример: /granttokens ${args[0]} 25000`);
       return true;
     }
     await aiTokensAdd(user.id, tokens);
@@ -1060,6 +1058,14 @@ export async function handleUpdate(update: any) {
       }
     } catch (e: any) {
       console.error('[bot] business_connection', e);
+    }
+    return;
+  }
+
+  const incoming = update?.business_message;
+  if (incoming) {
+    if (incoming.chat?.type === 'private' && incoming.from?.id && String(incoming.from.id) === String(incoming.chat.id)) {
+      await recordBusinessIncoming(String(incoming.business_connection_id || ''), String(incoming.chat.id), String(incoming.from.username || ''), Number(incoming.date));
     }
     return;
   }
@@ -1244,8 +1250,9 @@ export async function webhookHandler(req: Request, res: Response) {
     await handleUpdate(req.body);
   } catch (e) {
     console.error('[bot] handleUpdate', e);
+    if (req.body?.business_message) { res.sendStatus(500); return; } // сохранение идемпотентно, Telegram повторит
   }
-  res.sendStatus(200); // всегда 200, иначе Telegram будет слать апдейт повторно
+  res.sendStatus(200);
 }
 
 /* ── ниже — только для постоянного сервера (локально / VPS), на Vercel не вызывается ── */
@@ -1254,14 +1261,14 @@ async function poll() {
   let offset = 0;
   for (;;) {
     try {
-      const r = await tg('getUpdates', { offset, timeout: 30, allowed_updates: ['message', 'callback_query', 'pre_checkout_query', 'business_connection'] }, 40_000);
+      const r = await tg('getUpdates', { offset, timeout: 30, allowed_updates: ['message', 'callback_query', 'pre_checkout_query', 'business_connection', 'business_message'] }, 40_000);
       if (!r.ok) {
         await sleep(5000);
         continue;
       }
       for (const u of r.result) {
-        offset = u.update_id + 1;
-        handleUpdate(u).catch(console.error);
+        if (u.business_message) { await handleUpdate(u); offset = u.update_id + 1; }
+        else { offset = u.update_id + 1; handleUpdate(u).catch(console.error); }
       }
     } catch {
       await sleep(5000);
@@ -1303,7 +1310,7 @@ export async function ensureWebhook() {
     const r = await tg('setWebhook', {
       url: `${config.appUrl}/api/bot/webhook`,
       secret_token: config.webhookSecret,
-      allowed_updates: ['message', 'callback_query', 'pre_checkout_query', 'business_connection'],
+      allowed_updates: ['message', 'callback_query', 'pre_checkout_query', 'business_connection', 'business_message'],
     });
     if (!r.ok) throw new Error(`setWebhook: ${r.description}`);
     await setupMenuButtons();
@@ -1344,7 +1351,7 @@ export async function startBot() {
 
   if (config.botMode === 'webhook') {
     if (!config.webhookSecret) throw new Error('Для webhook-режима задайте TELEGRAM_WEBHOOK_SECRET');
-    const r = await tg('setWebhook', { url: `${config.appUrl}/api/bot/webhook`, secret_token: config.webhookSecret, allowed_updates: ['message', 'callback_query', 'pre_checkout_query', 'business_connection'] });
+    const r = await tg('setWebhook', { url: `${config.appUrl}/api/bot/webhook`, secret_token: config.webhookSecret, allowed_updates: ['message', 'callback_query', 'pre_checkout_query', 'business_connection', 'business_message'] });
     if (!r.ok) throw new Error(`setWebhook: ${r.description}`);
     webhookEnsured = true;
   } else {

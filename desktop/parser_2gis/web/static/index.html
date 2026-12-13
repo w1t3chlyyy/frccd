@@ -588,7 +588,7 @@
 <body>
 <div id="guide-welcome" class="guide-welcome" hidden role="dialog" aria-modal="true" aria-labelledby="guide-welcome-title">
   <div class="guide-welcome-content">
-    <picture><source media="(prefers-reduced-motion: reduce)" srcset="/static/guide-ducks/mini_1.png"><img class="guide-welcome-duck" src="/static/guide-ducks/mini_1.webp" alt=""></picture>
+    <picture><source media="(prefers-reduced-motion: reduce)" srcset="/static/guide-ducks/mini_1.png"><img class="guide-welcome-duck" src="/static/guide-ducks/mini_1.png" data-fox-still="/static/guide-ducks/mini_1.png" data-fox-motion="/static/guide-ducks/mini_1.webp" alt=""></picture>
     <h1 id="guide-welcome-title">Добро пожаловать</h1>
     <p>Fracs помогает находить клиентов, сохранять лиды и работать с ними. Покажем, как пользоваться возможностями вашего тарифа.</p>
     <p id="guide-welcome-error" role="status" hidden></p>
@@ -2520,12 +2520,13 @@
           // превращается в «отправить открытку» на странице База.
           if(window.__aiCardId && currentJob){
             var _cid=window.__aiCardId; window.__aiCardId=null;
-            fetch('/api/ai/download/'+currentJob+'?type=png').then(function(r){return r.blob()}).then(function(b){
-              var fr=new FileReader(); fr.onload=function(){
+            fetch('/api/ai/download/'+currentJob+'?type=png').then(function(r){if(!r.ok)throw new Error('Не удалось загрузить PNG');return r.blob()}).then(function(b){
+              var fr=new FileReader(); fr.onerror=function(){addMsg('bot','Не удалось прочитать открытку. Повторите сохранение.',{who:'Fracs'});}; fr.onload=function(){
                 var b64=String(fr.result||'').split(',')[1];
-                if(b64) fetch('/api/cards/'+encodeURIComponent(_cid)+'/postcard',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({png:b64})}).catch(function(){});
+                if(!b64){addMsg('bot','Открытка пуста и не сохранена в Базу.',{who:'Fracs'});return;}
+                fetch('/api/cards/'+encodeURIComponent(_cid)+'/postcard',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({png:b64})}).then(function(r){return r.json().then(function(j){if(!r.ok||!j.ok)throw new Error(j.message||j.error||'Ошибка сохранения');});}).catch(function(e){addMsg('bot','Открытка не сохранена в Базу: '+e.message,{who:'Fracs'});});
               }; fr.readAsDataURL(b);
-            }).catch(function(){});
+            }).catch(function(e){addMsg('bot','Открытка не сохранена в Базу: '+e.message,{who:'Fracs'});});
           }
         }else if(d.status==='failed'){
           if(activeBotTurn&&activeBotTurn.isConnected&&logs.length){
@@ -3360,3 +3361,5 @@
 </script>
 <script src="/static/base.js"></script>
 <script src="/static/guide.js"></script>
+
+<script src="/static/fox-motion.js"></script>

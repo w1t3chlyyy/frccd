@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ClipboardList, Database, Gift, Loader2, LogOut, Map, Send } from 'lucide-react';
+import { ArrowLeft, ClipboardList, Database, Gift, GraduationCap, Loader2, LogOut, Map, Send } from 'lucide-react';
 import { api } from './api';
 import AppPanel from './gis/AppPanel';
 import BasePanel from './gis/BasePanel';
 import PlansModal from './PlansModal';
 import Roulette from './Roulette';
 import Tasks from './Tasks';
+import Potok from './Potok';
 import AsciiFlower from './AsciiFlower';
 import type { AppConfig, Me } from './types';
 
@@ -287,10 +288,10 @@ export default function Cabinet() {
   // Кнопка «Открыть базу» в боте ведёт на /app?tab=base — открываем сразу Базу.
   // ВАЖНО: хук объявлен до любых условных return, иначе число хуков
   // меняется между рендерами → React error #310.
-  const [tab, setTab] = useState<'app' | 'base' | 'bonus' | 'tasks'>(() => {
+  const [tab, setTab] = useState<'app' | 'base' | 'bonus' | 'tasks' | 'training'>(() => {
     const p = new URLSearchParams(window.location.search);
     const t = p.get('tab');
-    if (t === 'base' || t === 'bonus' || t === 'tasks') {
+    if (t === 'base' || t === 'bonus' || t === 'tasks' || t === 'training') {
       p.delete('tab');
       const rest = p.toString();
       window.history.replaceState({}, '', '/app' + (rest ? `?${rest}` : ''));
@@ -432,6 +433,7 @@ export default function Cabinet() {
             <Gift className="w-4 h-4" /> Бонусы
           </button>
           <button onClick={() => setTab('tasks')} className={`px-2 sm:px-4 py-3 -mb-px text-[13px] font-medium flex items-center gap-2 border-b-2 whitespace-nowrap transition-colors cursor-pointer ${tab === 'tasks' ? 'border-[#F26522] text-white' : 'border-transparent text-[#888888] hover:text-white'}`}><ClipboardList className="w-4 h-4" /> Задания</button>
+          <button onClick={() => setTab('training')} className={`px-2 sm:px-4 py-3 -mb-px text-[13px] font-medium flex items-center gap-2 border-b-2 whitespace-nowrap transition-colors cursor-pointer ${tab === 'training' ? 'border-[#F26522] text-white' : 'border-transparent text-[#888888] hover:text-white'}`}><GraduationCap className="w-4 h-4" /> Обучение</button>
         </div>
 
         {/* Главная карточка */}
@@ -441,7 +443,7 @@ export default function Cabinet() {
               <Loader2 className="w-4 h-4 animate-spin text-[#F26522]" /> Ждём подтверждения оплаты…
             </p>
           )}
-          {tab === 'tasks' ? <Tasks /> : tab === 'bonus' ? (
+          {tab === 'training' ? <Potok userId={me.user.id} identity={me.user.username ? '@'+me.user.username : me.user.firstName || me.user.id} /> : tab === 'tasks' ? <Tasks /> : tab === 'bonus' ? (
             <Roulette
               onSubscriptionChanged={() => { refresh().catch(() => {}); }}
               onUsePromo={(code) => { setPlansPromo(code); setPlansOpen(true); }}

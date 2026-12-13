@@ -32,6 +32,8 @@ export function buildApp() {
   });
   // Screenshots are base64 JSON; the binary limit is enforced in the handler.
   app.use('/api/tasks', express.json({ limit: '3mb' }));
+  // Открытка передаётся в base64 и может быть больше общего лимита 100 КБ.
+  app.use(/^\/api\/app\/cards\/[^/]+\/postcard$/, express.json({ limit: '2100kb' }));
   // /api/app/demo принимает страницу видеообзора (до 1,2 МБ) — свой лимит тела, до общего парсера.
   app.use('/api/app/demo', express.json({ limit: '1500kb' }));
   // /api/app/ai принимает правки HTML (до 34К+ символов в UTF-8) и до 3 картинок base64.

@@ -20,6 +20,7 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
 const post = <T,>(path: string, body?: unknown) => req<T>(path, { method: 'POST', body: JSON.stringify(body ?? {}) });
 
 export const api = {
+  potok: () => req<{lessons: import('../../server/potokCourse').PotokLesson[]}>('/potok-v2'),
   config: () => req<AppConfig>('/config'),
   me: () => req<Me>('/me'),
   authStart: () => post<{ token: string; url: string }>('/auth/start'),
