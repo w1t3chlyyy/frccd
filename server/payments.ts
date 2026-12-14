@@ -6,8 +6,7 @@ import {
 } from './db.ts';
 import { isRouletteNote } from './promoSecurity.ts';
 import { type PromoCode } from './config.ts';
-import { notify } from './bot.ts';
-import { botText } from './botTexts.ts';
+import { sendBotText } from './bot.ts';
 import { giftEligible, maybeSendGift } from './gifts.ts';
 import { safeEqual } from './util.ts';
 import { pingCrm } from './crm.ts';
@@ -49,7 +48,7 @@ async function activate(p: PaymentRecord) {
     if (!(await claimPayment(p.id))) return;
     try {
       await aiTokensAdd(user.id, tokens);
-      await notify(user.tgId, await botText('tokens_granted', { tokens: tokens.toLocaleString('ru-RU'), url: `${config.appUrl}/app` }));
+      await sendBotText(user.tgId, 'tokens_granted', { tokens: tokens.toLocaleString('ru-RU'), url: `${config.appUrl}/app` });
     } catch (e) {
       await revertPayment(p.id);
       throw e;
@@ -64,7 +63,7 @@ async function activate(p: PaymentRecord) {
     if (!updated) return;
     // Сбой CRM не отменяет уже выданную подписку: событие останется в очереди.
     if (config.crmIntegrationEnabled) await pingCrm({payment_id:p.id});
-    try { await notify(user.tgId, await botText('subscription_active', { until: new Date(updated.subscriptionUntil!).toLocaleDateString('ru-RU'), url: `${config.appUrl}/app` })); }
+    try { await sendBotText(user.tgId, 'subscription_active', { until: new Date(updated.subscriptionUntil!).toLocaleDateString('ru-RU'), url: `${config.appUrl}/app` }); }
     catch (e) { console.error('[pay] subscription notification failed:',e); }
     if (plan.days === 30) await maybeSendGift(updated).catch((e) => console.error('[gifts] maybeSendGift:', e));
     return;
@@ -73,7 +72,7 @@ async function activate(p: PaymentRecord) {
   if (!(await claimPayment(p.id))) return;
   try {
     const updated = await extendSubscription(user.id, plan.days, plan.id);
-    await notify(user.tgId, await botText('subscription_active', { until: new Date(updated.subscriptionUntil!).toLocaleDateString('ru-RU'), url: `${config.appUrl}/app` }));
+    await sendBotText(user.tgId, 'subscription_active', { until: new Date(updated.subscriptionUntil!).toLocaleDateString('ru-RU'), url: `${config.appUrl}/app` });
     if (plan.days === 30) await maybeSendGift(updated).catch((e) => console.error('[gifts] maybeSendGift:', e));
   } catch (e) {
     await revertPayment(p.id);

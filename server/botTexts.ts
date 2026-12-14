@@ -1,12 +1,12 @@
-import { settingsGet, settingsSet } from './db.ts';
+import { settingsGet, settingsSet, sb, useSupabase } from './db.ts';
 
 /**
  * Тексты сообщений бота с правкой из админ-панели.
  * Реестр — источник дефолтных текстов; переопределения лежат в Supabase
- * (app_settings, key 'bot_texts' → { ключ: текст }) и кэшируются на 30 секунд.
+ * (app_settings, key 'bot_texts'). Старые записи с entities тоже поддерживаются.
  * В тексте можно использовать:
  *   {name}, {url}, {until} … — переменные (подставляются при отправке);
- *   {👍|5368324170671202286} — premium-эмодзи (parsePremiumEmoji в bot.ts).
+ *   {👍|5368324170671202286} — premium-эмодзи.
  * Переменные и маркеры эмодзи не конфликтуют: у маркера всегда есть «|».
  */
 
@@ -95,59 +95,100 @@ export const BOT_TEXTS: Record<string, BotTextDef> = {
 };
 
 const SETTINGS_KEY = 'bot_texts';
-const TTL_MS = 30_000;
-
-let overrides: Record<string, string> = {};
-let loadedAt = 0;
-let loading: Promise<void> | null = null;
-
-async function load(force = false): Promise<void> {
-  if (!force && Date.now() - loadedAt < TTL_MS) return;
-  if (loading) return loading;
-  loading = (async () => {
-    try {
-      const data = await settingsGet<Record<string, string>>(SETTINGS_KEY);
-      overrides = data && typeof data === 'object' ? data : {};
-      loadedAt = Date.now();
-    } catch (e) {
-      console.warn('[botTexts] load failed, использую дефолты:', String(e).split('\n')[0]);
-    } finally {
-      loading = null;
+export type StoredBotText = { text: string; entities?: Record<string, unknown>[] };
+const ALIASES: Record<string, string> = { gate:'subs_gate', active:'subscription_active', remind:'subscription_expiring', stale:'link_expired', unknown:'open_cabinet' };
+const canonical = (key: string) => ALIASES[key] || key;
+const legacy = (key: string) => Object.entries(ALIASES).find(([,v]) => v === canonical(key))?.[0];
+const asStored = (value: unknown): StoredBotText | null => {
+  if (typeof value === 'string') return {text:value};
+  if (value && typeof value === 'object' && typeof (value as any).text === 'string') {
+    const v=value as StoredBotText;
+    return {text:v.text, ...(Array.isArray(v.entities) ? {entities:v.entities} : {})};
+  }
+  return null;
+};
+async function readAll(): Promise<Record<string, unknown>> {
+  if (useSupabase) {
+    const result=await sb().from('app_settings').select('value').eq('key', SETTINGS_KEY).maybeSingle();
+    if (result.error) throw result.error;
+    const value=result.data?.value;
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  }
+  const value=await settingsGet<Record<string, unknown>>(SETTINGS_KEY);
+  return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+}
+async function writeAll(value: Record<string, unknown>): Promise<void> {
+  if (useSupabase) {
+    const result=await sb().from('app_settings').upsert({key:SETTINGS_KEY,value,updated_at:new Date().toISOString()},{onConflict:'key'});
+    if (result.error) throw result.error;
+  } else await settingsSet(SETTINGS_KEY, value);
+}
+function pick(all: Record<string, unknown>, key: string): StoredBotText | null {
+  const c=canonical(key), old=legacy(c);
+  return asStored(all[c]) || (old ? asStored(all[old]) : null);
+}
+export async function getBotTemplate(key: string, fallback?: string): Promise<StoredBotText> {
+  const def=BOT_TEXTS[canonical(key)]?.def ?? fallback ?? key;
+  try { return pick(await readAll(),key) || {text:def}; }
+  catch(e) { console.warn('[botTexts] load failed:', String(e).split('\n')[0]); return {text:def}; }
+}
+// Keep old /texts keys and the admin panel keys compatible without deleting unrelated texts.
+export async function saveBotTemplate(key: string, value: StoredBotText | null): Promise<void> {
+  const c=canonical(key), old=legacy(c), all=await readAll();
+  if (value) { all[c]=value; if(old) all[old]=value; }
+  else { delete all[c]; if(old) delete all[old]; }
+  await writeAll(all);
+}
+function adjustEntities(entities: Record<string, unknown>[], edits: {at:number; oldLen:number; newLen:number}[]) {
+  return entities.map(original => {
+    const e={...original}; const off=Number(e.offset), len=Number(e.length);
+    if (!Number.isFinite(off) || !Number.isFinite(len)) return e;
+    let shift=0, grow=0;
+    for (const d of edits) {
+      const delta=d.newLen-d.oldLen;
+      if (d.at+d.oldLen<=off) shift+=delta;
+      else if(d.at>=off && d.at+d.oldLen<=off+len) grow+=delta;
     }
-  })();
-  return loading;
-}
-
-// Тёплый кэш: загружаем при старте процесса и обновляем раз в TTL.
-void load();
-setInterval(() => void load(true), TTL_MS).unref?.();
-
-/** Текст сообщения: переопределение из админки или дефолт; {var} → значение. */
-export async function botText(key: string, vars: Record<string, string> = {}): Promise<string> {
-  const def = BOT_TEXTS[key];
-  if (!def) return key; // неизвестный ключ — не падаем
-  await load();
-  const raw = overrides[key] ?? def.def;
-  return raw.replace(/\{([a-z_][a-z0-9_]*)\}/g, (m, v) => (vars[v] != null ? vars[v] : m));
-}
-
-/** Список для админки: текущий текст (override или дефолт) + флаг «изменено». */
-export async function botTextsList(): Promise<Array<{ key: string; title: string; vars: string; text: string; def: string; custom: boolean }>> {
-  await load();
-  return Object.entries(BOT_TEXTS).map(([key, d]) => {
-    const custom = overrides[key] != null;
-    return { key, title: d.title, vars: d.vars || '', text: overrides[key] ?? d.def, def: d.def, custom };
+    e.offset=off+shift;e.length=len+grow;return e;
   });
 }
-
-/** Сохранить правку (пустой текст = вернуть дефолт). */
+/** Telegram offsets are UTF-16 units, matching JavaScript string indices. */
+export function renderBotTemplate(input: StoredBotText, vars: Record<string,string> = {}): StoredBotText {
+  const values={...vars}; if(values.date==null && values.until!=null) values.date=values.until;
+  if(values.until==null && values.date!=null) values.until=values.date;
+  const changes: {at:number;oldLen:number;newLen:number}[]=[];
+  let text=input.text.replace(/\{([a-z_][a-z0-9_]*)\}/gi,(m,k,off)=>{
+    if(values[k]==null)return m; const v=values[k];changes.push({at:off,oldLen:m.length,newLen:v.length});return v;
+  });
+  let entities=adjustEntities(Array.isArray(input.entities)?input.entities:[],changes);
+  const markerEdits: {at:number;oldLen:number;newLen:number}[]=[], added: Record<string,unknown>[]=[];
+  let delta=0;
+  text=text.replace(/\{([^{}|]+)\|(\d{1,64})\}/g,(m,emoji,id,off)=>{
+    markerEdits.push({at:off,oldLen:m.length,newLen:emoji.length});
+    added.push({type:'custom_emoji',offset:off+delta,length:emoji.length,custom_emoji_id:id});delta+=emoji.length-m.length;return emoji;
+  });
+  entities=[...adjustEntities(entities,markerEdits),...added].filter((e:any)=>e && e.type && Number.isInteger(e.offset) && Number.isInteger(e.length) && e.offset>=0 && e.length>0 && e.offset+e.length<=text.length && (e.type!=='custom_emoji'||e.custom_emoji_id))
+    .sort((a,b)=>Number(a.offset)-Number(b.offset) || Number(b.length)-Number(a.length));
+  return {text,...(entities.length ? {entities} : {})};
+}
+/** Preserve existing premium emoji in the web editor using its documented marker format. */
+function editorText(value: StoredBotText): string {
+  let text=value.text;
+  const entities=(value.entities||[]).filter((e:any)=>e?.type==='custom_emoji' && /^\d{1,64}$/.test(String(e.custom_emoji_id||'')) && Number.isInteger(e.offset) && Number.isInteger(e.length) && Number(e.offset)>=0 && Number(e.length)>0 && Number(e.offset)+Number(e.length)<=value.text.length).sort((a,b)=>Number(b.offset)-Number(a.offset));
+  for(const e of entities){const off=Number(e.offset),len=Number(e.length);text=text.slice(0,off)+'{'+value.text.slice(off,off+len)+'|'+String(e.custom_emoji_id)+'}'+text.slice(off+len);}
+  return text;
+}
+export async function botText(key: string, vars: Record<string,string> = {}): Promise<string> {
+  return renderBotTemplate(await getBotTemplate(key),vars).text;
+}
+export async function botTextsList(): Promise<Array<{key:string;title:string;vars:string;text:string;def:string;custom:boolean}>> {
+  const all=await readAll();
+  return Object.entries(BOT_TEXTS).map(([key,d])=>{const value=pick(all,key);return {key,title:d.title,vars:d.vars||'',text:value?editorText(value):d.def,def:d.def,custom:!!value};});
+}
 export async function saveBotText(key: string, text: string): Promise<void> {
-  const def = BOT_TEXTS[key];
-  if (!def) throw new Error(`unknown_text_key: ${key}`);
-  await load();
-  const clean = (text || '').replace(/\r\n/g, '\n');
-  if (!clean.trim() || clean === def.def) delete overrides[key];
-  else overrides[key] = clean;
-  await settingsSet(SETTINGS_KEY, overrides);
-  loadedAt = Date.now(); // свой процесс уже знает новое значение
+  const def=BOT_TEXTS[key]; if(!def)throw new Error(`unknown_text_key: ${key}`);
+  const clean=(text||'').replace(/\r\n/g,'\n');
+  if(!clean.trim() || clean===def.def){await saveBotTemplate(key,null);return;}
+  const old=pick(await readAll(),key);
+  await saveBotTemplate(key,old && editorText(old)===clean ? old : {text:clean});
 }

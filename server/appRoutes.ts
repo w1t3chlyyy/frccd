@@ -5,8 +5,7 @@ import { getUser, isAdminTg, getActiveFeatures, getTraining, isSubscribed, rateL
 import { requireAuth } from './auth.ts';
 import { searchTg } from './providers.ts';
 import { cleanText } from './util.ts';
-import { checkChannelSubs, businessSendPhoto, businessSendMessage, notify, notifyWithBanner, publicUrl } from './bot.ts';
-import { botText } from './botTexts.ts';
+import { checkChannelSubs, businessSendPhoto, businessSendMessage, notify, sendBotText, publicUrl } from './bot.ts';
 import { createPayment, type PaymentMethod } from './payments.ts';
 import { DESIGN_VERSION, DESIGN_LIBRARIES, FRACS_DESIGN_SYSTEM } from './aiDesign.ts';
 import { signLicenseResponse } from './license-signing.ts';
@@ -1543,7 +1542,7 @@ appRouter.post('/cards', h(async (req, res) => {
     if (a.user.tgId != null) {
       const name = String(data.name || '').trim();
       const count = ((await cardList(a.user.id).catch(() => [] as any[])) as any[]).length;
-      notifyWithBanner(a.user.tgId, await botText('base_new_card', { name: name ? `: «${name}»` : '', count: String(count) }),
+      sendBotText(a.user.tgId, 'base_new_card', { name: name ? `: «${name}»` : '', count: String(count) },
         { reply_markup: { inline_keyboard: [[{ text: '🗂 Открыть базу', web_app: { url: `${publicUrl()}/app?tab=base` } }]] } }, 'base').catch(() => { /* не мешаем сохранению */ });
     }
     res.json({ ok: true, id });
@@ -1668,7 +1667,7 @@ appRouter.post('/cards/send-report', h(async (req, res) => {
   const failedBlock = failed.length
     ? `\n\nНе доставлено: ${failed.length}\n\n${failed.slice(0, 15).map((f: any) => `• ${f.name}${f.reason ? ` — ${f.reason}` : ''}`).join('\n')}`
     : '';
-  const reportDelivered = await notifyWithBanner(a.user.tgId, await botText('mail_report', { sent: String(sent), total: String(total), failed: failedBlock }), {
+  const reportDelivered = await sendBotText(a.user.tgId, 'mail_report', { sent: String(sent), total: String(total), failed: failedBlock }, {
     reply_markup: { inline_keyboard: [[{ text: '🗂 Открыть базу', web_app: { url: `${publicUrl()}/app?tab=base` } }]] },
   }, 'mail');
   res.json({ ok: true, reportDelivered });

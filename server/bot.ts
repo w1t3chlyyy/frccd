@@ -12,6 +12,7 @@ import { handleTaskCallback, handleTaskRejectionText } from './tasks.ts';
 import { handleTaskAi } from './taskAi.ts';
 import { broadcastInput, broadcastCallback } from './broadcastBot.ts';
 import { handleAdminAi, handleAdminAiCallback } from './adminAi.ts';
+import { getBotTemplate, saveBotTemplate, renderBotTemplate } from './botTexts.ts';
 
 let botUsername = config.botUsername;
 
@@ -270,20 +271,15 @@ async function finalizeStart(chatId: number, user: User, intent: 'ref' | 'login'
       await sendBotText(chatId, 'stale', {}, { reply_markup: docsMarkup(true) });
       return;
     }
-    await notify(
-      chatId,
-      `✅ Готово, ${user.firstName}! Вернитесь в браузер — вход выполнится автоматически.\n\nПравовые документы сервиса доступны по кнопкам ниже:`,
-      { reply_markup: docsMarkup(false) },
-    );
+    await sendBotText(chatId, 'login_ok', {name: user.firstName || ''}, { reply_markup: docsMarkup(false) });
     return;
   }
   // ref: выдаём индивидуальную ссылку на кабинет
   const token = randomToken(24);
   await createLoginToken(token);
   await bindLoginToken(token, user.id);
-  await notify(
-    chatId,
-    `✅ Спасибо, ${user.firstName}! Вы подписались.\n\nНажмите кнопку ниже, чтобы войти в личный кабинет:`,
+  await sendBotText(
+    chatId, 'ref_ok', {name: user.firstName || ''},
     {
       reply_markup: {
         inline_keyboard: [
@@ -332,39 +328,10 @@ const BOT_TEXTS: { id: string; title: string; def: string; vars: string }[] = [
 ];
 const BOT_TEXTS_KEY = 'bot_texts';
 
-const loadBotTexts = async (): Promise<Record<string, StoredText>> =>
-  (await settingsGet<Record<string, StoredText>>(BOT_TEXTS_KEY)) || {};
-
 const rawBotText = async (id: string): Promise<StoredText> => {
-  const def = BOT_TEXTS.find((t) => t.id === id)!;
-  return (await loadBotTexts())[id] || { text: def.def };
+  const fallback = BOT_TEXTS.find(t => t.id === id)?.def;
+  return getBotTemplate(id, fallback);
 };
-
-/** Подстановка переменных {var} с пересчётом offsets/length entities.
- *  Telegram считает offset в UTF-16 code units — как length строки в JS, поэтому
- *  сдвигаем на разницу длин «как есть». Плейсхолдер внутри entity → меняем length. */
-function applyVars(st: StoredText, vars: Record<string, string>): { text: string; entities?: Record<string, unknown>[] } {
-  const deltas: { at: number; plen: number; delta: number }[] = [];
-  const text = st.text.replace(/\{(\w+)\}/g, (m: string, key: string, off: number) => {
-    const rep = key in vars ? vars[key] : undefined;
-    if (rep == null) return m;
-    deltas.push({ at: off, plen: m.length, delta: rep.length - m.length });
-    return rep;
-  });
-  if (!st.entities?.length) return { text };
-  const entities = st.entities.map((e) => ({ ...(e as { offset: number; length: number; [k: string]: unknown }) }));
-  for (const e of entities) {
-    const off = Number(e.offset), len = Number(e.length);
-    let shift = 0, grow = 0;
-    for (const d of deltas) {
-      if (d.at + d.plen <= off) shift += d.delta; // плейсхолдер целиком до entity — сдвигаем start
-      else if (d.at >= off && d.at + d.plen <= off + len) grow += d.delta; // внутри entity — меняем length
-    }
-    e.offset = off + shift;
-    e.length = len + grow;
-  }
-  return { text, entities };
-}
 
 /** Валидные entities для отправки: custom_emoji без id выбрасываем. */
 const validEntities = (es?: Record<string, unknown>[]) =>
@@ -377,19 +344,31 @@ export async function sendBotText(
   extra: Record<string, unknown> = {}, kind: BotBannerKind | null = null,
 ): Promise<boolean> {
   const raw = await rawBotText(id);
-  const out = applyVars(raw, vars);
+  const out = renderBotTemplate(raw, vars);
   const entities = validEntities(out.entities);
   if (kind) return notifyWithBanner(tgId, out.text, extra, kind, entities.length ? entities : undefined);
   return notify(tgId, out.text, entities.length ? { ...extra, entities } : extra);
 }
 
 /* Wizard /texts: состояние — остаток списка id по chatId. */
-const textWizard = new Map<number, string[]>();
+const textWizardKey = (chatId: number) => `bot-text-wizard:${chatId}`;
+type TextWizardState = { ids: string[]; expires: number };
+async function readTextWizard(chatId: number): Promise<string[]> {
+  const state = await settingsGet<TextWizardState>(textWizardKey(chatId));
+  if (!state || !Array.isArray(state.ids) || state.expires < Date.now()) return [];
+  return state.ids.filter(id => BOT_TEXTS.some(t => t.id === id));
+}
+async function setTextWizard(chatId: number, ids: string[]): Promise<void> {
+  const state: TextWizardState = { ids, expires: Date.now() + 24 * 60 * 60_000 };
+  await settingsSet(textWizardKey(chatId), state);
+  const saved = await settingsGet<TextWizardState>(textWizardKey(chatId));
+  if (!saved || JSON.stringify(saved.ids) !== JSON.stringify(ids)) throw new Error('Не удалось сохранить состояние редактирования');
+}
 
 async function textWizardPrompt(chatId: number, idsLeft: string[]) {
   const id = idsLeft[0];
   const meta = BOT_TEXTS.find((t) => t.id === id)!;
-  const st = await rawBotText(id);
+  const st = renderBotTemplate(await rawBotText(id));
   const idx = BOT_TEXTS.length - idsLeft.length + 1;
   // Шапку склеиваем с текстом, offsets entities сдвигаем на длину шапки — премиум-эмодзи видны в предпросмотре.
   const header = `Сообщения бота (${idx}/${BOT_TEXTS.length}): ${meta.title}\nПеременные: ${meta.vars === '—' ? 'нет' : meta.vars}\n\n`;
@@ -403,19 +382,17 @@ async function textWizardPrompt(chatId: number, idsLeft: string[]) {
 }
 
 async function saveBotText(id: string, text: string, entities?: Record<string, unknown>[]) {
-  const all = await loadBotTexts();
-  all[id] = entities?.length ? { text, entities } : { text };
-  await settingsSet(BOT_TEXTS_KEY, all);
+  await saveBotTemplate(id, entities?.length ? {text,entities} : {text});
 }
 
 /** true — сообщение поглощено wizard'ом правки текстов. */
 async function handleTextWizard(msg: any): Promise<boolean> {
   const chatId = msg.chat.id;
-  const ids = textWizard.get(chatId);
-  if (!ids || !ids.length) { textWizard.delete(chatId); return false; }
+  const ids = await readTextWizard(chatId);
+  if (!ids.length) return false;
   const t = (msg.text || '').trim().toLowerCase().split('@')[0];
   if (t === '/cancel') {
-    textWizard.delete(chatId);
+    await setTextWizard(chatId, []);
     await notify(chatId, 'Правка сообщений остановлена. Всё, что вы успели прислать, — сохранено.');
     return true;
   }
@@ -430,13 +407,13 @@ async function handleTextWizard(msg: any): Promise<boolean> {
     ids.shift();
   } else {
     // Другая команда — выходим из wizard'а, команда обработается обычным порядком.
-    textWizard.delete(chatId);
+    await setTextWizard(chatId, []);
     await notify(chatId, 'Правка сообщений остановлена.');
     return false;
   }
-  if (ids.length) await textWizardPrompt(chatId, ids);
+  if (ids.length) { await setTextWizard(chatId, ids); await textWizardPrompt(chatId, ids); }
   else {
-    textWizard.delete(chatId);
+    await setTextWizard(chatId, []);
     await notify(chatId, 'Готово — все сообщения просмотрены. Изменённые тексты уже в работе; проверить можно, написав боту что-нибудь или открыв /start.');
   }
   return true;
@@ -444,11 +421,12 @@ async function handleTextWizard(msg: any): Promise<boolean> {
 
 async function startTextWizard(chatId: number, reset = false) {
   if (reset) await settingsSet(BOT_TEXTS_KEY, {});
-  textWizard.set(chatId, BOT_TEXTS.map((t) => t.id));
+  const ids = BOT_TEXTS.map((t) => t.id);
+  await setTextWizard(chatId, ids);
   await notify(chatId, reset
     ? 'Все тексты сброшены к стандартным. Сейчас пройдём список заново.'
     : `Режим правки сообщений: ${BOT_TEXTS.length} шт. Текст с премиум-эмодзи сохраняется как есть.`);
-  await textWizardPrompt(chatId, textWizard.get(chatId)!);
+  await textWizardPrompt(chatId, ids);
 }
 
 
@@ -690,7 +668,7 @@ async function handleAdminCallback(cb: any): Promise<boolean> {
     ]).catch(() => {});
     const bal = await aiTokensGet(u.id).catch(() => tokens);
     await answerCb(cbId, `⚡️ +${tokens.toLocaleString('ru-RU')} ток. (баланс: ${bal.toLocaleString('ru-RU')})`);
-    await notify(u.tgId, `⚡️ Лимиты Fracs AI пополнены: +${tokens.toLocaleString('ru-RU')} токенов (баланс: ${bal.toLocaleString('ru-RU')}). Кабинет: ${publicUrl()}/app`).catch(() => {});
+    await sendBotText(u.tgId, 'limits_topup', {tokens:tokens.toLocaleString('ru-RU'),balance:bal.toLocaleString('ru-RU'),url:`${publicUrl()}/app`}).catch(() => {});
     if (u.tgId != null) {
       await renderUserView(chatId, messageId, u.tgId);
     } else {
@@ -970,7 +948,7 @@ async function handleAdmin(chatId: number, text: string, messageId: number): Pro
     ]).catch(() => {});
     const bal = await aiTokensGet(user.id).catch(() => tokens);
     await notify(chatId, `⚡️ ${who(user)}: +${tokens.toLocaleString('ru-RU')} токенов Fracs AI (баланс: ${bal.toLocaleString('ru-RU')})`);
-    await notify(user.tgId, `⚡️ Лимиты Fracs AI пополнены: +${tokens.toLocaleString('ru-RU')} токенов (баланс: ${bal.toLocaleString('ru-RU')}). Кабинет: ${config.appUrl}/app`);
+    await sendBotText(user.tgId, 'limits_topup', {tokens:tokens.toLocaleString('ru-RU'),balance:bal.toLocaleString('ru-RU'),url:`${config.appUrl}/app`});
   } else if (cmd === '/revoke') {
     const u = await setSubscription(user.id, null);
     await notify(chatId, `🚫 ${who(u)}: подписка снята`);
@@ -1149,7 +1127,7 @@ export async function handleUpdate(update: any) {
   if (config.adminTgId > 0 && msg.from.id === config.adminTgId) {
     if (await handleTaskRejectionText(msg.chat.id,msg.text)) return;
     // Wizard правки текстов: любое обычное сообщение админа = новый текст сообщения бота.
-    if (textWizard.has(msg.chat.id)) {
+    {
       try {
         if (await handleTextWizard(msg)) return;
       } catch (e: any) {
@@ -1216,11 +1194,11 @@ export async function handleUpdate(update: any) {
   }
 
   if (cmd === '/privacy') {
-    await notify(msg.chat.id, `🔒 Политика конфиденциальности Fracs:\n${base}/privacy`, { reply_markup: docsMarkup(false) });
+    await sendBotText(msg.chat.id, 'privacy', {url:`${base}/privacy`}, { reply_markup: docsMarkup(false) });
     return;
   }
   if (cmd === '/terms') {
-    await notify(msg.chat.id, `📄 Пользовательское соглашение Fracs:\n${base}/terms`, { reply_markup: docsMarkup(false) });
+    await sendBotText(msg.chat.id, 'terms', {url:`${base}/terms`}, { reply_markup: docsMarkup(false) });
     return;
   }
   if (cmd === '/offer') {
@@ -1228,7 +1206,7 @@ export async function handleUpdate(update: any) {
     return;
   }
   if (cmd === '/docs') {
-    await notify(msg.chat.id, 'Правовые документы сервиса Fracs:', { reply_markup: docsMarkup(true) });
+    await sendBotText(msg.chat.id, 'docs', {}, { reply_markup: docsMarkup(true) });
     return;
   }
   if (cmd !== '/start') {

@@ -1,8 +1,8 @@
 import { Router, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
 import { config, loadTokenPacks, type Plan, type PromoCode } from './config.ts';
 import { isAdminInitData } from './webapp.ts';
-import { notify, resolveChannel, tg } from './bot.ts';
-import { botText, botTextsList, saveBotText, BOT_TEXTS } from './botTexts.ts';
+import { sendBotText, resolveChannel, tg } from './bot.ts';
+import { botTextsList, saveBotText, BOT_TEXTS } from './botTexts.ts';
 import { adminTopUpStars, giftInfo, giftEligible, maybeSendGift } from './gifts.ts';
 import {
   listPotokAccess, setPotokAccess, extendSubscription, findUser, getUser, getPlans, getPromocodes, savePromoCode, deletePromoCode, togglePromoCode,
@@ -125,7 +125,7 @@ adminRouter.post('/grant', h(async (req, res) => {
   const balance = await aiTokensGet(updated.id).catch(() => 0);
   try {
     // У email-аккаунта (tgId = null) уведомление в Telegram не уйдёт — notify молча пропустит.
-    await notify(updated.tgId, await botText('subscription_active', { until: new Date(updated.subscriptionUntil!).toLocaleDateString('ru-RU'), url: `${config.appUrl}/app` }));
+    await sendBotText(updated.tgId, 'subscription_active', { until: new Date(updated.subscriptionUntil!).toLocaleDateString('ru-RU'), url: `${config.appUrl}/app` });
   } catch {
     /* уведомление не критично */
   }
@@ -163,10 +163,7 @@ adminRouter.post('/tokens/grant', h(async (req, res) => {
   ]).catch(() => {});
   const balance = await aiTokensGet(user.id);
   try {
-    await notify(
-      user.tgId,
-      await botText('limits_topup', { tokens: rawTokens.toLocaleString('ru-RU'), balance: balance.toLocaleString('ru-RU'), url: `${config.appUrl}/app` }),
-    );
+    await sendBotText(user.tgId, 'limits_topup', { tokens: rawTokens.toLocaleString('ru-RU'), balance: balance.toLocaleString('ru-RU'), url: `${config.appUrl}/app` });
   } catch {
     /* уведомление не критично */
   }
