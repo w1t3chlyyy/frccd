@@ -12,7 +12,7 @@ import { handleTaskCallback, handleTaskRejectionText } from './tasks.ts';
 import { handleTaskAi } from './taskAi.ts';
 import { broadcastInput, broadcastCallback } from './broadcastBot.ts';
 import { handleAdminAi, handleAdminAiCallback } from './adminAi.ts';
-import { getBotTemplate, saveBotTemplate, renderBotTemplate } from './botTexts.ts';
+import { BOT_TEXTS, getBotTemplate, saveBotTemplate, renderBotTemplate } from './botTexts.ts';
 
 let botUsername = config.botUsername;
 
@@ -315,21 +315,17 @@ function docsMarkup(includeCabinet = true) {
 
 type StoredText = { text: string; entities?: Record<string, unknown>[] };
 
-const BOT_TEXTS: { id: string; title: string; def: string; vars: string }[] = [
-  {
-    id: 'start', title: 'Приветствие /start (уходит с PNG-баннером)', vars: '{url}',
-    def: 'Привет! Это бот Fracs.\n\nЧтобы войти, нажмите «Войти через Telegram» на странице {url}.\n\nПеред началом работы вы можете ознакомиться с правовыми документами по кнопкам ниже:',
-  },
-  { id: 'gate', title: 'Подписка на каналы (гейт)', vars: '—', def: SUBS_GATE_TEXT },
-  { id: 'active', title: '«Подписка активна» (после /grant и оплаты)', vars: '{until} {url}', def: '✅ Подписка Fracs активна до {until}. Кабинет: {url}' },
-  { id: 'remind', title: 'Напоминание об окончании подписки (cron)', vars: '{days} {date} {url}', def: '⏳ Подписка Fracs закончится через {days} дн. ({date}). Продлить: {url}' },
-  { id: 'stale', title: '«Ссылка входа устарела»', vars: '—', def: 'Ссылка устарела. Вернитесь на сайт и нажмите «Войти через Telegram» ещё раз.' },
-  { id: 'unknown', title: 'Ответ на неизвестную команду', vars: '{url}', def: 'Откройте личный кабинет: {url}' },
-];
+// /texts must use the canonical registry from botTexts.ts. The old local
+// six-item list made the wizard edit aliases that are no longer used and hid
+// newer messages from the admin.
+const BOT_TEXT_LIST: { id: string; title: string; def: string; vars: string }[] =
+  Object.entries(BOT_TEXTS).map(([id, meta]) => ({
+    id, title: meta.title, def: meta.def, vars: meta.vars || '—',
+  }));
 const BOT_TEXTS_KEY = 'bot_texts';
 
 const rawBotText = async (id: string): Promise<StoredText> => {
-  const fallback = BOT_TEXTS.find(t => t.id === id)?.def;
+  const fallback = BOT_TEXT_LIST.find(t => t.id === id)?.def;
   return getBotTemplate(id, fallback);
 };
 
@@ -356,7 +352,7 @@ type TextWizardState = { ids: string[]; expires: number };
 async function readTextWizard(chatId: number): Promise<string[]> {
   const state = await settingsGet<TextWizardState>(textWizardKey(chatId));
   if (!state || !Array.isArray(state.ids) || state.expires < Date.now()) return [];
-  return state.ids.filter(id => BOT_TEXTS.some(t => t.id === id));
+  return state.ids.filter(id => BOT_TEXT_LIST.some(t => t.id === id));
 }
 async function setTextWizard(chatId: number, ids: string[]): Promise<void> {
   const state: TextWizardState = { ids, expires: Date.now() + 24 * 60 * 60_000 };
@@ -367,11 +363,11 @@ async function setTextWizard(chatId: number, ids: string[]): Promise<void> {
 
 async function textWizardPrompt(chatId: number, idsLeft: string[]) {
   const id = idsLeft[0];
-  const meta = BOT_TEXTS.find((t) => t.id === id)!;
+  const meta = BOT_TEXT_LIST.find((t) => t.id === id)!;
   const st = renderBotTemplate(await rawBotText(id));
-  const idx = BOT_TEXTS.length - idsLeft.length + 1;
+  const idx = BOT_TEXT_LIST.length - idsLeft.length + 1;
   // Шапку склеиваем с текстом, offsets entities сдвигаем на длину шапки — премиум-эмодзи видны в предпросмотре.
-  const header = `Сообщения бота (${idx}/${BOT_TEXTS.length}): ${meta.title}\nПеременные: ${meta.vars === '—' ? 'нет' : meta.vars}\n\n`;
+  const header = `Сообщения бота (${idx}/${BOT_TEXT_LIST.length}): ${meta.title}\nПеременные: ${meta.vars === '—' ? 'нет' : meta.vars}\n\n`;
   const entities = validEntities(st.entities).map((e: any) => ({ ...e, offset: Number(e.offset) + header.length }));
   const sent = await notify(chatId, header + st.text, entities.length ? { entities } : {});
   if (!sent) return;
@@ -402,7 +398,7 @@ async function handleTextWizard(msg: any): Promise<boolean> {
     // Обычное сообщение — новый текст. Entities берём из сообщения (премиум-эмодзи = custom_emoji).
     const entities = (msg.entities || []).filter((e: any) => e && (e.type !== 'custom_emoji' || e.custom_emoji_id));
     await saveBotText(ids[0], msg.text, entities.length ? entities : undefined);
-    const done = BOT_TEXTS.find((x) => x.id === ids[0])!;
+    const done = BOT_TEXT_LIST.find((x) => x.id === ids[0])!;
     await notify(chatId, `Сохранено: «${done.title}».`);
     ids.shift();
   } else {
@@ -421,11 +417,11 @@ async function handleTextWizard(msg: any): Promise<boolean> {
 
 async function startTextWizard(chatId: number, reset = false) {
   if (reset) await settingsSet(BOT_TEXTS_KEY, {});
-  const ids = BOT_TEXTS.map((t) => t.id);
+  const ids = BOT_TEXT_LIST.map((t) => t.id);
   await setTextWizard(chatId, ids);
   await notify(chatId, reset
     ? 'Все тексты сброшены к стандартным. Сейчас пройдём список заново.'
-    : `Режим правки сообщений: ${BOT_TEXTS.length} шт. Текст с премиум-эмодзи сохраняется как есть.`);
+    : `Режим правки сообщений: ${BOT_TEXT_LIST.length} шт. Текст с премиум-эмодзи сохраняется как есть.`);
   await textWizardPrompt(chatId, ids);
 }
 
