@@ -1,13 +1,9 @@
 import HalftoneWordmarkFooter from "../components/ui/halftone-wordmark-footer"
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowRight, ArrowLeft, MapPin, Menu, X, Send, Plus, Minus, Check, Flame } from 'lucide-react';
+import { ArrowRight, MapPin, Menu, X, Send, Plus, Minus, Check, Flame, Search, Monitor, Mail } from 'lucide-react';
 import HalftoneFlowHero from './HalftoneFlowHero';
-
-const IMG = {
-  maps: '/assets/aistudio/image_27a85a5c.png',
-  tg: '/assets/aistudio/image_504e11d1.png',
-  shop: '/assets/aistudio/image_5fa4b296.png',
-};
+import { CardDeal, type DealCard } from '../components/ui/card-deal';
+import { Marquee } from '../components/ui/3d-testimonails';
 
 /* ───────── базовые элементы ───────── */
 
@@ -122,75 +118,111 @@ function Sources() {
 
 /* ───────── 2. Как это работает ───────── */
 
-const STEPS: { n: string; label: string; img: string | null; lead: string; text: string }[] = [
-  { n: '01', label: 'Запрос', img: IMG.maps, lead: 'Опишите, кого ищете.', text: 'Ниша и город для карт или фраза, которую пишут ваши клиенты в Telegram, — подсказки помогут сформулировать.' },
-  { n: '02', label: 'Поиск', img: IMG.tg, lead: 'Мы собираем выдачу.', text: 'Подбираем подходящие компании и свежие сообщения людей из открытых источников и показываем результат в кабинете.' },
-  { n: '03', label: 'Выгрузка', img: IMG.shop, lead: 'Забирайте в работу.', text: 'Контакты — в CSV для таблицы или CRM. Дальше менеджеры пишут тем, кто уже ищет вас.' },
+const PROCESS_CARDS: DealCard[] = [
+  {
+    label: 'Шаг 1. Парсинг компаний без сайта на картах 2ГИС.',
+    content: (
+      <div className="h-full w-full bg-[#111] text-white [container-type:size]">
+        <div className="flex h-full flex-col justify-between p-[8cqw]">
+          <div className="flex items-start justify-between">
+            <span className="rounded-full border border-white/15 bg-black/20 px-[4cqw] py-[2cqw] text-[3.5cqw] text-white/70">01 · ИСТОЧНИКИ</span>
+            <Search className="h-[9cqw] w-[9cqw] text-[#F26522]" aria-hidden="true" />
+          </div>
+          <div>
+            <p className="text-[9cqw] font-medium leading-[1.02] tracking-[-.04em]">Парсинг</p>
+            <p className="mt-[4cqw] max-w-[78%] text-[3.8cqw] leading-[1.35] text-white/60">Находим компании без сайта и собираем контакты в одну базу.</p>
+          </div>
+        </div>
+      </div>
+    ),
+  },
+  {
+    label: 'Шаг 2. Поиск в Telegram по фразам, которые используют потенциальные клиенты.',
+    content: (
+      <div className="h-full w-full bg-[#111] text-white [container-type:size]">
+        <div className="flex h-full flex-col justify-between p-[8cqw]">
+          <div className="flex items-start justify-between">
+            <span className="rounded-full border border-white/15 bg-black/20 px-[4cqw] py-[2cqw] text-[3.5cqw] text-white/70">02 · СИГНАЛ</span>
+            <Send className="h-[9cqw] w-[9cqw] text-[#F26522]" aria-hidden="true" />
+          </div>
+          <div>
+            <p className="max-w-[80%] text-[9cqw] font-medium leading-[1.02] tracking-[-.04em]">Поиск в Telegram</p>
+            <p className="mt-[4cqw] max-w-[78%] text-[3.8cqw] leading-[1.35] text-white/60">Ищем живые запросы по фразам, а не случайные списки компаний.</p>
+          </div>
+        </div>
+      </div>
+    ),
+  },
+  {
+    label: 'Шаг 3. Сборка сайта и публикация понятного предложения.',
+    content: (
+      <div className="h-full w-full bg-[#111] text-white [container-type:size]">
+        <div className="flex h-full flex-col justify-between p-[8cqw]">
+          <div className="flex items-start justify-between">
+            <span className="rounded-full border border-white/15 bg-black/20 px-[4cqw] py-[2cqw] text-[3.5cqw] text-white/70">03 · ПРОДУКТ</span>
+            <Monitor className="h-[9cqw] w-[9cqw] text-[#F26522]" aria-hidden="true" />
+          </div>
+          <div>
+            <p className="max-w-[80%] text-[9cqw] font-medium leading-[1.02] tracking-[-.04em]">Сборка сайта</p>
+            <p className="mt-[4cqw] max-w-[78%] text-[3.8cqw] leading-[1.35] text-white/60">Превращаем найденный запрос в аккуратное предложение и публикуем его.</p>
+          </div>
+        </div>
+      </div>
+    ),
+  },
+  {
+    label: 'Шаг 4. Рассылка персональных открыток владельцам.',
+    content: (
+      <div className="h-full w-full bg-[#111] text-white [container-type:size]">
+        <div className="flex h-full flex-col justify-between p-[8cqw]">
+          <div className="flex items-start justify-between">
+            <span className="rounded-full border border-white/15 bg-black/20 px-[4cqw] py-[2cqw] text-[3.5cqw] text-white/70">04 · КОНТАКТ</span>
+            <Mail className="h-[9cqw] w-[9cqw] text-[#F26522]" aria-hidden="true" />
+          </div>
+          <div>
+            <p className="max-w-[80%] text-[9cqw] font-medium leading-[1.02] tracking-[-.04em]">Рассылка открыток</p>
+            <p className="mt-[4cqw] max-w-[78%] text-[3.8cqw] leading-[1.35] text-white/60">Готовим персональное касание владельцам — без массового спама.</p>
+          </div>
+        </div>
+      </div>
+    ),
+  },
 ];
 
 function HowItWorks() {
-  const [step, setStep] = useState(0);
-  const cur = STEPS[step];
-  const nav = 'w-12 h-12 sm:w-[54px] sm:h-[54px] rounded-full flex items-center justify-center transition-colors disabled:opacity-35 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F26522]';
   return (
     <section id="how" className="fx-section py-24 lg:py-36 px-5 sm:px-8 lg:px-12">
       <div className="max-w-[1320px] mx-auto">
-        <SectionHead eyebrow="Как это работает" line1="От запроса до сделки —" line2="три шага">
-          <div className="flex gap-3">
-            <button type="button" aria-label="Предыдущий шаг" disabled={step === 0} onClick={() => setStep((s) => Math.max(0, s - 1))} className={`${nav} border border-white/12 bg-[#151515] text-white hover:bg-[#1f1f1f]`}>
-              <ArrowLeft className="w-4 h-4" />
-            </button>
-            <button type="button" aria-label="Следующий шаг" disabled={step === STEPS.length - 1} onClick={() => setStep((s) => Math.min(STEPS.length - 1, s + 1))} className={`${nav} bg-[#F26522] text-white hover:bg-[#e05a1a]`}>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </div>
-        </SectionHead>
-
-        <div className="fx-panels flex gap-3 sm:gap-4 h-[320px] sm:h-[420px] lg:h-[500px]">
-          {STEPS.map((s, i) => {
-            const active = i === step;
-            const grad = s.img === null;
-            return (
-              <button
-                key={s.n}
-                type="button"
-                onClick={() => setStep(i)}
-                aria-label={`Шаг ${s.n}: ${s.label}`}
-                aria-current={active ? 'step' : undefined}
-                style={{ flex: active ? 6.5 : 1 }}
-                className={`fx-panel relative min-w-0 overflow-hidden rounded-[28px] lg:rounded-[36px] border text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F26522] ${grad ? 'border-[#F26522]/50 fx-panel-hot' : 'border-white/9 bg-[#111]'}`}
-              >
-                <span className={`absolute top-4 sm:top-5 z-10 rounded-full px-3 sm:px-4 py-1.5 text-[13px] text-white whitespace-nowrap ${grad ? 'bg-black/35' : 'bg-black'} ${active ? 'left-4 sm:left-5' : 'left-1/2 -translate-x-1/2'}`}>
-                  {active ? `${s.n} · ${s.label}` : s.n}
-                </span>
-                {s.img && (
-                  <img
-                    src={s.img}
-                    alt=""
-                    loading="lazy"
-                    className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 object-contain pointer-events-none transition-[width,opacity] duration-500 ${active ? 'w-[min(320px,60%)] min-w-[200px]' : 'w-[200px] sm:w-[240px] opacity-90'}`}
-                  />
-                )}
-              </button>
-            );
-          })}
+        <SectionHead eyebrow="Как это работает" line1="От поиска до" line2="первого контакта" aside="Fracs проводит лид через четыре понятных этапа — от сбора сигнала до аккуратного обращения к владельцу." />
+        <div className="rounded-[32px] border border-white/10 bg-[#080808] p-2 sm:p-3 lg:rounded-[40px]">
+          <CardDeal
+            cards={PROCESS_CARDS}
+            columns={2}
+            aspect={0.68}
+            radius={26}
+            length={3.2}
+            tint="#F26522"
+            tintInk="#090909"
+            curl={110}
+            headroom={0.18}
+            footroom={0.1}
+            className="rounded-[26px] sm:rounded-[32px]"
+          >
+            <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_25%,rgba(242,101,34,.13),transparent_48%),linear-gradient(180deg,#0d0b0a,#030303)]" />
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[45%] bg-[radial-gradient(ellipse_at_50%_100%,rgba(242,101,34,.22),transparent_68%)]" />
+            <div className="pointer-events-none absolute inset-0 rounded-[inherit] border border-white/[.04]" />
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center">
+              <p className="max-w-[28rem] text-[clamp(1.4rem,3vw,2.6rem)] font-heading font-medium leading-[1.05] tracking-[-.04em] text-white/80">
+                <span className="text-[#F26522]">4 шага</span> от сигнала до контакта
+              </p>
+            </div>
+          </CardDeal>
         </div>
-
-        <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-[1fr_auto] lg:items-end" aria-live="polite">
-          <p className="max-w-[44rem] text-[15px] leading-relaxed text-[#8a8a8a]">
-            <span className="text-white font-medium">{cur.lead}</span> {cur.text}
+        <div className="mt-7 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+          <p className="max-w-[42rem] text-[15px] leading-relaxed text-[#8a8a8a]">
+            Сначала находим спрос, затем упаковываем его в действие: результат можно проверить, выгрузить и использовать в своей работе.
           </p>
-          <div>
-            <Cta>Попробовать запрос</Cta>
-          </div>
-        </div>
-
-        <div className="mt-8 flex gap-2.5" role="tablist" aria-label="Шаги">
-          {STEPS.map((s, i) => (
-            <button key={s.n} type="button" role="tab" aria-selected={i === step} aria-label={`Шаг ${s.n}`} onClick={() => setStep(i)} className="py-2 group">
-              <span className={`block h-[3px] rounded-full transition-all duration-500 ${i === step ? 'w-[72px] bg-[#F26522]' : 'w-9 bg-[#2a2a2a] group-hover:bg-[#3a3a3a]'}`} />
-            </button>
-          ))}
+          <Cta>Попробовать поиск</Cta>
         </div>
       </div>
     </section>
@@ -282,6 +314,114 @@ function Calculator() {
             </div>
           </div>
         </div>
+      </div>
+    </section>
+  );
+}
+
+/* ───────── 5. Отзывы ───────── */
+
+type PublicReview = {
+  id: string;
+  authorLine: string;
+  text: string;
+  imageUrl: string;
+  createdAt: string;
+};
+
+function ReviewCard({ review }: { review: PublicReview }) {
+  return (
+    <a
+      href={review.imageUrl}
+      target="_blank"
+      rel="noreferrer"
+      className="block w-[218px] rounded-[24px] border border-white/10 bg-[#141414]/95 p-5 text-left shadow-[0_18px_50px_rgba(0,0,0,.35)] transition-colors hover:border-[#F26522]/60 hover:bg-[#191919] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F26522] sm:w-[270px] sm:p-6"
+      aria-label={`Открыть скриншот отзыва: ${review.authorLine}`}
+    >
+      <div className="flex items-start gap-3">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#F26522] font-heading text-lg font-medium text-white">
+          {review.authorLine.trim().charAt(0).toUpperCase() || '•'}
+        </span>
+        <div className="min-w-0">
+          <p className="truncate text-[14px] font-semibold text-white">{review.authorLine}</p>
+          <p className="mt-1 text-[11px] uppercase tracking-[.14em] text-[#F26522]">Реальный отзыв</p>
+        </div>
+      </div>
+      <blockquote className="mt-5 line-clamp-6 text-[14px] leading-relaxed text-[#d2d2d2]">
+        «{review.text}»
+      </blockquote>
+      <p className="mt-6 border-t border-white/8 pt-4 text-[11px] uppercase tracking-[.12em] text-[#777]">
+        Нажмите, чтобы открыть скриншот
+      </p>
+    </a>
+  );
+}
+
+function Reviews() {
+  const [reviews, setReviews] = useState<PublicReview[]>([]);
+  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
+
+  useEffect(() => {
+    fetch('/api/reviews')
+      .then((response) => {
+        if (!response.ok) throw new Error('reviews');
+        return response.json() as Promise<{ items?: PublicReview[] }>;
+      })
+      .then((payload) => {
+        setReviews(Array.isArray(payload.items) ? payload.items : []);
+        setState('ready');
+      })
+      .catch(() => setState('error'));
+  }, []);
+
+  return (
+    <section id="reviews" className="fx-section px-5 py-24 sm:px-8 lg:px-12 lg:py-36">
+      <div className="mx-auto max-w-[1320px]">
+        <SectionHead
+          eyebrow="Отзывы"
+          line1="Не обещаем за клиентов —"
+          line2="показываем результат"
+          aside="Каждая карточка ведёт к исходному скриншоту. Новые отзывы добавляются из Telegram-команды /rev."
+        />
+        {state === 'error' && (
+          <div className="rounded-[28px] border border-white/10 bg-[#0d0d0d] px-6 py-10 text-[15px] text-[#8a8a8a]">
+            Отзывы временно недоступны. Попробуйте обновить страницу позже.
+          </div>
+        )}
+        {state === 'ready' && reviews.length === 0 && (
+          <div className="rounded-[28px] border border-dashed border-[#F26522]/35 bg-[#0d0d0d] px-6 py-12 text-center text-[15px] text-[#8a8a8a]">
+            Первые отзывы появятся здесь после добавления через Telegram.
+          </div>
+        )}
+        {state === 'loading' && (
+          <div className="h-[420px] animate-pulse rounded-[32px] border border-white/8 bg-[#0b0b0b]" aria-label="Отзывы загружаются" />
+        )}
+        {state === 'ready' && reviews.length > 0 && (
+          <div className="relative overflow-hidden rounded-[32px] border border-white/10 bg-[#090909] p-3 sm:p-6 lg:rounded-[40px]">
+            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_45%,rgba(242,101,34,.16),transparent_60%)]" />
+            <div className="relative flex h-[450px] items-center justify-center overflow-hidden rounded-[24px] [perspective:900px] sm:h-[560px] sm:rounded-[30px]">
+              <div className="flex h-[128%] -translate-y-4 gap-2 sm:gap-4 [transform:rotateX(8deg)_rotateY(-7deg)_rotateZ(4deg)_scale(.92)] sm:[transform:rotateX(8deg)_rotateY(-7deg)_rotateZ(4deg)_scale(.96)]">
+                {[false, true, false, true].map((reverse, index) => (
+                  <Marquee
+                    key={index}
+                    vertical
+                    reverse={reverse}
+                    pauseOnHover
+                    repeat={3}
+                    ariaLabel={`Лента отзывов ${index + 1}`}
+                    className={`h-full w-[218px] shrink-0 ${index > 1 ? 'hidden sm:flex' : 'flex'} sm:w-[270px]`}
+                  >
+                    {reviews.map((review) => <ReviewCard key={`${index}-${review.id}`} review={review} />)}
+                  </Marquee>
+                ))}
+              </div>
+              <div className="pointer-events-none absolute inset-x-0 top-0 h-1/4 bg-gradient-to-b from-[#090909] via-[#090909]/70 to-transparent" />
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/4 bg-gradient-to-t from-[#090909] via-[#090909]/70 to-transparent" />
+              <div className="pointer-events-none absolute inset-y-0 left-0 w-1/5 bg-gradient-to-r from-[#090909] to-transparent" />
+              <div className="pointer-events-none absolute inset-y-0 right-0 w-1/5 bg-gradient-to-l from-[#090909] to-transparent" />
+            </div>
+          </div>
+        )}
       </div>
     </section>
   );
@@ -709,6 +849,7 @@ export default function App() {
       <HowItWorks />
       <Stats />
       <Calculator />
+      <Reviews />
       <PricingEducationRail />
       <Faq />
       <Closing />

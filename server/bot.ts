@@ -13,6 +13,7 @@ import { handleTaskAi } from './taskAi.ts';
 import { broadcastInput, broadcastCallback } from './broadcastBot.ts';
 import { handleAdminAi, handleAdminAiCallback } from './adminAi.ts';
 import { BOT_TEXTS, getBotTemplate, saveBotTemplate, renderBotTemplate } from './botTexts.ts';
+import { addSiteReview } from './reviews.ts';
 
 let botUsername = config.botUsername;
 
@@ -425,6 +426,89 @@ async function startTextWizard(chatId: number, reset = false) {
   await textWizardPrompt(chatId, ids);
 }
 
+/* ── Отзывы на лендинг (/rev) ──
+ * Админ отправляет /rev, затем фотографию со следующим caption:
+ * первая строка — имя и тариф, остальные строки — текст отзыва.
+ * Скриншот сохраняется в app_settings, а сайт отдаёт его отдельным image-роутом. */
+
+const reviewWizardKey = (chatId: number) => `site-review-wizard:${chatId}`;
+const REVIEW_WIZARD_TTL = 15 * 60_000;
+
+async function startReviewWizard(chatId: number) {
+  await settingsSet(reviewWizardKey(chatId), { expires: Date.now() + REVIEW_WIZARD_TTL });
+  await notify(
+    chatId,
+    'Пришлите скриншот отзыва.\n\nВ подписи к фото:\n1-я строка — имя и тариф\n2-я строка — текст отзыва\n\nПример:\nАнна · PRO\nСпасибо, нашли первых клиентов за неделю.\n\n/cancel — отменить.',
+  );
+}
+
+function reviewImageMime(filePath: string): 'image/jpeg' | 'image/png' | 'image/webp' {
+  const path = filePath.toLowerCase();
+  if (path.endsWith('.png')) return 'image/png';
+  if (path.endsWith('.webp')) return 'image/webp';
+  return 'image/jpeg';
+}
+
+function validReviewImage(image: Buffer, mime: string) {
+  if (mime === 'image/png') return image.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+  if (mime === 'image/webp') return image.subarray(0, 4).toString() === 'RIFF' && image.subarray(8, 12).toString() === 'WEBP';
+  return image[0] === 0xff && image[1] === 0xd8 && image[2] === 0xff;
+}
+
+/** true — фото админа обработано как новый отзыв. */
+async function handleReviewPhoto(msg: any): Promise<boolean> {
+  if (!msg?.photo?.length) return false;
+  const chatId = Number(msg.chat?.id);
+  const caption = String(msg.caption || '').trim();
+  const lines = caption.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const commandLine = lines[0] || '';
+  const direct = /^\/rev(?:@\w+)?(?:\s|$)/i.test(commandLine);
+  const state = await settingsGet<{ expires: number }>(reviewWizardKey(chatId));
+  if (!state && !direct) return false;
+  if (state && state.expires < Date.now()) {
+    await settingsSet(reviewWizardKey(chatId), null);
+    await notify(chatId, 'Сессия /rev истекла. Отправьте /rev ещё раз.');
+    return true;
+  }
+
+  if (direct) {
+    const rest = commandLine.replace(/^\/rev(?:@\w+)?/i, '').trim();
+    lines.shift();
+    if (rest) lines.unshift(rest);
+  }
+  const authorLine = lines[0] || '';
+  const text = lines.slice(1).join('\n').trim();
+  if (!authorLine || !text) {
+    await notify(chatId, 'Не вижу две строки в подписи. Формат:\nИмя · тариф\nТекст отзыва\n\nПришлите фото ещё раз.');
+    return true;
+  }
+
+  const photo = msg.photo[msg.photo.length - 1];
+  const file = await tg('getFile', { file_id: photo.file_id }, 15_000);
+  const filePath = String(file?.result?.file_path || '');
+  if (!file?.ok || !filePath) {
+    await notify(chatId, 'Не удалось скачать фото из Telegram. Пришлите его ещё раз.');
+    return true;
+  }
+  const response = await fetch(`https://api.telegram.org/file/bot${config.botToken}/${filePath}`, {
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (!response.ok) {
+    await notify(chatId, 'Telegram не отдал файл. Попробуйте отправить скриншот ещё раз.');
+    return true;
+  }
+  const image = Buffer.from(await response.arrayBuffer());
+  const mime = reviewImageMime(filePath);
+  if (image.length > 2 * 1024 * 1024 || !validReviewImage(image, mime)) {
+    await notify(chatId, 'Нужен обычный скриншот JPG, PNG или WebP до 2 МБ.');
+    return true;
+  }
+  const review = await addSiteReview(authorLine, text, mime, image);
+  await settingsSet(reviewWizardKey(chatId), null);
+  await notify(chatId, `✅ Отзыв опубликован на лендинге.\nАвтор: ${review.authorLine}\nСкриншот открывается по нажатию на карточку.`);
+  return true;
+}
+
 
 /* ── админ-панель ── */
 
@@ -468,6 +552,10 @@ const ADMIN_HELP = `Админ-панель Fracs
 /texts — правка всех сообщений по очереди: бот показывает текущий, вы присылаете новый
 /texts reset — сбросить все тексты к стандартным
 
+Отзывы на лендинг:
+/rev — добавить отзыв: затем фото с подписью «Имя · тариф» и текстом второй строкой
+/cancel — отменить добавление отзыва
+
 Примеры:
 /setprice pro 2700
 /grant 123456789 30 pro
@@ -480,7 +568,7 @@ const ADMIN_CMDS = [
   '/admin', '/grant', '/grantpaid', '/giftretry', '/granttokens', '/revoke', '/user', '/users',
   '/plans', '/setprice', '/setdesc', '/settitle', '/setbadge', '/setdays', '/resetplans',
   '/training', '/addlesson', '/setlesson', '/dellesson',
-  '/texts',
+  '/texts', '/rev', '/cancel',
 ];
 
 function formatPlans(plans: Awaited<ReturnType<typeof getPlans>>) {
@@ -725,6 +813,17 @@ async function handleAdmin(chatId: number, text: string, messageId: number): Pro
 
   if (cmd === '/texts') {
     await startTextWizard(chatId, (args[0] || '').toLowerCase() === 'reset');
+    return true;
+  }
+
+  if (cmd === '/rev') {
+    await startReviewWizard(chatId);
+    return true;
+  }
+
+  if (cmd === '/cancel') {
+    await settingsSet(reviewWizardKey(chatId), null);
+    await notify(chatId, 'Добавление отзыва отменено.');
     return true;
   }
 
@@ -1117,6 +1216,15 @@ export async function handleUpdate(update: any) {
   if (!msg?.from || msg.chat?.type !== 'private') return;
   if (config.adminTgId > 0 && msg.from.id === config.adminTgId) {
     try { if (await broadcastInput(msg)) return; } catch(e) { console.error('[broadcast] compose',e); await notify(msg.chat.id,'Не удалось подготовить рассылку. Попробуйте снова.'); return; }
+  }
+  if (config.adminTgId > 0 && msg.from.id === config.adminTgId) {
+    try {
+      if (await handleReviewPhoto(msg)) return;
+    } catch (e: any) {
+      console.error('[bot] review upload', e);
+      await notify(msg.chat.id, `Не удалось сохранить отзыв: ${e?.message || e}`);
+      return;
+    }
   }
   if (!msg.text) return;
 

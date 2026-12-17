@@ -19,6 +19,7 @@ import { drainTaskNotifications } from './tasks.ts';
 import { hasPotokAccess } from './db.ts';
 import { POTOK_LESSONS } from './potokCourse.ts';
 import { cabinetDemo } from './cabinetDemo.ts';
+import { getSiteReview, listSiteReviews } from './reviews.ts';
 
 export const api = Router();
 
@@ -99,6 +100,29 @@ api.get('/config', h(async (_req, res) => {
  *  дёргает локальный Flask /api/plans, который проксирует сюда) и для любого внешнего клиента. */
 api.get('/plans', h(async (_req, res) => {
   res.json({ ok: true, plans: await getPlans(), tokenPacks: loadTokenPacks() });
+}));
+
+/** Public testimonials. The screenshot itself is served separately so the list stays small. */
+api.get('/reviews', h(async (_req, res) => {
+  const reviews = await listSiteReviews();
+  res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+  res.json({
+    items: reviews.map(({ id, authorLine, text, createdAt }) => ({
+      id, authorLine, text, createdAt, imageUrl: `/api/reviews/${id}/image`,
+    })),
+  });
+}));
+
+api.get('/reviews/:id/image', h(async (req, res) => {
+  const review = await getSiteReview(req.params.id);
+  if (!review) return void res.sendStatus(404);
+  res.set({
+    'Content-Type': review.mime,
+    'Cache-Control': 'public, max-age=31536000, immutable',
+    'Content-Disposition': 'inline',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  res.send(Buffer.from(review.imageBase64, 'base64'));
 }));
 
 // Public content for the Cloudflare worker. JSON only, never executed on the main origin.
