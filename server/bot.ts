@@ -457,6 +457,7 @@ function validReviewImage(image: Buffer, mime: string) {
 
 /** true — фото админа обработано как новый отзыв. */
 async function handleReviewPhoto(msg: any): Promise<boolean> {
+  if (config.adminTgId <= 0 || Number(msg?.from?.id) !== config.adminTgId) return false;
   if (!msg?.photo?.length) return false;
   const chatId = Number(msg.chat?.id);
   const caption = String(msg.caption || '').trim();
@@ -551,10 +552,6 @@ const ADMIN_HELP = `Админ-панель Fracs
 Сообщения бота (тексты с премиум-эмодзи):
 /texts — правка всех сообщений по очереди: бот показывает текущий, вы присылаете новый
 /texts reset — сбросить все тексты к стандартным
-
-Отзывы на лендинг:
-/rev — добавить отзыв: затем фото с подписью «Имя · тариф» и текстом второй строкой
-/cancel — отменить добавление отзыва
 
 Примеры:
 /setprice pro 2700
