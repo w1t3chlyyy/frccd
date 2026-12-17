@@ -194,30 +194,27 @@ function HowItWorks() {
     <section id="how" className="fx-section py-24 lg:py-36 px-5 sm:px-8 lg:px-12">
       <div className="max-w-[1320px] mx-auto">
         <SectionHead eyebrow="Как это работает" line1="От поиска до" line2="первого контакта" aside="Fracs проводит лид через четыре понятных этапа — от сбора сигнала до аккуратного обращения к владельцу." />
-        <div className="rounded-[32px] border border-white/10 bg-[#080808] p-2 sm:p-3 lg:rounded-[40px]">
-          <CardDeal
-            cards={PROCESS_CARDS}
-            columns={2}
-            aspect={0.68}
-            radius={26}
-            length={3.2}
-            tint="#F26522"
-            tintInk="#090909"
-            curl={110}
-            headroom={0.18}
-            footroom={0.1}
-            className="rounded-[26px] sm:rounded-[32px]"
-          >
-            <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_25%,rgba(242,101,34,.13),transparent_48%),linear-gradient(180deg,#0d0b0a,#030303)]" />
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[45%] bg-[radial-gradient(ellipse_at_50%_100%,rgba(242,101,34,.22),transparent_68%)]" />
-            <div className="pointer-events-none absolute inset-0 rounded-[inherit] border border-white/[.04]" />
-            <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center">
-              <p className="max-w-[28rem] text-[clamp(1.4rem,3vw,2.6rem)] font-heading font-medium leading-[1.05] tracking-[-.04em] text-white/80">
-                <span className="text-[#F26522]">4 шага</span> от сигнала до контакта
-              </p>
-            </div>
-          </CardDeal>
-        </div>
+        <CardDeal
+          cards={PROCESS_CARDS}
+          columns={2}
+          aspect={0.68}
+          radius={26}
+          length={3.2}
+          tint="#F26522"
+          tintInk="#090909"
+          curl={110}
+          headroom={0.18}
+          footroom={0.1}
+          interactiveLight={false}
+        >
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_25%,rgba(242,101,34,.13),transparent_48%),linear-gradient(180deg,#0d0b0a,#030303)]" />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[45%] bg-[radial-gradient(ellipse_at_50%_100%,rgba(242,101,34,.22),transparent_68%)]" />
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center">
+            <p className="max-w-[28rem] text-[clamp(1.4rem,3vw,2.6rem)] font-heading font-medium leading-[1.05] tracking-[-.04em] text-white/80">
+              <span className="text-[#F26522]">4 шага</span> от сигнала до контакта
+            </p>
+          </div>
+        </CardDeal>
         <div className="mt-7 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
           <p className="max-w-[42rem] text-[15px] leading-relaxed text-[#8a8a8a]">
             Сначала находим спрос, затем упаковываем его в действие: результат можно проверить, выгрузить и использовать в своей работе.
@@ -232,10 +229,10 @@ function HowItWorks() {
 /* ───────── 3. Цифры ───────── */
 
 const STATS: [string, string][] = [
-  ['27.3к', 'найдено заведений'],
+  ['2', 'источника: 2ГИС и Telegram'],
   ['1–3 дня', 'свежесть сообщений в чатах'],
-  ['1.2к+', 'людей уже выбрали нас'],
-  ['480к', 'резервный банк'],
+  ['< 1 мин', 'доступ после оплаты'],
+  ['CSV', 'выгрузка в таблицу или CRM'],
 ];
 
 function Stats() {
@@ -384,22 +381,22 @@ function Reviews() {
           aside="Каждая карточка ведёт к исходному скриншоту. Мы публикуем только отзывы с подтверждённым результатом."
         />
         {state === 'error' && (
-          <div className="rounded-[28px] border border-white/10 bg-[#0d0d0d] px-6 py-10 text-[15px] text-[#8a8a8a]">
+          <div className="px-1 py-8 text-[15px] text-[#8a8a8a]">
             Отзывы временно недоступны. Попробуйте обновить страницу позже.
           </div>
         )}
         {state === 'ready' && reviews.length === 0 && (
-          <div className="rounded-[28px] border border-dashed border-[#F26522]/35 bg-[#0d0d0d] px-6 py-12 text-center text-[15px] text-[#8a8a8a]">
+          <div className="px-1 py-8 text-[15px] text-[#8a8a8a]">
             Первые отзывы появятся здесь после добавления через Telegram.
           </div>
         )}
         {state === 'loading' && (
-          <div className="h-[420px] animate-pulse rounded-[32px] border border-white/8 bg-[#0b0b0b]" aria-label="Отзывы загружаются" />
+          <div className="h-[420px] animate-pulse bg-black/20" aria-label="Отзывы загружаются" />
         )}
         {state === 'ready' && reviews.length > 0 && (
-          <div className="relative overflow-hidden rounded-[32px] border border-white/10 bg-[#090909] p-3 sm:p-6 lg:rounded-[40px]">
+          <div className="relative overflow-hidden">
             <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_45%,rgba(242,101,34,.16),transparent_60%)]" />
-            <div className="relative flex h-[450px] items-center justify-center overflow-hidden rounded-[24px] [perspective:900px] sm:h-[560px] sm:rounded-[30px]">
+            <div className="relative flex h-[450px] items-center justify-center overflow-hidden [perspective:900px] sm:h-[560px]">
               <div className="flex h-[128%] -translate-y-4 gap-2 sm:gap-4 [transform:rotateX(8deg)_rotateY(-7deg)_rotateZ(4deg)_scale(.92)] sm:[transform:rotateX(8deg)_rotateY(-7deg)_rotateZ(4deg)_scale(.96)]">
                 {[false, true, false, true].map((reverse, index) => (
                   <Marquee

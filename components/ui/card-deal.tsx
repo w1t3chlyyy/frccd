@@ -18,11 +18,14 @@ type Props = {
   curl?: number;
   headroom?: number;
   footroom?: number;
+  /** Follow the pointer with the light behind the cards. */
+  interactiveLight?: boolean;
   children?: ReactNode;
   className?: string;
 };
 
-const SEG = 24;
+// Fewer strips keep the curl smooth while reducing the amount of DOM work per frame.
+const SEG = 16;
 const HALF = SEG / 2;
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const smooth = (t: number) => t * t * (3 - 2 * t);
@@ -100,16 +103,17 @@ export function CardDeal({
   curl = 100,
   headroom = 0.16,
   footroom = 0.12,
+  interactiveLight = true,
   children,
   className = "",
 }: Props) {
   const section = useRef<HTMLElement>(null);
   const panel = useRef<HTMLDivElement>(null);
-  const settings = useRef({ columns, aspect, length, curl, headroom, footroom });
+  const settings = useRef({ columns, aspect, length, curl, headroom, footroom, interactiveLight });
 
   useEffect(() => {
-    settings.current = { columns, aspect, length, curl, headroom, footroom };
-  });
+    settings.current = { columns, aspect, length, curl, headroom, footroom, interactiveLight };
+  }, [columns, aspect, length, curl, headroom, footroom, interactiveLight]);
 
   useEffect(() => {
     const sec = section.current;
@@ -251,18 +255,25 @@ export function CardDeal({
       wake();
     };
     const onLeave = () => { glow.tx = 0; glow.ty = box.y + box.h / 2; wake(); };
-    onLeave();
-    pane.addEventListener("pointermove", onMove);
-    pane.addEventListener("pointerleave", onLeave);
+    if (interactiveLight) {
+      onLeave();
+      pane.addEventListener("pointermove", onMove);
+      pane.addEventListener("pointerleave", onLeave);
+    } else {
+      glow.tx = 0;
+      glow.ty = 0;
+    }
     return () => {
       cancelAnimationFrame(raf);
       io.disconnect();
       removeEventListener("scroll", wake);
       ro.disconnect();
-      pane.removeEventListener("pointermove", onMove);
-      pane.removeEventListener("pointerleave", onLeave);
+      if (interactiveLight) {
+        pane.removeEventListener("pointermove", onMove);
+        pane.removeEventListener("pointerleave", onLeave);
+      }
     };
-  }, [cards.length]);
+  }, [cards.length, interactiveLight]);
 
   return (
     <section ref={section} className={`relative ${className}`} style={{ height: `calc(${length} * 100svh)` }}>
