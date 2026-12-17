@@ -326,33 +326,70 @@ type PublicReview = {
   createdAt: string;
 };
 
-function ReviewCard({ review }: { review: PublicReview }) {
+function ReviewCard({ review, variant = 0 }: { review: PublicReview; variant?: 0 | 1 | 2 }) {
   return (
     <a
       href={review.imageUrl}
       target="_blank"
       rel="noreferrer"
-      className="block w-[218px] rounded-[24px] border border-white/10 bg-[#141414]/95 p-5 text-left shadow-[0_18px_50px_rgba(0,0,0,.35)] transition-colors hover:border-[#F26522]/60 hover:bg-[#191919] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F26522] sm:w-[270px] sm:p-6"
+      className={`block w-full rounded-[24px] border border-white/10 bg-[#141414]/95 text-left shadow-[0_18px_50px_rgba(0,0,0,.35)] transition-colors hover:border-[#F26522]/60 hover:bg-[#191919] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F26522] ${variant === 2 ? 'p-4 sm:p-5' : 'p-5 sm:p-6'}`}
       aria-label={`Открыть скриншот отзыва: ${review.authorLine}`}
     >
+      {variant === 1 && (
+        <img
+          src={review.imageUrl}
+          alt={`Скриншот отзыва: ${review.authorLine}`}
+          loading="lazy"
+          className="mb-4 h-44 w-full rounded-[16px] border border-white/10 bg-[#1c1c1c] object-cover object-top"
+        />
+      )}
       <div className="flex items-start gap-3">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#F26522] font-heading text-lg font-medium text-white">
+        <span className={`flex shrink-0 items-center justify-center rounded-full bg-[#F26522] font-heading font-medium text-white ${variant === 2 ? 'size-8 text-base' : 'size-10 text-lg'}`}>
           {review.authorLine.trim().charAt(0).toUpperCase() || '•'}
         </span>
         <div className="min-w-0">
           <p className="truncate text-[14px] font-semibold text-white">{review.authorLine}</p>
-          <p className="mt-1 text-[11px] uppercase tracking-[.14em] text-[#F26522]">Реальный отзыв</p>
+          {variant === 2 && (
+            <p className="mt-1 text-[11px] uppercase tracking-[.12em] text-[#777]">
+              {new Date(review.createdAt).toLocaleDateString('ru-RU')}
+            </p>
+          )}
         </div>
       </div>
-      <blockquote className="mt-5 line-clamp-6 text-[14px] leading-relaxed text-[#d2d2d2]">
+      <blockquote className={`mt-4 text-[14px] leading-relaxed text-[#d2d2d2] ${variant === 1 ? 'line-clamp-3' : variant === 2 ? 'line-clamp-4' : 'line-clamp-6'}`}>
         «{review.text}»
       </blockquote>
-      <p className="mt-6 border-t border-white/8 pt-4 text-[11px] uppercase tracking-[.12em] text-[#777]">
-        Нажмите, чтобы открыть скриншот
-      </p>
+      {variant !== 1 && (
+        <p className="mt-6 border-t border-white/8 pt-4 text-[11px] uppercase tracking-[.12em] text-[#777]">
+          Нажмите, чтобы открыть скриншот
+        </p>
+      )}
     </a>
   );
 }
+
+/* Перемешивание с детерминированным сидом — у каждой колонки свой порядок карточек. */
+function shuffleSeeded<T>(items: T[], seed: number): T[] {
+  const arr = [...items];
+  let s = (seed * 9301 + 49297) % 233280;
+  const rand = () => {
+    s = (s * 9301 + 49297) % 233280;
+    return s / 233280;
+  };
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+/* У каждой колонки своя скорость, своё смещение старта и своё направление. */
+const COLUMN_SETUP: { duration: number; delay: number; reverse: boolean }[] = [
+  { duration: 46, delay: -7, reverse: false },
+  { duration: 58, delay: -21, reverse: true },
+  { duration: 37, delay: -13, reverse: false },
+  { duration: 51, delay: -34, reverse: true },
+];
 
 function Reviews() {
   const [reviews, setReviews] = useState<PublicReview[]>([]);
@@ -396,19 +433,23 @@ function Reviews() {
         {state === 'ready' && reviews.length > 0 && (
           <div className="relative overflow-hidden">
             <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_45%,rgba(242,101,34,.16),transparent_60%)]" />
-            <div className="relative flex h-[450px] items-center justify-center overflow-hidden [perspective:900px] sm:h-[560px]">
-              <div className="flex h-[128%] -translate-y-4 gap-2 sm:gap-4 [transform:rotateX(8deg)_rotateY(-7deg)_rotateZ(4deg)_scale(.92)] sm:[transform:rotateX(8deg)_rotateY(-7deg)_rotateZ(4deg)_scale(.96)]">
-                {[false, true, false, true].map((reverse, index) => (
+            <div className="relative flex h-[470px] items-center justify-center overflow-hidden [perspective:900px] sm:h-[580px]">
+              <div className="flex h-[128%] -translate-y-4 gap-2 sm:gap-4 [transform:rotateX(13deg)_rotateY(-16deg)_rotateZ(7deg)_scale(.88)] sm:[transform:rotateX(13deg)_rotateY(-16deg)_rotateZ(7deg)_scale(.94)]">
+                {COLUMN_SETUP.map(({ duration, delay, reverse }, index) => (
                   <Marquee
                     key={index}
                     vertical
                     reverse={reverse}
                     pauseOnHover
                     repeat={3}
+                    duration={duration}
+                    delay={delay}
                     ariaLabel={`Лента отзывов ${index + 1}`}
-                    className={`h-full w-[218px] shrink-0 ${index > 1 ? 'hidden sm:flex' : 'flex'} sm:w-[270px]`}
+                    className={`h-full shrink-0 ${index > 1 ? 'hidden sm:flex' : 'flex'} ${index % 2 === 1 ? 'w-[204px] sm:w-[248px]' : 'w-[218px] sm:w-[270px]'}`}
                   >
-                    {reviews.map((review) => <ReviewCard key={`${index}-${review.id}`} review={review} />)}
+                    {shuffleSeeded(reviews, index + 1).map((review, cardIndex) => (
+                      <ReviewCard key={`${index}-${review.id}`} review={review} variant={((cardIndex + index) % 3) as 0 | 1 | 2} />
+                    ))}
                   </Marquee>
                 ))}
               </div>

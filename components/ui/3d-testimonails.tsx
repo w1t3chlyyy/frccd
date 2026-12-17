@@ -15,6 +15,10 @@ interface MarqueeProps extends ComponentPropsWithoutRef<'div'> {
   vertical?: boolean;
   repeat?: number;
   autoFill?: boolean;
+  /** Длительность одного цикла, сек (меньше — быстрее). */
+  duration?: number;
+  /** Смещение старта в секундах; отрицательное значение начинает анимацию с середины цикла. */
+  delay?: number;
   ariaLabel?: string;
   ariaLive?: 'off' | 'polite' | 'assertive';
   ariaRole?: string;
@@ -28,9 +32,12 @@ export function Marquee({
   vertical = false,
   repeat = 4,
   autoFill = false,
+  duration,
+  delay,
   ariaLabel,
   ariaLive = 'off',
   ariaRole = 'marquee',
+  style,
   ...props
 }: MarqueeProps) {
   const marqueeRef = useRef<HTMLDivElement>(null);
@@ -64,14 +71,19 @@ export function Marquee({
   const tracks = useMemo(
     () =>
       Array.from({ length: autoFill ? copies : requestedCopies }, (_, i) => (
-        <div
-          key={i}
-          aria-hidden={i > 0 ? true : undefined}
+      <div
+        key={i}
+        aria-hidden={i > 0 ? true : undefined}
+        style={delay !== undefined ? { animationDelay: `${delay}s` } : undefined}
           className={cn(
             !vertical ? 'flex-row [gap:var(--gap)]' : 'flex-col [gap:var(--gap)]',
             'flex shrink-0 justify-around',
-            !vertical && 'animate-marquee flex-row',
-            vertical && 'animate-marquee-vertical flex-col',
+            // Анимацию задаём лонгхендами, а не переменную --animate-* из @theme:
+            // она вычисляется на :root, где --duration не определена, и рассыпается.
+            !vertical &&
+              '[animation-name:marquee] [animation-duration:var(--duration,40s)] [animation-timing-function:linear] [animation-iteration-count:infinite]',
+            vertical &&
+              '[animation-name:marquee-vertical] [animation-duration:var(--duration,40s)] [animation-timing-function:linear] [animation-iteration-count:infinite]',
             pauseOnHover && 'group-hover:[animation-play-state:paused]',
             reverse && '[animation-direction:reverse]',
           )}
@@ -79,7 +91,7 @@ export function Marquee({
           {children}
         </div>
       )),
-    [autoFill, copies, requestedCopies, children, vertical, pauseOnHover, reverse],
+    [autoFill, copies, requestedCopies, children, vertical, pauseOnHover, reverse, delay],
   );
 
   return (
@@ -87,6 +99,7 @@ export function Marquee({
       {...props}
       ref={marqueeRef}
       data-slot="marquee"
+      style={duration !== undefined ? { ...style, '--duration': `${duration}s` } as React.CSSProperties : style}
       className={cn(
         'group flex overflow-hidden p-2 [--duration:40s] [--gap:1rem] [gap:var(--gap)]',
         vertical ? 'flex-col' : 'flex-row',
