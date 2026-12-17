@@ -326,44 +326,34 @@ type PublicReview = {
   createdAt: string;
 };
 
-function ReviewCard({ review, variant = 0 }: { review: PublicReview; variant?: 0 | 1 | 2 }) {
+function ReviewCard({ review, variant = 0 }: { review: PublicReview; variant?: 0 | 1 }) {
   return (
     <a
       href={review.imageUrl}
       target="_blank"
       rel="noreferrer"
-      className={`block w-full rounded-[24px] border border-white/10 bg-[#141414]/95 text-left shadow-[0_18px_50px_rgba(0,0,0,.35)] transition-colors hover:border-[#F26522]/60 hover:bg-[#191919] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F26522] ${variant === 2 ? 'p-4 sm:p-5' : 'p-5 sm:p-6'}`}
+      className={`block w-full rounded-[24px] border border-white/10 bg-[#141414]/95 text-left shadow-[0_18px_50px_rgba(0,0,0,.35)] transition-colors hover:border-[#F26522]/60 hover:bg-[#191919] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F26522] ${variant === 1 ? 'p-4 sm:p-5' : 'p-5 sm:p-6'}`}
       aria-label={`Открыть скриншот отзыва: ${review.authorLine}`}
     >
-      {variant === 1 && (
-        <img
-          src={review.imageUrl}
-          alt={`Скриншот отзыва: ${review.authorLine}`}
-          loading="lazy"
-          className="mb-4 h-44 w-full rounded-[16px] border border-white/10 bg-[#1c1c1c] object-cover object-top"
-        />
-      )}
       <div className="flex items-start gap-3">
-        <span className={`flex shrink-0 items-center justify-center rounded-full bg-[#F26522] font-heading font-medium text-white ${variant === 2 ? 'size-8 text-base' : 'size-10 text-lg'}`}>
+        <span className={`flex shrink-0 items-center justify-center rounded-full bg-[#F26522] font-heading font-medium text-white ${variant === 1 ? 'size-8 text-base' : 'size-10 text-lg'}`}>
           {review.authorLine.trim().charAt(0).toUpperCase() || '•'}
         </span>
         <div className="min-w-0">
           <p className="truncate text-[14px] font-semibold text-white">{review.authorLine}</p>
-          {variant === 2 && (
+          {variant === 1 && (
             <p className="mt-1 text-[11px] uppercase tracking-[.12em] text-[#777]">
               {new Date(review.createdAt).toLocaleDateString('ru-RU')}
             </p>
           )}
         </div>
       </div>
-      <blockquote className={`mt-4 text-[14px] leading-relaxed text-[#d2d2d2] ${variant === 1 ? 'line-clamp-3' : variant === 2 ? 'line-clamp-4' : 'line-clamp-6'}`}>
+      <blockquote className={`mt-4 text-[14px] leading-relaxed text-[#d2d2d2] ${variant === 1 ? 'line-clamp-4' : 'line-clamp-6'}`}>
         «{review.text}»
       </blockquote>
-      {variant !== 1 && (
-        <p className="mt-6 border-t border-white/8 pt-4 text-[11px] uppercase tracking-[.12em] text-[#777]">
-          Нажмите, чтобы открыть скриншот
-        </p>
-      )}
+      <p className="mt-6 border-t border-white/8 pt-4 text-[11px] uppercase tracking-[.12em] text-[#777]">
+        Нажмите, чтобы открыть скриншот
+      </p>
     </a>
   );
 }
@@ -448,7 +438,7 @@ function Reviews() {
                     className={`h-full shrink-0 ${index > 1 ? 'hidden sm:flex' : 'flex'} ${index % 2 === 1 ? 'w-[204px] sm:w-[248px]' : 'w-[218px] sm:w-[270px]'}`}
                   >
                     {shuffleSeeded(reviews, index + 1).map((review, cardIndex) => (
-                      <ReviewCard key={`${index}-${review.id}`} review={review} variant={((cardIndex + index) % 3) as 0 | 1 | 2} />
+                      <ReviewCard key={`${index}-${review.id}`} review={review} variant={((cardIndex + index) % 2) as 0 | 1} />
                     ))}
                   </Marquee>
                 ))}
