@@ -2,7 +2,7 @@ import HalftoneWordmarkFooter from "../components/ui/halftone-wordmark-footer"
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, MapPin, Menu, X, Send, Plus, Minus, Check, Flame, Search, Monitor, Mail } from 'lucide-react';
 import HalftoneFlowHero from './HalftoneFlowHero';
-import { type DealCard } from '../components/ui/card-deal';
+import { CardDeal, type DealCard } from '../components/ui/card-deal';
 import { Marquee } from '../components/ui/3d-testimonails';
 
 /* ───────── базовые элементы ───────── */
@@ -122,7 +122,7 @@ const PROCESS_CARDS: DealCard[] = [
   {
     label: 'Шаг 1. Парсинг компаний без сайта на картах 2ГИС.',
     content: (
-      <div className="h-full w-full bg-[#111] text-white [container-type:size]">
+      <div className="h-full w-full bg-[var(--deal-bg,#111)] text-[var(--deal-ink,#fff)] [container-type:size]">
         <div className="flex h-full flex-col justify-between p-[8cqw]">
           <div className="flex items-start justify-between">
             <span className="rounded-full border border-white/15 bg-black/20 px-[4cqw] py-[2cqw] text-[3.5cqw] text-white/70">01 · ИСТОЧНИКИ</span>
@@ -130,7 +130,7 @@ const PROCESS_CARDS: DealCard[] = [
           </div>
           <div>
             <p className="text-[9cqw] font-medium leading-[1.02] tracking-[-.04em]">Парсинг</p>
-            <p className="mt-[4cqw] max-w-[78%] text-[3.8cqw] leading-[1.35] text-white/60">Находим компании без сайта и собираем контакты в одну базу.</p>
+            <p className="mt-[4cqw] max-w-[78%] text-[3.8cqw] leading-[1.35] text-[var(--deal-mute,rgba(255,255,255,0.6))]">Находим компании без сайта и собираем контакты в одну базу.</p>
           </div>
         </div>
       </div>
@@ -139,7 +139,7 @@ const PROCESS_CARDS: DealCard[] = [
   {
     label: 'Шаг 2. Поиск в Telegram по фразам, которые используют потенциальные клиенты.',
     content: (
-      <div className="h-full w-full bg-[#111] text-white [container-type:size]">
+      <div className="h-full w-full bg-[var(--deal-bg,#111)] text-[var(--deal-ink,#fff)] [container-type:size]">
         <div className="flex h-full flex-col justify-between p-[8cqw]">
           <div className="flex items-start justify-between">
             <span className="rounded-full border border-white/15 bg-black/20 px-[4cqw] py-[2cqw] text-[3.5cqw] text-white/70">02 · СИГНАЛ</span>
@@ -147,7 +147,7 @@ const PROCESS_CARDS: DealCard[] = [
           </div>
           <div>
             <p className="max-w-[80%] text-[9cqw] font-medium leading-[1.02] tracking-[-.04em]">Поиск в Telegram</p>
-            <p className="mt-[4cqw] max-w-[78%] text-[3.8cqw] leading-[1.35] text-white/60">Ищем живые запросы по фразам, а не случайные списки компаний.</p>
+            <p className="mt-[4cqw] max-w-[78%] text-[3.8cqw] leading-[1.35] text-[var(--deal-mute,rgba(255,255,255,0.6))]">Ищем живые запросы по фразам, а не случайные списки компаний.</p>
           </div>
         </div>
       </div>
@@ -156,7 +156,7 @@ const PROCESS_CARDS: DealCard[] = [
   {
     label: 'Шаг 3. Сборка сайта и публикация понятного предложения.',
     content: (
-      <div className="h-full w-full bg-[#111] text-white [container-type:size]">
+      <div className="h-full w-full bg-[var(--deal-bg,#111)] text-[var(--deal-ink,#fff)] [container-type:size]">
         <div className="flex h-full flex-col justify-between p-[8cqw]">
           <div className="flex items-start justify-between">
             <span className="rounded-full border border-white/15 bg-black/20 px-[4cqw] py-[2cqw] text-[3.5cqw] text-white/70">03 · ПРОДУКТ</span>
@@ -164,7 +164,7 @@ const PROCESS_CARDS: DealCard[] = [
           </div>
           <div>
             <p className="max-w-[80%] text-[9cqw] font-medium leading-[1.02] tracking-[-.04em]">Сборка сайта</p>
-            <p className="mt-[4cqw] max-w-[78%] text-[3.8cqw] leading-[1.35] text-white/60">Превращаем найденный запрос в аккуратное предложение и публикуем его.</p>
+            <p className="mt-[4cqw] max-w-[78%] text-[3.8cqw] leading-[1.35] text-[var(--deal-mute,rgba(255,255,255,0.6))]">Превращаем найденный запрос в аккуратное предложение и публикуем его.</p>
           </div>
         </div>
       </div>
@@ -173,7 +173,7 @@ const PROCESS_CARDS: DealCard[] = [
   {
     label: 'Шаг 4. Рассылка персональных открыток владельцам.',
     content: (
-      <div className="h-full w-full bg-[#111] text-white [container-type:size]">
+      <div className="h-full w-full bg-[var(--deal-bg,#111)] text-[var(--deal-ink,#fff)] [container-type:size]">
         <div className="flex h-full flex-col justify-between p-[8cqw]">
           <div className="flex items-start justify-between">
             <span className="rounded-full border border-white/15 bg-black/20 px-[4cqw] py-[2cqw] text-[3.5cqw] text-white/70">04 · КОНТАКТ</span>
@@ -181,7 +181,7 @@ const PROCESS_CARDS: DealCard[] = [
           </div>
           <div>
             <p className="max-w-[80%] text-[9cqw] font-medium leading-[1.02] tracking-[-.04em]">Рассылка открыток</p>
-            <p className="mt-[4cqw] max-w-[78%] text-[3.8cqw] leading-[1.35] text-white/60">Готовим персональное касание владельцам — без массового спама.</p>
+            <p className="mt-[4cqw] max-w-[78%] text-[3.8cqw] leading-[1.35] text-[var(--deal-mute,rgba(255,255,255,0.6))]">Готовим персональное касание владельцам — без массового спама.</p>
           </div>
         </div>
       </div>
@@ -191,16 +191,25 @@ const PROCESS_CARDS: DealCard[] = [
 
 function HowItWorks() {
   return (
-    <section id="how" className="fx-section py-24 lg:py-36 px-5 sm:px-8 lg:px-12">
+    <section id="how" className="fx-section pt-24 lg:pt-36 px-5 sm:px-8 lg:px-12">
       <div className="max-w-[1320px] mx-auto">
         <SectionHead className="mb-6 lg:mb-8" eyebrow="Как это работает" line1="От поиска до" line2="первого контакта" aside="Fracs проводит лид через четыре понятных этапа — от сбора сигнала до аккуратного обращения к владельцу." />
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:gap-6">
-          {PROCESS_CARDS.map((card) => (
-            <article key={card.label} className="aspect-[1/0.68] min-w-0 overflow-hidden rounded-[26px]">
-              {card.content}
-            </article>
-          ))}
-        </div>
+      </div>
+      {/* Карточки разлетаются по сетке на скролле: CardsDeal несёт их из нижних углов,
+          подсвечивает оранжевым и даёт свет за сеткой следовать за курсором. Карточки
+          уменьшены относительно сетки (scale 0.8), стиль самих карточек прежний. */}
+      <CardDeal
+        cards={PROCESS_CARDS}
+        columns={2}
+        aspect={0.68}
+        radius={26}
+        length={2.8}
+        tint="#F26522"
+        tintInk="#ffffff"
+        curl={100}
+        scale={0.8}
+      />
+      <div className="max-w-[1320px] mx-auto pb-24 lg:pb-36">
         <div className="mt-7 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
           <p className="max-w-[42rem] text-[15px] leading-relaxed text-[#8a8a8a]">
             Сначала находим спрос, затем упаковываем его в действие: результат можно проверить, выгрузить и использовать в своей работе.
