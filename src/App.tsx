@@ -2,7 +2,7 @@ import HalftoneWordmarkFooter from "../components/ui/halftone-wordmark-footer"
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, MapPin, Menu, X, Send, Plus, Minus, Check, Flame, Search, Monitor, Mail } from 'lucide-react';
 import HalftoneFlowHero from './HalftoneFlowHero';
-import { CardDeal, type DealCard } from '../components/ui/card-deal';
+import { type DealCard } from '../components/ui/card-deal';
 import { Marquee } from '../components/ui/3d-testimonails';
 
 /* ───────── базовые элементы ───────── */
@@ -28,8 +28,8 @@ const Eyebrow = ({ children }: { children: React.ReactNode }) => (
 );
 
 /** Заголовок секции: первая строка белая, вторая оранжевая; справа — пояснение. */
-const SectionHead = ({ eyebrow, line1, line2, aside, children }: { eyebrow: string; line1: string; line2: string; aside?: string; children?: React.ReactNode }) => (
-  <div className="mb-10 lg:mb-14 grid grid-cols-1 gap-6 lg:grid-cols-[1fr_auto] lg:items-end">
+const SectionHead = ({ eyebrow, line1, line2, aside, children, className = "mb-10 lg:mb-14" }: { eyebrow: string; line1: string; line2: string; aside?: string; children?: React.ReactNode; className?: string }) => (
+  <div className={`${className} grid grid-cols-1 gap-6 lg:grid-cols-[1fr_auto] lg:items-end`}>
     <div>
       <Eyebrow>{eyebrow}</Eyebrow>
       <h2 className="font-heading font-medium mt-5 text-white">
@@ -193,23 +193,14 @@ function HowItWorks() {
   return (
     <section id="how" className="fx-section py-24 lg:py-36 px-5 sm:px-8 lg:px-12">
       <div className="max-w-[1320px] mx-auto">
-        <SectionHead eyebrow="Как это работает" line1="От поиска до" line2="первого контакта" aside="Fracs проводит лид через четыре понятных этапа — от сбора сигнала до аккуратного обращения к владельцу." />
-                <CardDeal
-          cards={PROCESS_CARDS}
-          columns={2}
-          aspect={0.68}
-          radius={26}
-          length={3.2}
-          tint="#F26522"
-          tintInk="#090909"
-          curl={110}
-          headroom={0.18}
-          footroom={0.1}
-          interactiveLight={false}
-        >
-          {/* Чистый чёрный фон: градиенты и текст на фоне убраны. */}
-          <div className="absolute inset-0 bg-black" aria-hidden="true" />
-        </CardDeal>
+        <SectionHead className="mb-6 lg:mb-8" eyebrow="Как это работает" line1="От поиска до" line2="первого контакта" aside="Fracs проводит лид через четыре понятных этапа — от сбора сигнала до аккуратного обращения к владельцу." />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:gap-6">
+          {PROCESS_CARDS.map((card) => (
+            <article key={card.label} className="aspect-[1/0.68] min-w-0 overflow-hidden rounded-[26px]">
+              {card.content}
+            </article>
+          ))}
+        </div>
         <div className="mt-7 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
           <p className="max-w-[42rem] text-[15px] leading-relaxed text-[#8a8a8a]">
             Сначала находим спрос, затем упаковываем его в действие: результат можно проверить, выгрузить и использовать в своей работе.
