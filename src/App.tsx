@@ -194,7 +194,7 @@ function HowItWorks() {
     <section id="how" className="fx-section py-24 lg:py-36 px-5 sm:px-8 lg:px-12">
       <div className="max-w-[1320px] mx-auto">
         <SectionHead eyebrow="Как это работает" line1="От поиска до" line2="первого контакта" aside="Fracs проводит лид через четыре понятных этапа — от сбора сигнала до аккуратного обращения к владельцу." />
-        <CardDeal
+                <CardDeal
           cards={PROCESS_CARDS}
           columns={2}
           aspect={0.68}
@@ -207,13 +207,8 @@ function HowItWorks() {
           footroom={0.1}
           interactiveLight={false}
         >
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_25%,rgba(242,101,34,.13),transparent_48%),linear-gradient(180deg,#0d0b0a,#030303)]" />
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[45%] bg-[radial-gradient(ellipse_at_50%_100%,rgba(242,101,34,.22),transparent_68%)]" />
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center">
-            <p className="max-w-[28rem] text-[clamp(1.4rem,3vw,2.6rem)] font-heading font-medium leading-[1.05] tracking-[-.04em] text-white/80">
-              <span className="text-[#F26522]">4 шага</span> от сигнала до контакта
-            </p>
-          </div>
+          {/* Чистый чёрный фон: градиенты и текст на фоне убраны. */}
+          <div className="absolute inset-0 bg-black" aria-hidden="true" />
         </CardDeal>
         <div className="mt-7 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
           <p className="max-w-[42rem] text-[15px] leading-relaxed text-[#8a8a8a]">
