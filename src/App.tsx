@@ -256,10 +256,8 @@ function Calculator() {
     <section id="calc" className="fx-section py-24 lg:py-36 px-5 sm:px-8 lg:px-12">
       <div className="max-w-[1320px] mx-auto">
         <SectionHead eyebrow="Расчёт" line1="Ваш клиент" line2="уже близко" aside="Пока вы читаете это, система ведёт лид от сигнала до оплаты — а заработок растёт." />
-        {/* Карточки стоят прямо на фоне страницы — без внешней плашки и без кнопки */}
-        <div className="mt-12 flex justify-center">
-          <DriveWidgets />
-        </div>
+        {/* Карточки растянуты на всю ширину контейнера: края совпадают с заголовком и подзаголовком секции */}
+        <DriveWidgets className="mt-12 w-full" />
       </div>
     </section>
   );

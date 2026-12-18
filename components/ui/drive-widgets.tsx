@@ -50,7 +50,7 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 const rub = (n: number) => Math.round(n).toLocaleString("ru-RU");
 
 const CARD =
-  "relative h-[444px] w-[352px] max-w-full shrink-0 select-none overflow-hidden rounded-[34px] bg-[#0f0f11] text-white ring-1 ring-white/[0.08] " +
+  "relative mx-auto h-[444px] w-full max-w-[352px] shrink-0 select-none overflow-hidden rounded-[34px] bg-[#0f0f11] text-white ring-1 ring-white/[0.08] lg:max-w-none " +
   "shadow-[0_40px_80px_-36px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.09)] " +
   "before:pointer-events-none before:absolute before:inset-0 before:bg-[radial-gradient(120%_70%_at_0%_0%,rgba(255,255,255,0.07),transparent_60%)]";
 
@@ -381,7 +381,7 @@ function NavCard({ target, run, moving, charging, speedLimit, destination, clien
 
   return (
     <section className={CARD} aria-label="Навигатор к клиенту">
-      <motion.svg key={trip} viewBox={`0 0 ${VW} ${VH}`} className="absolute inset-0 h-full w-full" aria-hidden initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.7 }}>
+      <motion.svg key={trip} viewBox={`0 0 ${VW} ${VH}`} preserveAspectRatio="none" className="absolute inset-0 h-full w-full" aria-hidden initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.7 }}>
         <defs>
           <filter id={`${uid}b`} x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="7" /></filter>
           <linearGradient id={`${uid}h`} x1="0" y1="1" x2="0" y2="0"><stop offset="0" stopColor={TONE} stopOpacity="0.32" /><stop offset="1" stopColor={TONE} stopOpacity="0" /></linearGradient>
@@ -679,7 +679,7 @@ export function DriveWidgets({
   }, []);
 
   return (
-    <div className={cn("flex flex-wrap items-center justify-center gap-5", className)}>
+    <div className={cn("grid grid-cols-1 gap-5 lg:grid-cols-3 lg:items-stretch", className)}>
       <Tilt>
         <EarnCard
           level={level}
