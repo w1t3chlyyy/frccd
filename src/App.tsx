@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, MapPin, Menu, X, Send, Plus, Minus, Check, Flame, Search, Monitor, Mail } from 'lucide-react';
 import HalftoneFlowHero from './HalftoneFlowHero';
 import { CardDeal, type DealCard } from '../components/ui/card-deal';
+import { DriveWidgets } from '../components/ui/drive-widgets';
 import { Marquee } from '../components/ui/3d-testimonails';
 
 /* ───────── базовые элементы ───────── */
@@ -193,11 +194,11 @@ function HowItWorks() {
   return (
     <section id="how" className="fx-section pt-24 lg:pt-36 px-5 sm:px-8 lg:px-12">
       <div className="max-w-[1320px] mx-auto">
-        <SectionHead className="mb-6 lg:mb-8" eyebrow="Как это работает" line1="От поиска до" line2="первого контакта" aside="Fracs проводит лид через четыре понятных этапа — от сбора сигнала до аккуратного обращения к владельцу." />
+        <SectionHead className="mb-4 lg:mb-5" eyebrow="Как это работает" line1="От поиска до" line2="первого контакта" aside="Fracs проводит лид через четыре понятных этапа — от сбора сигнала до аккуратного обращения к владельцу." />
       </div>
-      {/* Карточки разлетаются по сетке на скролле: CardsDeal несёт их из нижних углов,
-          подсвечивает оранжевым и даёт свет за сеткой следовать за курсором. Карточки
-          уменьшены относительно сетки (scale 0.8), стиль самих карточек прежний. */}
+      {/* Карточки разлетаются по сетке на скролле: CardsDeal несёт их из нижних углов и подсвечивает оранжевым.
+          Карточки уменьшены относительно сетки (scale 0.8), стиль самих карточек прежний; свет за сеткой
+          статичный, без слежения за курсором. */}
       <CardDeal
         cards={PROCESS_CARDS}
         columns={2}
@@ -208,6 +209,9 @@ function HowItWorks() {
         tintInk="#ffffff"
         curl={100}
         scale={0.8}
+        headroom={0.02}
+        footroom={0.14}
+        interactiveLight={false}
       />
       <div className="max-w-[1320px] mx-auto pb-24 lg:pb-36">
         <div className="mt-7 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
@@ -245,65 +249,17 @@ function Stats() {
   );
 }
 
-/* ───────── 4. Расчёт ───────── */
-
-const fmt = (n: number) => Math.round(n).toLocaleString('ru-RU');
-function dealsWord(n: number) {
-  const a = n % 100, b = n % 10;
-  if (a > 10 && a < 15) return 'сделок';
-  if (b === 1) return 'сделка';
-  if (b >= 2 && b <= 4) return 'сделки';
-  return 'сделок';
-}
-
-function Slider({ label, value, shown, min, max, step, onChange }: { label: string; value: number; shown: string; min: number; max: number; step: number; onChange: (n: number) => void }) {
-  const id = React.useId();
-  const pct = ((value - min) / (max - min)) * 100;
-  return (
-    <div>
-      <div className="flex items-baseline justify-between gap-4 mb-3">
-        <label htmlFor={id} className="text-[15px] text-[#cfcfcf]">{label}</label>
-        <output htmlFor={id} className="font-heading text-[15px] font-semibold text-white tabular-nums">{shown}</output>
-      </div>
-      <input id={id} type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} className="fx-range" style={{ ['--p' as string]: `${pct}%` }} />
-    </div>
-  );
-}
+/* ───────── 4. Расчёт — навигатор к клиенту ───────── */
 
 function Calculator() {
-  const [contacts, setContacts] = useState(200);
-  const [reply, setReply] = useState(8);
-  const [close, setClose] = useState(20);
-  const [check, setCheck] = useState(60000);
-  const answered = (contacts * reply) / 100;
-  const deals = (answered * close) / 100;
-  const dealsRound = Math.round(deals);
   return (
     <section id="calc" className="fx-section py-24 lg:py-36 px-5 sm:px-8 lg:px-12">
       <div className="max-w-[1320px] mx-auto">
-        <SectionHead eyebrow="Расчёт" line1="Сколько сделок" line2="дадут контакты" aside="Подставьте цифры своего отдела продаж — арифметика, а не обещания." />
-        <div className="fx-card overflow-hidden rounded-[32px] lg:rounded-[40px] grid grid-cols-1 lg:grid-cols-[1.35fr_1fr]">
-          <div className="p-6 sm:p-10 space-y-9">
-            <Slider label="Контактов в работе за месяц" value={contacts} shown={String(contacts)} min={20} max={1000} step={10} onChange={setContacts} />
-            <Slider label="Отвечают на сообщение" value={reply} shown={`${reply}%`} min={1} max={30} step={1} onChange={setReply} />
-            <Slider label="Из ответивших покупают" value={close} shown={`${close}%`} min={5} max={60} step={1} onChange={setClose} />
-            <Slider label="Средний чек" value={check} shown={`${fmt(check)} ₽`} min={5000} max={500000} step={5000} onChange={setCheck} />
-          </div>
-          <div className="p-6 sm:p-10 border-t lg:border-t-0 lg:border-l border-white/8 bg-[radial-gradient(90%_70%_at_0%_0%,rgba(242,101,34,0.10),transparent_70%)] flex flex-col">
-            <p className="text-[13px] text-[#8a8a8a]">В месяц при таких цифрах</p>
-            <p className="fx-num font-heading font-normal mt-5 text-white tabular-nums" aria-live="polite">{fmt(deals * check)} ₽</p>
-            <p className="mt-4 text-[15px] text-[#d6d6d6]">{dealsRound < 1 ? 'меньше одной сделки' : `≈ ${dealsRound} ${dealsWord(dealsRound)}`}</p>
-            <dl className="mt-8 space-y-3">
-              {[['Контакты', fmt(contacts)], ['Ответили', fmt(answered)], ['Купили', fmt(deals)]].map(([k, v], i) => (
-                <div key={k} className={`flex items-center justify-between rounded-2xl px-5 py-3.5 text-[15px] ${i === 2 ? 'bg-[#1c1c1c]' : 'bg-[#161616]'}`}>
-                  <dt className="text-[#a0a0a0]">{k}</dt>
-                  <dd className="font-semibold text-[#e6e6e6] tabular-nums">{v}</dd>
-                </div>
-              ))}
-            </dl>
-            <div className="mt-8 lg:mt-auto lg:pt-8">
-              <Cta>Проверить на своей нише</Cta>
-            </div>
+        <SectionHead eyebrow="Расчёт" line1="Ваш клиент" line2="уже близко" aside="Пока вы читаете это, система ведёт лид от сигнала до оплаты — а заработок растёт." />
+        <div className="fx-card overflow-hidden rounded-[32px] lg:rounded-[40px] bg-[radial-gradient(90%_70%_at_50%_0%,rgba(242,101,34,0.10),transparent_70%)] px-4 py-12 sm:px-8 sm:py-16 flex flex-col items-center">
+          <DriveWidgets />
+          <div className="mt-10">
+            <Cta>Проверить на своей нише</Cta>
           </div>
         </div>
       </div>

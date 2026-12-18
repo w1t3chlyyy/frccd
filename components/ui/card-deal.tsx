@@ -182,7 +182,8 @@ export function CardDeal({
       const totalW = cols * w + (cols - 1) * gap;
       const totalH = rows * size.h + (rows - 1) * gap;
       overflow = Math.max(0, totalH - availH);
-      const top = H * headroom + Math.max(0, (availH - totalH) / 2) - H / 2;
+      // Свободное место делим несимметрично: сетка прижимается к заголовку, а не висит по центру.
+      const top = H * headroom + Math.max(0, (availH - totalH) * 0.35) - H / 2;
       // Cards in the left half of the grid rise from the lower left corner, the rest from the lower right; in one
       // column they take turns.
       side = els.map((_, i) => (cols === 1 ? (i % 2 ? 1 : -1) : i % cols < cols / 2 ? -1 : 1));
