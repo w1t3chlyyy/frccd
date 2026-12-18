@@ -18,14 +18,14 @@ type Props = {
   curl?: number;
   headroom?: number;
   footroom?: number;
-  /** Follow the pointer with the light behind the cards. */
+  /** @deprecated Свечение за картами убрано — оно главным образом и вызывало лаги. */
   interactiveLight?: boolean;
   children?: ReactNode;
   className?: string;
 };
 
-// Fewer strips keep the curl smooth while reducing the amount of DOM work per frame.
-const SEG = 16;
+// Меньше полос: сгиб остаётся плавным, а DOM-слоёв почти вдвое меньше.
+const SEG = 10;
 const HALF = SEG / 2;
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const smooth = (t: number) => t * t * (3 - 2 * t);
@@ -120,8 +120,6 @@ export function CardDeal({
     const pane = panel.current;
     if (!sec || !pane) return;
     const els = [...pane.querySelectorAll<HTMLDivElement>("[data-card]")];
-    const light = pane.querySelector<HTMLDivElement>("[data-light]");
-    if (!light) return;
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const n = els.length;
     let raf = 0;
@@ -133,8 +131,6 @@ export function CardDeal({
     let grid: { x: number; y: number }[] = [];
     let overflow = 0;
     let side: number[] = [];
-    let box = { x: 0, y: 0, w: 0, h: 0 };
-    const glow = { x: 0, y: 0, tx: 0, ty: 0 };
 
     const layout = () => {
       w = pane.clientWidth;
@@ -144,7 +140,8 @@ export function CardDeal({
       const cols = phone ? 1 : Math.min(columns, Math.max(1, n));
       const rows = Math.ceil(n / cols);
       const gap = phone ? 14 : Math.min(22, Math.max(12, w * 0.014));
-      const availW = Math.min(w * 0.9, 1100);
+      // Карточки стали крупнее: шире доступная область и выше потолок ширины.
+      const availW = Math.min(w * 0.94, 1240);
       const availH = h * (1 - headroom - footroom);
       const cardW = phone
         ? Math.min(availW, 520)
@@ -160,7 +157,6 @@ export function CardDeal({
         const col = i % cols;
         return { x: -totalW / 2 + col * (cardW + gap) + cardW / 2, y: top + row * (size.h + gap) + size.h / 2 };
       });
-      box = { x: -totalW / 2, y: top, w: totalW, h: totalH };
       els.forEach((el) => {
         el.style.width = `${cardW}px`;
         el.style.height = `${size.h}px`;
@@ -185,7 +181,6 @@ export function CardDeal({
       const pt = clamp((p - (start + flight * 0.8)) / (0.95 - (start + flight * 0.8)));
       const pan = overflow * smooth(pt);
       pane.style.setProperty("--pan", pan.toFixed(1));
-      let landed = 0;
 
       els.forEach((el, i) => {
         const g = { x: grid[i].x, y: grid[i].y - pan };
@@ -220,15 +215,10 @@ export function CardDeal({
         el.style.setProperty("--edge-r", s < 0 ? edge : "0");
         el.style.setProperty("--edge-l", s < 0 ? "0" : edge);
         el.style.setProperty("--fill", (reduced ? 0 : smooth(clamp(t / 0.55)) * (1 - smooth(clamp((run - 0.95) / 0.4)))).toFixed(3));
-        landed += smooth(clamp((t - 0.6) / 0.4)) / Math.max(1, n);
       });
-      pane.style.setProperty("--form", landed.toFixed(3));
-      const k = 1 - Math.exp(-dt * 6);
-      glow.x += (glow.tx - glow.x) * k;
-      glow.y += (glow.ty - glow.y) * k;
-      light.style.setProperty("--gx", `${(w / 2 + glow.x).toFixed(1)}px`);
-      light.style.setProperty("--gy", `${(h / 2 + glow.y).toFixed(1)}px`);
-      const moving = Math.abs(target - p) > 1e-4 || Math.abs(glow.tx - glow.x) + Math.abs(glow.ty - glow.y) > 0.5;
+
+      // Цикл крутится, только пока есть что анимировать.
+      const moving = Math.abs(target - p) > 1e-4;
       if (visible && moving) raf = requestAnimationFrame(frame);
       else running = false;
     };
@@ -248,32 +238,13 @@ export function CardDeal({
     const ro = new ResizeObserver(() => { layout(); wake(); });
     ro.observe(pane);
     wake();
-    const onMove = (event: PointerEvent) => {
-      const rect = pane.getBoundingClientRect();
-      glow.tx = event.clientX - rect.left - rect.width / 2;
-      glow.ty = event.clientY - rect.top - rect.height / 2;
-      wake();
-    };
-    const onLeave = () => { glow.tx = 0; glow.ty = box.y + box.h / 2; wake(); };
-    if (interactiveLight) {
-      onLeave();
-      pane.addEventListener("pointermove", onMove);
-      pane.addEventListener("pointerleave", onLeave);
-    } else {
-      glow.tx = 0;
-      glow.ty = 0;
-    }
     return () => {
       cancelAnimationFrame(raf);
       io.disconnect();
       removeEventListener("scroll", wake);
       ro.disconnect();
-      if (interactiveLight) {
-        pane.removeEventListener("pointermove", onMove);
-        pane.removeEventListener("pointerleave", onLeave);
-      }
     };
-  }, [cards.length, interactiveLight]);
+  }, [cards.length]);
 
   return (
     <section ref={section} className={`relative ${className}`} style={{ height: `calc(${length} * 100svh)` }}>
@@ -286,17 +257,10 @@ export function CardDeal({
           "--shade": "#100803",
           "--radius": `${radius}px`,
           "--p": 0,
-          "--form": 0,
           "--pan": 0,
         } as CSSProperties}
       >
         {children}
-        <div
-          data-light
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0"
-          style={{ opacity: "var(--form)", background: "radial-gradient(circle 34vmax at var(--gx, 50%) var(--gy, 50%), color-mix(in srgb, var(--tint) 88%, white) 0%, color-mix(in srgb, var(--tint) 42%, transparent) 38%, transparent 70%)" }}
-        />
         <div className="pointer-events-none absolute top-1/2 left-1/2 h-0 w-0 [transform-style:preserve-3d]" aria-hidden="true">
           {cards.map((card, i) => (
             <div key={i} data-card className="absolute top-0 left-0 will-change-transform [transform-style:preserve-3d]" style={{ visibility: "hidden" }}>
