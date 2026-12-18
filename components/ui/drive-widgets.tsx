@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { AnimatePresence, motion, useAnimationFrame, useReducedMotion, useSpring, useTransform } from "motion/react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { AnimatePresence, motion, useAnimationFrame, useMotionValue, useReducedMotion, useSpring, useTransform } from "motion/react";
 import { ArrowRight, ArrowUp, Check, CornerUpLeft, CornerUpRight, Flag, MapPin, Pause, Zap, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -50,7 +50,7 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 const rub = (n: number) => Math.round(n).toLocaleString("ru-RU");
 
 const CARD =
-  "relative h-[404px] w-[320px] max-w-full shrink-0 select-none overflow-hidden rounded-[34px] bg-[#0f0f11] text-white ring-1 ring-white/[0.08] " +
+  "relative h-[444px] w-[352px] max-w-full shrink-0 select-none overflow-hidden rounded-[34px] bg-[#0f0f11] text-white ring-1 ring-white/[0.08] " +
   "shadow-[0_40px_80px_-36px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.09)] " +
   "before:pointer-events-none before:absolute before:inset-0 before:bg-[radial-gradient(120%_70%_at_0%_0%,rgba(255,255,255,0.07),transparent_60%)]";
 
@@ -210,7 +210,7 @@ function EarnCard({ level, goal, charging, minutesLeft, chargeTo, client, routin
 /*  Карточка навигатора — «ваш клиент уже близко»                             */
 /* -------------------------------------------------------------------------- */
 
-const VW = 320, VH = 404, CX = 160, CY = 246;
+const VW = 352, VH = 444, CX = 176, CY = 270;
 const M_PER_PX = 3.6; // метров на пиксель карты
 const TIME = 9; // карта движется во столько раз быстрее реального времени, чтобы демо жило
 
@@ -468,6 +468,160 @@ function NavCard({ target, run, moving, charging, speedLimit, destination, clien
 }
 
 /* -------------------------------------------------------------------------- */
+/*  3D-наклон карточки за курсором                                            */
+/* -------------------------------------------------------------------------- */
+
+function Tilt({ children }: { children: ReactNode }) {
+  const reduce = useReducedMotion();
+  const ref = useRef<HTMLDivElement>(null);
+  const mx = useMotionValue(0);
+  const my = useMotionValue(0);
+  const rotateX = useSpring(useTransform(my, [-0.5, 0.5], [7, -7]), { stiffness: 240, damping: 22 });
+  const rotateY = useSpring(useTransform(mx, [-0.5, 0.5], [-7, 7]), { stiffness: 240, damping: 22 });
+  if (reduce) return <>{children}</>;
+  return (
+    <div
+      ref={ref}
+      onPointerMove={(e) => {
+        const r = ref.current!.getBoundingClientRect();
+        mx.set((e.clientX - r.left) / r.width - 0.5);
+        my.set((e.clientY - r.top) / r.height - 0.5);
+      }}
+      onPointerLeave={() => { mx.set(0); my.set(0); }}
+      className="[perspective:1100px]"
+    >
+      <motion.div style={{ rotateX, rotateY, transformStyle: "preserve-3d" }}>{children}</motion.div>
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Карточка карты — адрес клиента и точки других клиентов                    */
+/* -------------------------------------------------------------------------- */
+
+const MAP_VW = 352, MAP_VH = 444;
+/** Точка «адрес клиента» — центр карты. */
+const CLIENT_PT = { x: 176, y: 196 };
+/** Соседние клиенты проявляются вокруг адреса по одному. */
+const NEARBY: { x: number; y: number; name: string; dist: string; deal: string }[] = [
+  { x: 80, y: 148, name: "Детейлин-студия", dist: "2,1 км", deal: "чек 38 000 ₽" },
+  { x: 282, y: 140, name: "Кофейня «Зерно»", dist: "3,4 км", deal: "чек 22 000 ₽" },
+  { x: 64, y: 262, name: "Шиномонтаж", dist: "4,8 км", deal: "чек 17 000 ₽" },
+  { x: 286, y: 258, name: "Автостоянка", dist: "6,2 км", deal: "чек 14 000 ₽" },
+];
+
+function MapMarker({
+  x, y, main = false, title, sub, shown,
+}: {
+  x: number; y: number; main?: boolean; title: string; sub: string; shown: boolean;
+}) {
+  const reduce = useReducedMotion();
+  return (
+    <motion.div
+      className="absolute"
+      style={{ left: `${(x / MAP_VW) * 100}%`, top: `${(y / MAP_VH) * 100}%` }}
+      initial={false}
+      animate={{ opacity: shown ? 1 : 0, scale: shown ? 1 : 0.4 }}
+      transition={{ type: "spring", stiffness: 300, damping: 24 }}
+    >
+      <div className="relative -translate-x-1/2 -translate-y-1/2">
+        <div className="flex w-max flex-col items-center gap-2">
+          <span className="relative flex items-center justify-center">
+            {main && !reduce && (
+              <motion.span
+                className="absolute size-3.5 rounded-full"
+                style={{ boxShadow: `0 0 0 2px ${TONE}` }}
+                animate={{ scale: [1, 2.4], opacity: [0.7, 0] }}
+                transition={{ duration: 1.6, repeat: Infinity, ease: "easeOut" }}
+              />
+            )}
+            <span
+              className={cn("block rounded-full", main ? "size-3.5" : "size-2")}
+              style={main
+                ? { background: TONE, boxShadow: "0 0 0 5px rgba(242, 101, 34, 0.16)" }
+                : { background: "rgba(255,255,255,0.55)" }}
+            />
+          </span>
+          <span className="whitespace-nowrap rounded-lg bg-black/55 px-2 py-1 text-center ring-1 ring-white/10 backdrop-blur-sm">
+            <span className={cn("block leading-tight", main ? "text-[11px] font-medium text-white" : "text-[10.5px] text-white/85")}>{title}</span>
+            <span className="block text-[10px] leading-tight text-white/40 tabular-nums">{sub}</span>
+          </span>
+        </div>
+      </div>
+    </motion.div>
+  );
+}
+
+function MapCard({ client }: { client: NearClient }) {
+  const reduce = useReducedMotion();
+  const [count, setCount] = useState(reduce ? NEARBY.length : 0);
+  useEffect(() => {
+    if (reduce) return;
+    const t = setInterval(() => setCount((n) => (n >= NEARBY.length ? 0 : n + 1)), 1400);
+    return () => clearInterval(t);
+  }, [reduce]);
+  const found = 8 + count;
+
+  return (
+    <section className={CARD} aria-label="Клиенты рядом">
+      {/* та же абстрактная карта улиц, что и в навигаторе */}
+      <svg viewBox={`0 0 ${MAP_VW} ${MAP_VH}`} preserveAspectRatio="none" className="absolute inset-0 h-full w-full" aria-hidden>
+        <defs>
+          <radialGradient id="map-halo" cx="50%" cy="53%" r="62%">
+            <stop offset="0.4" stopColor={TONE} stopOpacity="0.13" />
+            <stop offset="1" stopColor={TONE} stopOpacity="0" />
+          </radialGradient>
+        </defs>
+        <rect width={MAP_VW} height={MAP_VH} fill="url(#map-halo)" />
+        <g stroke="#fff" strokeLinecap="round" fill="none">
+          {GRID_X.filter((x) => x < 380).map((x, i) => <line key={`gx${x}`} x1={x - 60} x2={x + 40} y1={-40} y2={484} strokeOpacity={i % 3 === 0 ? 0.1 : 0.06} strokeWidth={i % 3 === 0 ? 9 : 6} />)}
+          {GRID_Y.filter((y) => y < 460).map((y, i) => <line key={`gy${y}`} y1={y - 40} y2={y + 40} x1={-60} x2={412} strokeOpacity={i % 3 === 1 ? 0.1 : 0.06} strokeWidth={i % 3 === 1 ? 9 : 6} />)}
+          <line x1={360} y1={-30} x2={10} y2={480} strokeOpacity="0.06" strokeWidth="8" />
+        </g>
+      </svg>
+
+      {/* точки клиентов поверх карты */}
+      <div className="absolute inset-0">
+        <MapMarker x={CLIENT_PT.x} y={CLIENT_PT.y} main title="ул. Автозаводская, 42" sub={client.name} shown />
+        {NEARBY.map((c, i) => (
+          <MapMarker key={c.name} x={c.x} y={c.y} title={c.name} sub={`${c.dist} · ${c.deal}`} shown={i < count} />
+        ))}
+      </div>
+
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-[150px] bg-gradient-to-b from-[#0f0f11] via-[#0f0f11]/75 to-transparent" />
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[190px] bg-gradient-to-t from-[#0f0f11] via-[#0f0f11]/85 to-transparent" />
+
+      <div className="pointer-events-none relative flex h-full flex-col justify-between p-5">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-[14px] text-white/55">Клиенты рядом</p>
+            <p className="mt-1 text-[44px] font-medium leading-none tracking-[-0.04em] tabular-nums">
+              {found}
+              <span className="ml-1.5 text-[18px] tracking-normal text-white/50">клиентов</span>
+            </p>
+            <p className="mt-2 h-4 whitespace-nowrap text-[12.5px] text-white/40">в радиусе 5 км · поиск вживую</p>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5 rounded-full bg-white/[0.06] px-2.5 py-1 ring-1 ring-white/10">
+            <span className="relative flex size-1.5">
+              {!reduce && <motion.span className="absolute inline-flex size-1.5 rounded-full" style={{ background: TONE }} animate={{ scale: [1, 2.2], opacity: [0.6, 0] }} transition={{ duration: 1.2, repeat: Infinity, ease: "easeOut" }} />}
+              <span className="relative inline-flex size-1.5 rounded-full" style={{ background: TONE }} />
+            </span>
+            <span className="text-[10px] font-medium uppercase tracking-wider text-white/60">Live</span>
+          </div>
+        </div>
+
+        <footer className="relative">
+          <p className="flex items-center gap-1.5 text-[12px] text-white/40"><MapPin className="size-3" /> Адрес клиента · {client.distance} км · {client.power}</p>
+          <p className="mt-2 truncate text-[20px] font-medium tracking-[-0.02em]">{client.name}</p>
+          <p className="mt-0.5 text-[12.5px] text-white/45">ул. Автозаводская, 42, стр. 1</p>
+          <motion.div className="mt-3 h-px origin-left bg-gradient-to-r from-[#F26522]/60 via-[#F26522]/25 to-transparent" initial={{ scaleX: 0.25 }} animate={{ scaleX: 1 }} transition={{ duration: 0.9, ease: "easeOut" }} />
+        </footer>
+      </div>
+    </section>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
 /*  Пара карточек                                                             */
 /* -------------------------------------------------------------------------- */
 
@@ -526,40 +680,47 @@ export function DriveWidgets({
 
   return (
     <div className={cn("flex flex-wrap items-center justify-center gap-5", className)}>
-      <EarnCard
-        level={level}
-        goal={goal}
-        charging={charging}
-        minutesLeft={Math.ceil((goalPct - level) * 0.45)}
-        chargeTo={goalPct}
-        client={client}
-        routing={target === "client"}
-        onLevel={setLevel}
-        onToggleCharging={() => {
-          if (charging && target === "client") setTarget("trip");
-          setCharging(!charging);
-          setDriving(true);
-        }}
-        onRoute={() => {
-          setCharging(false);
-          setTarget(target === "client" ? "trip" : "client");
-          setDriving(true);
-        }}
-      />
-      <NavCard
-        target={target}
-        run={run}
-        moving={driving && !charging && !reduce}
-        charging={charging}
-        speedLimit={speedLimit}
-        destination={destination}
-        clientName={client.name}
-        chargeTo={goalPct}
-        minutesLeft={Math.ceil((goalPct - level) * 0.45)}
-        onToggle={() => !charging && setDriving((d) => !d)}
-        onDrive={onDrive}
-        onArrive={onArrive}
-      />
+      <Tilt>
+        <EarnCard
+          level={level}
+          goal={goal}
+          charging={charging}
+          minutesLeft={Math.ceil((goalPct - level) * 0.45)}
+          chargeTo={goalPct}
+          client={client}
+          routing={target === "client"}
+          onLevel={setLevel}
+          onToggleCharging={() => {
+            if (charging && target === "client") setTarget("trip");
+            setCharging(!charging);
+            setDriving(true);
+          }}
+          onRoute={() => {
+            setCharging(false);
+            setTarget(target === "client" ? "trip" : "client");
+            setDriving(true);
+          }}
+        />
+      </Tilt>
+      <Tilt>
+        <NavCard
+          target={target}
+          run={run}
+          moving={driving && !charging && !reduce}
+          charging={charging}
+          speedLimit={speedLimit}
+          destination={destination}
+          clientName={client.name}
+          chargeTo={goalPct}
+          minutesLeft={Math.ceil((goalPct - level) * 0.45)}
+          onToggle={() => !charging && setDriving((d) => !d)}
+          onDrive={onDrive}
+          onArrive={onArrive}
+        />
+      </Tilt>
+      <Tilt>
+        <MapCard client={client} />
+      </Tilt>
     </div>
   );
 }

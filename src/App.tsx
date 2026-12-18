@@ -256,11 +256,9 @@ function Calculator() {
     <section id="calc" className="fx-section py-24 lg:py-36 px-5 sm:px-8 lg:px-12">
       <div className="max-w-[1320px] mx-auto">
         <SectionHead eyebrow="Расчёт" line1="Ваш клиент" line2="уже близко" aside="Пока вы читаете это, система ведёт лид от сигнала до оплаты — а заработок растёт." />
-        <div className="fx-card overflow-hidden rounded-[32px] lg:rounded-[40px] bg-[radial-gradient(90%_70%_at_50%_0%,rgba(242,101,34,0.10),transparent_70%)] px-4 py-12 sm:px-8 sm:py-16 flex flex-col items-center">
+        {/* Карточки стоят прямо на фоне страницы — без внешней плашки и без кнопки */}
+        <div className="mt-12 flex justify-center">
           <DriveWidgets />
-          <div className="mt-10">
-            <Cta>Проверить на своей нише</Cta>
-          </div>
         </div>
       </div>
     </section>
