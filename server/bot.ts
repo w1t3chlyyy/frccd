@@ -266,6 +266,60 @@ async function replyForwardedChatId(chatId: number, fwd: any): Promise<void> {
   await notify(chatId, lines.join('\n'));
 }
 
+/* ── отслеживание вступлений/выходов в обязательных каналах/группах ──
+   Обновления chat_member приходят только если бот — админ в чате (для каналов
+   это обязательное условие проверки подписок, для групп — рекомендуемое). */
+
+const MEMBER_STATUSES = ['creator', 'administrator', 'member', 'restricted'];
+
+/** Пользователь вступил/вышел в обязательном канале/группе:
+ *  • вышел/отписался — сбрасываем кэш подписок и присылаем окно подписки;
+ *    пока не подпишется снова, на любое сообщение в боте будет то же окно (гейт ниже),
+ *    а кабинет/программа не пропустят (checkChannelSubs);
+ *  • вступил — сбрасываем кэш, чтобы «Я подписался — проверить» не ответил из кэша. */
+async function handleChatMemberUpdate(cm: any): Promise<void> {
+  const chatId = cm?.chat?.id;
+  const userId = Number(cm?.new_chat_member?.user?.id || 0);
+  if (!chatId || !userId) return;
+  const entry = (await getRequiredChannels()).find((e) => e.chat === String(chatId));
+  if (!entry) return; // чат не входит в обязательные — игнорируем
+  const wasMember = MEMBER_STATUSES.includes(String(cm.old_chat_member?.status || 'left'));
+  const isMember = MEMBER_STATUSES.includes(String(cm.new_chat_member?.status || 'left'));
+  if (wasMember && !isMember) {
+    subsCache.delete(userId);
+    const what = entry.kind === 'group' ? 'группы' : 'канала';
+    const name = entry.title || (entry.chat.startsWith('-') ? '' : '@' + entry.chat);
+    await notify(
+      userId,
+      `⚠️ Вы вышли или отписались от ${what}${name ? ` «${name}»` : ''}.\n\n` +
+        `Доступ к кабинету и боту закрыт, пока вы не подпишетесь снова.\n` +
+        `Подпишитесь кнопкой ниже, затем нажмите «Я подписался — проверить».`,
+      { reply_markup: await subsGateKb('ref', '') },
+    );
+  } else if (!wasMember && isMember) {
+    subsCache.delete(userId);
+  }
+}
+
+/** Бота исключили из обязательного канала/группы — предупреждаем админа:
+ *  без участия бота проверка подписки в этом чате перестанет работать. */
+async function handleMyChatMemberUpdate(mcm: any): Promise<void> {
+  const chatId = mcm?.chat?.id;
+  const now = String(mcm?.new_chat_member?.status || 'left');
+  if (!chatId) return;
+  const entry = (await getRequiredChannels()).find((e) => e.chat === String(chatId));
+  if (!entry) return;
+  if (!MEMBER_STATUSES.includes(now) && config.adminTgId > 0) {
+    const what = entry.kind === 'group' ? 'группу' : 'канал';
+    const name = entry.title || (entry.chat.startsWith('-') ? entry.chat : '@' + entry.chat);
+    await notify(
+      config.adminTgId,
+      `⚠️ Бот больше не участник обязательного ${what} ${name} (статус: ${now}).\n` +
+        `Проверка подписки для него работать не будет — верните бота и выдайте права администратора.`,
+    ).catch(() => {});
+  }
+}
+
 /** URL для кнопки «вступить»: у публичных каналов — t.me/<username>, у закрытых —
  *  ссылка-приглашение из админки (если задана), иначе null (кнопка без ссылки). */
 function channelEntryUrl(e: RequiredChannel): string | null {
@@ -274,15 +328,13 @@ function channelEntryUrl(e: RequiredChannel): string | null {
   return `https://t.me/${e.chat}`;
 }
 
-/** Текст кнопки канала в гейте: название из админки, иначе @username / «Канал <id>». */
+/** Текст кнопки канала в гейте: «Подписаться» (канал) / «Вступить» (группа). */
 function channelEntryLabel(e: RequiredChannel): string {
-  const prefix = e.kind === 'group' ? 'Группа ' : '';
-  if (e.title) return prefix + e.title;
-  if (e.chat.startsWith('-')) return `${prefix}Канал ${e.chat}`;
-  return `${prefix}@${e.chat}`;
+  return e.kind === 'group' ? 'Вступить' : 'Подписаться';
 }
 
-/** Клавиатура гейта: кнопки на каждый канал/группу + «Я подписался — проверить».
+/** Клавиатура гейта: кнопки «Подписаться»/«Вступить» на каждый обязательный чат
+ *  + «Я подписался — проверить».
  *  У закрытых каналов/групп кнопка ведёт на ссылку-приглашение (invite из админки),
  *  если она задана; без ссылки — заглушка sub:nop.
  *  intent 'login' несёт исходный токен входа (вернём его в callback_data), 'ref' — без токена.
@@ -1174,6 +1226,16 @@ export async function handleUpdate(update: any) {
     return;
   }
 
+  // ── Подписки: вступление/выход пользователя в обязательном канале/группе ──
+  if (update?.chat_member) {
+    try { await handleChatMemberUpdate(update.chat_member); } catch (e: any) { console.error('[bot] chat_member', e); }
+    return;
+  }
+  if (update?.my_chat_member) {
+    try { await handleMyChatMemberUpdate(update.my_chat_member); } catch (e: any) { console.error('[bot] my_chat_member', e); }
+    return;
+  }
+
   const incoming = update?.business_message;
   if (incoming) {
     if (incoming.chat?.type === 'private' && incoming.from?.id && String(incoming.from.id) === String(incoming.chat.id)) {
@@ -1273,6 +1335,19 @@ export async function handleUpdate(update: any) {
       await notify(msg.chat.id, `Ошибка: ${e?.message || e}`);
     }
     return;
+  }
+  // Гейт обязательных подписок для обычных пользователей: пока не подписан на все
+  // каналы/группы — на любое сообщение отвечаем одним и тем же окном подписки.
+  // /start исключён: у него свой флоу с правильным intent (ref/login).
+  if (!(config.adminTgId > 0 && msg.from.id === config.adminTgId)) {
+    const txt = typeof msg.text === 'string' ? msg.text.trim().toLowerCase() : '';
+    if (!txt.startsWith('/start')) {
+      const subscribed = await checkChannelSubs(msg.from.id);
+      if (!subscribed) {
+        await sendBotText(msg.chat.id, 'gate', {}, { reply_markup: await subsGateKb('ref', '') });
+        return;
+      }
+    }
   }
   if (!msg.text) return;
 
@@ -1391,7 +1466,7 @@ async function poll() {
   let offset = 0;
   for (;;) {
     try {
-      const r = await tg('getUpdates', { offset, timeout: 30, allowed_updates: ['message', 'callback_query', 'pre_checkout_query', 'business_connection', 'business_message'] }, 40_000);
+      const r = await tg('getUpdates', { offset, timeout: 30, allowed_updates: ['message', 'callback_query', 'pre_checkout_query', 'business_connection', 'business_message', 'chat_member', 'my_chat_member'] }, 40_000);
       if (!r.ok) {
         await sleep(5000);
         continue;
@@ -1440,7 +1515,7 @@ export async function ensureWebhook() {
     const r = await tg('setWebhook', {
       url: `${config.appUrl}/api/bot/webhook`,
       secret_token: config.webhookSecret,
-      allowed_updates: ['message', 'callback_query', 'pre_checkout_query', 'business_connection', 'business_message'],
+      allowed_updates: ['message', 'callback_query', 'pre_checkout_query', 'business_connection', 'business_message', 'chat_member', 'my_chat_member'],
     });
     if (!r.ok) throw new Error(`setWebhook: ${r.description}`);
     await setupMenuButtons();
@@ -1481,7 +1556,7 @@ export async function startBot() {
 
   if (config.botMode === 'webhook') {
     if (!config.webhookSecret) throw new Error('Для webhook-режима задайте TELEGRAM_WEBHOOK_SECRET');
-    const r = await tg('setWebhook', { url: `${config.appUrl}/api/bot/webhook`, secret_token: config.webhookSecret, allowed_updates: ['message', 'callback_query', 'pre_checkout_query', 'business_connection', 'business_message'] });
+    const r = await tg('setWebhook', { url: `${config.appUrl}/api/bot/webhook`, secret_token: config.webhookSecret, allowed_updates: ['message', 'callback_query', 'pre_checkout_query', 'business_connection', 'business_message', 'chat_member', 'my_chat_member'] });
     if (!r.ok) throw new Error(`setWebhook: ${r.description}`);
     webhookEnsured = true;
   } else {

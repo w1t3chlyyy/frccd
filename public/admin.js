@@ -462,9 +462,13 @@
           if (info.type === 'group') en.kind = 'group';
           else if (info.type === 'channel') en.kind = 'channel';
           else if (info.type === 'supergroup') en.kind = info.username ? 'channel' : 'private';
+          // Обновляем строку точечно, БЕЗ renderChannels(): после перерисовки
+          // узел status отрывается от документа и текст не виден.
           var sel = row.querySelector('.ch-kind'); if (sel) sel.value = en.kind;
-          if (info.username) en.chat = info.username.replace(/^@/, '');
-          renderChannels();
+          if (info.username) {
+            en.chat = info.username.replace(/^@/, '');
+            var inp = row.querySelector('.ch-in'); if (inp) inp.value = en.chat;
+          }
           status.innerHTML = esc(info.title || id) + (info.username ? ' · ' + esc(info.username) : '') +
             ' · тип: ' + esc(info.type || '?') +
             (info.botIsAdmin ? ' · <span style="color:var(--accent)">✓ бот-админ</span>' : ' · <span style="color:var(--danger)">✗ бот не админ / не участник</span>');
@@ -491,13 +495,19 @@
         };
       })
       .filter(function (en) { return en.chat; });
+    if (!list.length) { toast('Добавьте хотя бы один канал или ID', true); return; }
     var b = this; b.disabled = true;
     try {
       var data = await api('/channels', { channels: list });
-      CHANNELS = (data.channels || []).map(toEntry);
+      var saved = data.channels || [];
+      CHANNELS = saved.map(toEntry);
       if (!CHANNELS.length) CHANNELS = [newCh()];
       renderChannels();
-      toast('Каналы сохранены: ' + data.channels.length);
+      if (saved.length < list.length) {
+        toast('Сохранено ' + saved.length + ' из ' + list.length + ' — записи без числового ID/@username и дубли отброшены', true);
+      } else {
+        toast('Каналы сохранены: ' + saved.length);
+      }
     } catch (err) { toast(err.message, true); }
     finally { b.disabled = false; }
   });

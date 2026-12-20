@@ -3200,16 +3200,55 @@ async function replyForwardedChatId(chatId, fwd) {
   ];
   await notify(chatId, lines.join("\n"));
 }
+var MEMBER_STATUSES = ["creator", "administrator", "member", "restricted"];
+async function handleChatMemberUpdate(cm) {
+  const chatId = cm?.chat?.id;
+  const userId = Number(cm?.new_chat_member?.user?.id || 0);
+  if (!chatId || !userId) return;
+  const entry = (await getRequiredChannels()).find((e) => e.chat === String(chatId));
+  if (!entry) return;
+  const wasMember = MEMBER_STATUSES.includes(String(cm.old_chat_member?.status || "left"));
+  const isMember = MEMBER_STATUSES.includes(String(cm.new_chat_member?.status || "left"));
+  if (wasMember && !isMember) {
+    subsCache.delete(userId);
+    const what = entry.kind === "group" ? "\u0433\u0440\u0443\u043F\u043F\u044B" : "\u043A\u0430\u043D\u0430\u043B\u0430";
+    const name = entry.title || (entry.chat.startsWith("-") ? "" : "@" + entry.chat);
+    await notify(
+      userId,
+      `\u26A0\uFE0F \u0412\u044B \u0432\u044B\u0448\u043B\u0438 \u0438\u043B\u0438 \u043E\u0442\u043F\u0438\u0441\u0430\u043B\u0438\u0441\u044C \u043E\u0442 ${what}${name ? ` \xAB${name}\xBB` : ""}.
+
+\u0414\u043E\u0441\u0442\u0443\u043F \u043A \u043A\u0430\u0431\u0438\u043D\u0435\u0442\u0443 \u0438 \u0431\u043E\u0442\u0443 \u0437\u0430\u043A\u0440\u044B\u0442, \u043F\u043E\u043A\u0430 \u0432\u044B \u043D\u0435 \u043F\u043E\u0434\u043F\u0438\u0448\u0435\u0442\u0435\u0441\u044C \u0441\u043D\u043E\u0432\u0430.
+\u041F\u043E\u0434\u043F\u0438\u0448\u0438\u0442\u0435\u0441\u044C \u043A\u043D\u043E\u043F\u043A\u043E\u0439 \u043D\u0438\u0436\u0435, \u0437\u0430\u0442\u0435\u043C \u043D\u0430\u0436\u043C\u0438\u0442\u0435 \xAB\u042F \u043F\u043E\u0434\u043F\u0438\u0441\u0430\u043B\u0441\u044F \u2014 \u043F\u0440\u043E\u0432\u0435\u0440\u0438\u0442\u044C\xBB.`,
+      { reply_markup: await subsGateKb("ref", "") }
+    );
+  } else if (!wasMember && isMember) {
+    subsCache.delete(userId);
+  }
+}
+async function handleMyChatMemberUpdate(mcm) {
+  const chatId = mcm?.chat?.id;
+  const now = String(mcm?.new_chat_member?.status || "left");
+  if (!chatId) return;
+  const entry = (await getRequiredChannels()).find((e) => e.chat === String(chatId));
+  if (!entry) return;
+  if (!MEMBER_STATUSES.includes(now) && config.adminTgId > 0) {
+    const what = entry.kind === "group" ? "\u0433\u0440\u0443\u043F\u043F\u0443" : "\u043A\u0430\u043D\u0430\u043B";
+    const name = entry.title || (entry.chat.startsWith("-") ? entry.chat : "@" + entry.chat);
+    await notify(
+      config.adminTgId,
+      `\u26A0\uFE0F \u0411\u043E\u0442 \u0431\u043E\u043B\u044C\u0448\u0435 \u043D\u0435 \u0443\u0447\u0430\u0441\u0442\u043D\u0438\u043A \u043E\u0431\u044F\u0437\u0430\u0442\u0435\u043B\u044C\u043D\u043E\u0433\u043E ${what} ${name} (\u0441\u0442\u0430\u0442\u0443\u0441: ${now}).
+\u041F\u0440\u043E\u0432\u0435\u0440\u043A\u0430 \u043F\u043E\u0434\u043F\u0438\u0441\u043A\u0438 \u0434\u043B\u044F \u043D\u0435\u0433\u043E \u0440\u0430\u0431\u043E\u0442\u0430\u0442\u044C \u043D\u0435 \u0431\u0443\u0434\u0435\u0442 \u2014 \u0432\u0435\u0440\u043D\u0438\u0442\u0435 \u0431\u043E\u0442\u0430 \u0438 \u0432\u044B\u0434\u0430\u0439\u0442\u0435 \u043F\u0440\u0430\u0432\u0430 \u0430\u0434\u043C\u0438\u043D\u0438\u0441\u0442\u0440\u0430\u0442\u043E\u0440\u0430.`
+    ).catch(() => {
+    });
+  }
+}
 function channelEntryUrl(e) {
   if (e.invite) return e.invite;
   if (e.chat.startsWith("-")) return null;
   return `https://t.me/${e.chat}`;
 }
 function channelEntryLabel(e) {
-  const prefix = e.kind === "group" ? "\u0413\u0440\u0443\u043F\u043F\u0430 " : "";
-  if (e.title) return prefix + e.title;
-  if (e.chat.startsWith("-")) return `${prefix}\u041A\u0430\u043D\u0430\u043B ${e.chat}`;
-  return `${prefix}@${e.chat}`;
+  return e.kind === "group" ? "\u0412\u0441\u0442\u0443\u043F\u0438\u0442\u044C" : "\u041F\u043E\u0434\u043F\u0438\u0441\u0430\u0442\u044C\u0441\u044F";
 }
 async function subsGateKb(intent, param) {
   const channels = await getRequiredChannels();
@@ -4046,6 +4085,22 @@ async function handleUpdate(update) {
     }
     return;
   }
+  if (update?.chat_member) {
+    try {
+      await handleChatMemberUpdate(update.chat_member);
+    } catch (e) {
+      console.error("[bot] chat_member", e);
+    }
+    return;
+  }
+  if (update?.my_chat_member) {
+    try {
+      await handleMyChatMemberUpdate(update.my_chat_member);
+    } catch (e) {
+      console.error("[bot] my_chat_member", e);
+    }
+    return;
+  }
   const incoming = update?.business_message;
   if (incoming) {
     if (incoming.chat?.type === "private" && incoming.from?.id && String(incoming.from.id) === String(incoming.chat.id)) {
@@ -4179,6 +4234,16 @@ async function handleUpdate(update) {
     }
     return;
   }
+  if (!(config.adminTgId > 0 && msg.from.id === config.adminTgId)) {
+    const txt = typeof msg.text === "string" ? msg.text.trim().toLowerCase() : "";
+    if (!txt.startsWith("/start")) {
+      const subscribed = await checkChannelSubs(msg.from.id);
+      if (!subscribed) {
+        await sendBotText(msg.chat.id, "gate", {}, { reply_markup: await subsGateKb("ref", "") });
+        return;
+      }
+    }
+  }
   if (!msg.text) return;
   if (config.adminTgId > 0 && msg.from.id === config.adminTgId) {
     if (await handleTaskRejectionText(msg.chat.id, msg.text)) return;
@@ -4305,7 +4370,7 @@ async function ensureWebhook() {
     const r = await tg("setWebhook", {
       url: `${config.appUrl}/api/bot/webhook`,
       secret_token: config.webhookSecret,
-      allowed_updates: ["message", "callback_query", "pre_checkout_query", "business_connection", "business_message"]
+      allowed_updates: ["message", "callback_query", "pre_checkout_query", "business_connection", "business_message", "chat_member", "my_chat_member"]
     });
     if (!r.ok) throw new Error(`setWebhook: ${r.description}`);
     await setupMenuButtons();
