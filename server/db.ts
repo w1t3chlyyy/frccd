@@ -1378,6 +1378,9 @@ export function parseChannelInput(s: string): RequiredChannel {
   let v = String(s || '').trim();
   const entry: RequiredChannel = { chat: '', kind: 'channel', title: '', invite: '' };
   if (!v) return entry;
+  // tg://join?invite=<hash> → https://t.me/+<hash>
+  const tgj = v.match(/^tg:\/\/join\?invite=([\w-]+)/i);
+  if (tgj) { entry.invite = 'https://t.me/+' + tgj[1]; entry.kind = 'private'; return entry; }
   // Ссылки: https://t.me/…, t.me/…
   const m = v.match(/^(?:https?:\/\/)?t\.me\/(.+)$/i);
   if (m) {
@@ -1388,6 +1391,9 @@ export function parseChannelInput(s: string): RequiredChannel {
       if (mm) { entry.chat = '-100' + mm[1]; entry.kind = 'private'; }
       return entry;
     }
+    // Старый формат ссылки-приглашения: t.me/joinchat/<hash>
+    const jc = m[1].match(/^joinchat\/([\w-]+)/i);
+    if (jc) { entry.invite = 'https://t.me/+' + jc[1]; entry.kind = 'private'; return entry; }
     if (/^\+/.test(m[1])) {
       // Ссылка-приглашение t.me/+<hash>: ID узнать нельзя — сохраняем как invite,
       // chat дополнит админ числовым ID (или бот после добавления).
@@ -1428,8 +1434,10 @@ function normalizeChannelEntries(raw: unknown): RequiredChannel[] {
     if (!e.chat) continue;
     if (seen.has(e.chat)) continue;
     seen.add(e.chat);
-    // Ссылка-приглашение имеет смысл только для закрытых каналов/групп
-    if (e.kind === 'channel') e.invite = '';
+    // Ссылка-приглашение: только настоящие join-ссылки (t.me/+… / joinchat). Ссылки t.me/c/… открываются
+    // лишь участникам, у публичных чатов приглашение не нужно.
+    e.invite = parseChannelInput(e.invite).invite;
+    if (e.kind === 'channel' && !e.chat.startsWith('-')) e.invite = '';
     out.push(e);
   }
   return out;
@@ -1439,18 +1447,19 @@ function normalizeChannelEntries(raw: unknown): RequiredChannel[] {
 export async function getRequiredChannels(): Promise<RequiredChannel[]> {
   if (_channelsCache && Date.now() - _channelsCache.at < CHANNELS_TTL) return _channelsCache.list;
   let list: RequiredChannel[] = [];
+  let storedInDb = false; // запись есть в БД (в т.ч. пустой список — админ сознательно всё отключил)
   if (useSupabase) {
     try {
       const r = await sb().from('app_settings').select('value').eq('key', 'required_channels').maybeSingle();
-      if (!r.error && r.data?.value) {
+      if (!r.error && r.data?.value != null) {
         const v = typeof r.data.value === 'string' ? JSON.parse(r.data.value) : r.data.value;
-        list = normalizeChannelEntries(v);
+        if (Array.isArray(v)) { list = normalizeChannelEntries(v); storedInDb = true; }
       }
     } catch {
       /* таблицы/ключа может не быть — fallback к env */
     }
   }
-  if (!list.length) list = normalizeChannelEntries(config.requiredChannels.slice());
+  if (!storedInDb && !list.length) list = normalizeChannelEntries(config.requiredChannels.slice());
   _channelsCache = { at: Date.now(), list };
   return list;
 }
@@ -1458,6 +1467,21 @@ export async function getRequiredChannels(): Promise<RequiredChannel[]> {
 /** Идентификаторы (chat) для проверки подписок — то, что уходит в getChatMember. */
 export async function getRequiredChatIds(): Promise<string[]> {
   return (await getRequiredChannels()).map((c) => c.chat).filter(Boolean);
+}
+
+/** Найти запись по чату из апдейта Telegram: совпадение по числовому ID или по @username. */
+export async function findRequiredChannel(chat: { id?: number | string; username?: string } | null | undefined): Promise<RequiredChannel | undefined> {
+  if (!chat) return undefined;
+  const id = String(chat.id ?? '');
+  const un = String(chat.username || '').replace(/^@/, '').toLowerCase();
+  return (await getRequiredChannels()).find((e) => e.chat === id || (!!un && e.chat.toLowerCase() === un));
+}
+
+/** Группа стала супергруппой (ID сменился): заменяем старый ID на новый в сохранённом списке. */
+export async function migrateRequiredChannel(oldChat: string, newChat: string): Promise<void> {
+  const list = await getRequiredChannels();
+  if (!list.some((e) => e.chat === oldChat)) return;
+  await setRequiredChannels(list.map((e) => (e.chat === oldChat ? { ...e, chat: newChat } : e)));
 }
 
 /** Сохранить список обязательных каналов из админки. Возвращает нормализованный список. */

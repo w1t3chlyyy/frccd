@@ -1,7 +1,7 @@
 import { Router, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
 import { config, loadTokenPacks, type Plan, type PromoCode } from './config.ts';
 import { isAdminInitData } from './webapp.ts';
-import { sendBotText, resolveChannel, tg } from './bot.ts';
+import { sendBotText, resolveChannel, ensureInviteLink, tg } from './bot.ts';
 import { botTextsList, saveBotText, BOT_TEXTS } from './botTexts.ts';
 import { adminTopUpStars, giftInfo, giftEligible, maybeSendGift } from './gifts.ts';
 import {
@@ -229,8 +229,30 @@ adminRouter.post('/channels', h(async (req, res) => {
   const raw = req.body?.channels;
   // Элементы — объекты { chat, kind, title, invite } из админки (или строки — старый формат/env).
   if (!Array.isArray(raw)) return void res.status(400).json({ error: 'bad_channels', message: 'Ожидается массив каналов (@username, числовой ID -100… или ссылка t.me).' });
-  const clean = await setRequiredChannels(raw);
-  res.json({ channels: clean });
+  let clean = await setRequiredChannels(raw);
+  // Дополняем записи: числовой ID/название из Telegram и ссылка-приглашение для закрытых чатов.
+  let changed = false;
+  const warnings: string[] = [];
+  clean = await Promise.all(clean.map(async (e) => {
+    const out = { ...e };
+    try {
+      const info = await resolveChannel(e.chat);
+      if (info.ok) {
+        if (!out.title && info.title) { out.title = info.title; changed = true; }
+        if (info.type === 'supergroup' || info.type === 'group') { if (out.kind === 'channel' && !info.username) { out.kind = 'group'; changed = true; } }
+        if (!info.botIsAdmin) warnings.push(`${out.title || out.chat}: бот не админ — подписку проверить нельзя`);
+        if (!info.username && !out.invite && info.canInvite) {
+          const link = await ensureInviteLink(out.chat);
+          if (link) { out.invite = link; changed = true; }
+        }
+      } else {
+        warnings.push(`${out.title || out.chat}: ${info.error || 'не найден'}`);
+      }
+    } catch { /* сеть/TG недоступны — сохраняем как есть */ }
+    return out;
+  }));
+  if (changed) clean = await setRequiredChannels(clean);
+  res.json({ channels: clean, warnings });
 }));
 
 adminRouter.post('/channels/check', h(async (req, res) => {

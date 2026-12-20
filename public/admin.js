@@ -421,12 +421,14 @@
     else if (e.target.classList.contains('ch-title')) en.title = e.target.value;
     else if (e.target.classList.contains('ch-invite')) {
       en.invite = e.target.value;
-      // t.me/c/<id>/<msg> → сразу подставляем числовой ID -100<id>
+      // t.me/c/<id>/<msg> → числовой ID -100<id>; сама ссылка не приглашение (открывается только участникам)
       var m = en.invite.match(/t\.me\/c\/(\d+)/i);
-      if (m && !en.chat.trim()) {
-        en.chat = '-100' + m[1]; en.kind = 'private';
-        var inp = row.querySelector('.ch-in'); if (inp) inp.value = en.chat;
-        var sel = row.querySelector('.ch-kind'); if (sel) sel.value = 'private';
+      if (m) {
+        if (!en.chat.trim()) en.chat = '-100' + m[1];
+        en.kind = en.kind === 'group' ? 'group' : 'private';
+        en.invite = ''; e.target.value = '';
+        var inp1 = row.querySelector('.ch-in'); if (inp1) inp1.value = en.chat;
+        var sel = row.querySelector('.ch-kind'); if (sel) sel.value = en.kind;
       }
     }
   });
@@ -459,9 +461,10 @@
         if (info.ok) {
           // Уточняем тип по ответу Telegram: channel → канал, supergroup → закрытый канал,
           // group → группа (публичный супергрупп с @username считаем каналом).
-          if (info.type === 'group') en.kind = 'group';
-          else if (info.type === 'channel') en.kind = 'channel';
-          else if (info.type === 'supergroup') en.kind = info.username ? 'channel' : 'private';
+          // channel: публичный → «канал», без @username → «закрытый канал»; группы/супергруппы → «группа».
+          if (info.type === 'group' || info.type === 'supergroup') en.kind = 'group';
+          else if (info.type === 'channel') en.kind = info.username ? 'channel' : 'private';
+          if (info.id && /^-?\d+$/.test(info.id) && !info.username) { en.chat = info.id; var inp0 = row.querySelector('.ch-in'); if (inp0) inp0.value = en.chat; }
           // Обновляем строку точечно, БЕЗ renderChannels(): после перерисовки
           // узел status отрывается от документа и текст не виден.
           var sel = row.querySelector('.ch-kind'); if (sel) sel.value = en.kind;
@@ -495,7 +498,7 @@
         };
       })
       .filter(function (en) { return en.chat; });
-    if (!list.length) { toast('Добавьте хотя бы один канал или ID', true); return; }
+    if (!list.length && !confirm('Список пуст: обязательные подписки будут отключены. Сохранить?')) return;
     var b = this; b.disabled = true;
     try {
       var data = await api('/channels', { channels: list });
@@ -503,7 +506,9 @@
       CHANNELS = saved.map(toEntry);
       if (!CHANNELS.length) CHANNELS = [newCh()];
       renderChannels();
-      if (saved.length < list.length) {
+      if (data.warnings && data.warnings.length) {
+        toast('Сохранено, но: ' + data.warnings.join('; '), true);
+      } else if (saved.length < list.length) {
         toast('Сохранено ' + saved.length + ' из ' + list.length + ' — записи без числового ID/@username и дубли отброшены', true);
       } else {
         toast('Каналы сохранены: ' + saved.length);
