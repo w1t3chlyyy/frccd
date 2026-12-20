@@ -7,7 +7,7 @@ import { adminTopUpStars, giftInfo, giftEligible, maybeSendGift } from './gifts.
 import {
   listPotokAccess, setPotokAccess, extendSubscription, findUser, getUser, getPlans, getPromocodes, savePromoCode, deletePromoCode, togglePromoCode,
   getTraining, addLesson, updateLesson, deleteLesson, aiTokensGet, aiTokensAdd, refundBudgetWindow,
-  listRecentUsers, resetPlans, setSubscription, adminGrantAtomic, updatePlan, getRequiredChannels, setRequiredChannels, broadcastAudienceCount, broadcastSummary, listAdminTasks, createTask, setTaskActive, type User,
+  listRecentUsers, resetPlans, setSubscription, adminGrantAtomic, updatePlan, getRequiredChannels, setRequiredChannels, parseChannelInput, broadcastAudienceCount, broadcastSummary, listAdminTasks, createTask, setTaskActive, type User,
 } from './db.ts';
 
 /**
@@ -227,15 +227,25 @@ adminRouter.get('/channels', h(async (_req, res) => {
 
 adminRouter.post('/channels', h(async (req, res) => {
   const raw = req.body?.channels;
-  if (!Array.isArray(raw)) return void res.status(400).json({ error: 'bad_channels', message: 'Ожидается массив строк.' });
-  const clean = await setRequiredChannels(raw.map((s: unknown) => String(s)));
+  // Элементы — объекты { chat, kind, title, invite } из админки (или строки — старый формат/env).
+  if (!Array.isArray(raw)) return void res.status(400).json({ error: 'bad_channels', message: 'Ожидается массив каналов (@username, числовой ID -100… или ссылка t.me).' });
+  const clean = await setRequiredChannels(raw);
   res.json({ channels: clean });
 }));
 
 adminRouter.post('/channels/check', h(async (req, res) => {
-  const id = String(req.body?.id || '').trim();
-  if (!id) return void res.status(400).json({ error: 'bad_id', message: 'Укажите @username или ID канала.' });
-  const info = await resolveChannel(id);
+  const raw = String(req.body?.id || '').trim();
+  if (!raw) return void res.status(400).json({ error: 'bad_id', message: 'Укажите @username, ID (-100…) или ссылку t.me/c/….' });
+  const parsed = parseChannelInput(raw);
+  if (!parsed.chat && parsed.invite) {
+    // Ссылку-приглашение t.me/+<hash> через getChat не разрешить — у неё нет ID.
+    return void res.status(400).json({
+      error: 'invite_only',
+      message: 'По ссылке t.me/+… Telegram не отдаёт ID чата. Перешлите любое сообщение из канала/группы боту — он ответит числовым ID; ссылку-приглашение укажите отдельным полем.',
+    });
+  }
+  if (!parsed.chat) return void res.status(400).json({ error: 'bad_id', message: 'Не удалось разобрать канал: укажите @username, ID (-100…) или ссылку t.me/c/….' });
+  const info = await resolveChannel(parsed.chat);
   res.json(info);
 }));
 

@@ -3,7 +3,7 @@ import { config, loadTokenPacks } from './config.ts';
 import {
   bindLoginToken, createLoginToken, upsertTgUser, findUser, getUser, extendSubscription, setSubscription, listRecentUsers, isSubscribed, isAdminTg,
   setBusinessConnection, clearBusinessConnection, recordBusinessIncoming,
-  getPlans, updatePlan, resetPlans, getTraining, addLesson, updateLesson, deleteLesson, getRequiredChannels,
+  getPlans, updatePlan, resetPlans, getTraining, addLesson, updateLesson, deleteLesson, getRequiredChannels, getRequiredChatIds, type RequiredChannel,
   aiTokensGet, aiTokensAdd, refundBudgetWindow, settingsGet, settingsSet, manualPaidGrant, adminGrantAtomic, giftRetryFailed, type User,
 } from './db.ts';
 import { onStarsPaid, onOwnerHeartPaid, OWNER_HEART_PAYLOAD, giftEligible, maybeSendGift } from './gifts.ts';
@@ -193,16 +193,16 @@ export async function resolveChannel(ch: string): Promise<{
 const subsCache = new Map<number, { at: number; ok: boolean }>();
 const SUBS_TTL = 60_000;
 
-/** true — пользователь подписан на все обязательные каналы (или каналы не заданы / это админ).
+/** true — пользователь подписан на все обязательные каналы/группы (или список пуст / это админ).
  *  Экспортируется: cabinet и программа тоже проверяют подписки на каждом действии.
- *  Список каналов берётся из БД (getRequiredChannels) — редактируется из админки.
+ *  Список берётся из БД (getRequiredChatIds) — редактируется из админки.
  *  Важно: tg() НЕ бросает исключение при ошибке API (возвращает {ok:false}) — ошибка
  *  «бот не админ в канале / канал не найден» не приравнивается к «не подписан»,
  *  иначе один непроверяемый канал навсегда блокирует всех пользователей. */
 export async function checkChannelSubs(tgId: number | null): Promise<boolean> {
   // Аккаунт без Telegram (вход по email-коду) проверять нечем — не блокируем.
   if (tgId == null) return true;
-  const channels = await getRequiredChannels();
+  const channels = await getRequiredChatIds();
   if (!channels.length) return true;
   if (config.adminTgId > 0 && tgId === config.adminTgId) return true;
   const c = subsCache.get(tgId);
@@ -240,16 +240,58 @@ export function invalidateSubsCache(tgId: number): void {
   subsCache.delete(tgId);
 }
 
-const channelUrl = (ch: string) => (ch.startsWith('-') ? null : `https://t.me/${ch}`);
+/** Админ переслал сообщение из канала/группы — отвечаем числовым ID, названием и типом.
+ *  Так в админку можно добавлять закрытые каналы и группы, у которых нет @username:
+ *  ID потом вставляется в поле канала (а ссылку-приглашение — в поле «Ссылка-приглашение»). */
+async function replyForwardedChatId(chatId: number, fwd: any): Promise<void> {
+  const type = String(fwd.type || '');
+  const id = String(fwd.id ?? '');
+  const kindLabel =
+    type === 'channel' ? 'канал' :
+    type === 'supergroup' ? 'супергруппа (закрытый канал или большая группа)' :
+    type === 'group' ? 'группа' : (type || 'неизвестно');
+  const isPrivateChat = !fwd.username;
+  const lines = [
+    '🆔 Идентификатор чата (скопируйте в админку → Каналы):',
+    id,
+    '',
+    `Название: ${fwd.title || '—'}`,
+    `Тип: ${kindLabel}`,
+    isPrivateChat
+      ? 'Юзернейма нет — закрытый канал/группа: добавьте в админке по этому ID, а пользователям отправьте ссылку-приглашение (укажите её в поле «Ссылка-приглашение»).'
+      : `Публичный: можно добавить как @${fwd.username}.`,
+    '',
+    'Не забудьте добавить бота администратором в этот чат — иначе проверка подписки не сработает.',
+  ];
+  await notify(chatId, lines.join('\n'));
+}
 
-/** Клавиатура гейта: кнопки на каждый канал + «Я подписался — проверить».
+/** URL для кнопки «вступить»: у публичных каналов — t.me/<username>, у закрытых —
+ *  ссылка-приглашение из админки (если задана), иначе null (кнопка без ссылки). */
+function channelEntryUrl(e: RequiredChannel): string | null {
+  if (e.invite) return e.invite;
+  if (e.chat.startsWith('-')) return null;
+  return `https://t.me/${e.chat}`;
+}
+
+/** Текст кнопки канала в гейте: название из админки, иначе @username / «Канал <id>». */
+function channelEntryLabel(e: RequiredChannel): string {
+  const prefix = e.kind === 'group' ? 'Группа ' : '';
+  if (e.title) return prefix + e.title;
+  if (e.chat.startsWith('-')) return `${prefix}Канал ${e.chat}`;
+  return `${prefix}@${e.chat}`;
+}
+
+/** Клавиатура гейта: кнопки на каждый канал/группу + «Я подписался — проверить».
+ *  У закрытых каналов/групп кнопка ведёт на ссылку-приглашение (invite из админки),
+ *  если она задана; без ссылки — заглушка sub:nop.
  *  intent 'login' несёт исходный токен входа (вернём его в callback_data), 'ref' — без токена.
  *  Async: список каналов читается из БД. */
 async function subsGateKb(intent: 'ref' | 'login', param: string) {
   const channels = await getRequiredChannels();
-  const rows: { text: string; url?: string; callback_data?: string }[][] = channels.map((ch) => {
-    const url = channelUrl(ch);
-    const text = ch.startsWith('-') ? `Канал ${ch}` : `@${ch}`;
+  const rows: { text: string; url?: string; callback_data?: string }[][] = channels.map((e) => {
+    const url = channelEntryUrl(e);
+    const text = channelEntryLabel(e);
     return url ? [{ text, url }] : [{ text, callback_data: 'sub:nop' }];
   });
   const cb = intent === 'login' ? `sub:check:lt:${param}` : 'sub:check:ref';
@@ -258,7 +300,7 @@ async function subsGateKb(intent: 'ref' | 'login', param: string) {
 }
 
 const SUBS_GATE_TEXT =
-  'Чтобы продолжить, подпишитесь на все каналы ниже — так вы получаете обновления и важные новости сервиса.\n\n' +
+  'Чтобы продолжить, подпишитесь на все каналы/группы ниже — так вы получаете обновления и важные новости сервиса.\n\n' +
   'После подписки нажмите «Я подписался — проверить».';
 
 /** Завершение старт-флоу после прохождения подписок.
@@ -1222,6 +1264,15 @@ export async function handleUpdate(update: any) {
       await notify(msg.chat.id, `Не удалось сохранить отзыв: ${e?.message || e}`);
       return;
     }
+  }
+  // Закрытые каналы/группы без @username: админ пересылает из чата любое сообщение (даже
+  // медиа — до проверки текста) — бот отвечает числовым ID для вставки в админку.
+  if (config.adminTgId > 0 && msg.from.id === config.adminTgId && msg.forward_from_chat) {
+    try { await replyForwardedChatId(msg.chat.id, msg.forward_from_chat); } catch (e: any) {
+      console.error('[bot] forwarded chat id', e);
+      await notify(msg.chat.id, `Ошибка: ${e?.message || e}`);
+    }
+    return;
   }
   if (!msg.text) return;
 

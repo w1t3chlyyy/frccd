@@ -361,50 +361,113 @@
     }
   });
 
-  /* ── каналы ── */
+  /* ── каналы и группы (публичные, закрытые, группы) ── */
   var CHANNELS = [];
+  var KIND_OPTIONS = [
+    ['channel', 'Канал'],
+    ['private', 'Закрытый канал'],
+    ['group', 'Группа'],
+  ];
+  function newCh() { return { chat: '', kind: 'channel', title: '', invite: '' }; }
+  function toEntry(raw) {
+    if (raw && typeof raw === 'object') {
+      return {
+        chat: String(raw.chat || ''),
+        kind: (raw.kind === 'group' || raw.kind === 'private') ? raw.kind : 'channel',
+        title: String(raw.title || ''),
+        invite: String(raw.invite || ''),
+      };
+    }
+    var s = String(raw || '').trim();
+    var e = newCh();
+    var m = s.match(/t\.me\/c\/(\d+)/i);
+    if (m) { e.chat = '-100' + m[1]; e.kind = 'private'; return e; }
+    if (/^-\d+$/.test(s)) { e.chat = s; e.kind = /^-100\d+$/.test(s) ? 'private' : 'group'; return e; }
+    e.chat = s.replace(/^@/, '');
+    return e;
+  }
   async function loadChannels() {
     var data = await api('/channels');
-    CHANNELS = (data.channels || []).slice();
-    if (!CHANNELS.length) CHANNELS = [''];
+    CHANNELS = (data.channels || []).map(toEntry);
+    if (!CHANNELS.length) CHANNELS = [newCh()];
     renderChannels();
+  }
+  function kindSelect(e, i) {
+    return '<select class="ch-kind" data-i="' + i + '" style="flex:0 0 auto">' +
+      KIND_OPTIONS.map(function (o) {
+        return '<option value="' + o[0] + '"' + (e.kind === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+      }).join('') + '</select>';
   }
   function renderChannels() {
     var box = document.getElementById('ch-list');
-    box.innerHTML = CHANNELS.map(function (ch, i) {
-      return '<div class="row ch-row" data-i="' + i + '" style="align-items:flex-start;margin-bottom:6px">' +
-        '<input class="ch-in" value="' + esc(ch) + '" placeholder="@username или -100…">' +
+    box.innerHTML = CHANNELS.map(function (e, i) {
+      return '<div class="ch-row" data-i="' + i + '" style="margin-bottom:8px">' +
+        '<div class="row" style="align-items:flex-start;margin-bottom:4px">' +
+        kindSelect(e, i) +
+        '<input class="ch-in" value="' + esc(e.chat) + '" placeholder="@username, -100… или t.me/c/…">' +
         '<button class="btn sm ch-check" data-act="check">Проверить</button>' +
         '<button class="btn danger sm ch-del" data-act="del" style="flex:0 0 auto">×</button></div>' +
-        '<div class="ch-status" style="font-size:12px;color:var(--muted);margin:-2px 0 10px"></div>';
+        '<div class="row" style="align-items:flex-start;margin-bottom:2px">' +
+        '<input class="ch-title" value="' + esc(e.title) + '" placeholder="Название (необязательно, для кнопки в боте)">' +
+        '<input class="ch-invite" value="' + esc(e.invite) + '" placeholder="Ссылка-приглашение t.me/+… (для закрытых)"></div>' +
+        '<div class="ch-status" style="font-size:12px;color:var(--muted);margin:-2px 0 10px"></div></div>';
     }).join('');
   }
   document.getElementById('ch-list').addEventListener('input', function (e) {
     var row = e.target.closest('.ch-row'); if (!row) return;
     var i = Number(row.getAttribute('data-i'));
-    CHANNELS[i] = e.target.value;
+    var en = CHANNELS[i]; if (!en) return;
+    if (e.target.classList.contains('ch-in')) en.chat = e.target.value;
+    else if (e.target.classList.contains('ch-title')) en.title = e.target.value;
+    else if (e.target.classList.contains('ch-invite')) {
+      en.invite = e.target.value;
+      // t.me/c/<id>/<msg> → сразу подставляем числовой ID -100<id>
+      var m = en.invite.match(/t\.me\/c\/(\d+)/i);
+      if (m && !en.chat.trim()) {
+        en.chat = '-100' + m[1]; en.kind = 'private';
+        var inp = row.querySelector('.ch-in'); if (inp) inp.value = en.chat;
+        var sel = row.querySelector('.ch-kind'); if (sel) sel.value = 'private';
+      }
+    }
+  });
+  document.getElementById('ch-list').addEventListener('change', function (e) {
+    var row = e.target.closest('.ch-row'); if (!row) return;
+    var i = Number(row.getAttribute('data-i'));
+    if (e.target.classList.contains('ch-kind') && CHANNELS[i]) CHANNELS[i].kind = e.target.value;
   });
   document.getElementById('ch-list').addEventListener('click', async function (e) {
     var b = e.target.closest('[data-act]'); if (!b) return;
     var row = b.closest('.ch-row'); if (!row) return;
     var i = Number(row.getAttribute('data-i'));
-    var status = row.nextElementSibling;
+    var status = row.querySelector('.ch-status');
     if (b.dataset.act === 'del') {
       CHANNELS.splice(i, 1);
-      if (!CHANNELS.length) CHANNELS = [''];
+      if (!CHANNELS.length) CHANNELS = [newCh()];
       renderChannels();
       return;
     }
     if (b.dataset.act === 'check') {
-      var id = (row.querySelector('.ch-in').value || '').trim();
-      if (!id) { toast('Введите канал', true); return; }
+      var en = CHANNELS[i] || newCh();
+      var id = (en.chat || '').trim();
+      if (!id) {
+        toast(en.invite.trim() ? 'Ссылку t.me/+… проверить нельзя — перешлите сообщение из канала/группы боту и укажите его числовой ID' : 'Введите канал или ID', true);
+        return;
+      }
       b.disabled = true; status.textContent = 'Проверяем…';
       try {
         var info = await api('/channels/check', { id: id });
         if (info.ok) {
+          // Уточняем тип по ответу Telegram: channel → канал, supergroup → закрытый канал,
+          // group → группа (публичный супергрупп с @username считаем каналом).
+          if (info.type === 'group') en.kind = 'group';
+          else if (info.type === 'channel') en.kind = 'channel';
+          else if (info.type === 'supergroup') en.kind = info.username ? 'channel' : 'private';
+          var sel = row.querySelector('.ch-kind'); if (sel) sel.value = en.kind;
+          if (info.username) en.chat = info.username.replace(/^@/, '');
+          renderChannels();
           status.innerHTML = esc(info.title || id) + (info.username ? ' · ' + esc(info.username) : '') +
             ' · тип: ' + esc(info.type || '?') +
-            (info.botIsAdmin ? ' · <span style="color:var(--accent)">✓ бот-админ</span>' : ' · <span style="color:var(--danger)">✗ бот не админ</span>');
+            (info.botIsAdmin ? ' · <span style="color:var(--accent)">✓ бот-админ</span>' : ' · <span style="color:var(--danger)">✗ бот не админ / не участник</span>');
         } else {
           status.innerHTML = '<span style="color:var(--danger)">✗ ' + esc(info.error || 'не найден') + '</span>';
         }
@@ -413,16 +476,26 @@
     }
   });
   document.getElementById('ch-add').addEventListener('click', function () {
-    CHANNELS.push(''); renderChannels();
+    CHANNELS.push(newCh()); renderChannels();
     var rows = document.querySelectorAll('.ch-row');
     var last = rows[rows.length - 1]; if (last) last.querySelector('.ch-in').focus();
   });
   document.getElementById('ch-save').addEventListener('click', async function () {
-    var list = CHANNELS.map(function (s) { return (s || '').trim(); }).filter(Boolean);
+    var list = CHANNELS
+      .map(function (en) {
+        return {
+          chat: (en.chat || '').trim(),
+          kind: en.kind || 'channel',
+          title: (en.title || '').trim(),
+          invite: (en.invite || '').trim(),
+        };
+      })
+      .filter(function (en) { return en.chat; });
     var b = this; b.disabled = true;
     try {
       var data = await api('/channels', { channels: list });
-      CHANNELS = data.channels.length ? data.channels.slice() : [''];
+      CHANNELS = (data.channels || []).map(toEntry);
+      if (!CHANNELS.length) CHANNELS = [newCh()];
       renderChannels();
       toast('Каналы сохранены: ' + data.channels.length);
     } catch (err) { toast(err.message, true); }

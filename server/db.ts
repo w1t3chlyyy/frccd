@@ -1346,50 +1346,123 @@ export async function deleteLesson(id: string): Promise<boolean> {
   return true;
 }
 
-/* ── обязательные каналы (REQUIRED_CHANNELS): хранятся в app_settings
-   (key 'required_channels') и редактируются из админки. До первой записи
-   или при недоступной БД берётся fallback из env REQUIRED_CHANNELS.
-   Кэш in-memory на 60с — refresh при setRequiredChannels и по TTL. ── */
+/* ── обязательные каналы/группы (REQUIRED_CHANNELS): хранятся в app_settings
+   (key 'required_channels') и редактируются из админки. Поддерживаются:
+   • публичные каналы — @username;
+   • закрытые каналы и группы — числовой ID (-100… / -…), необязательно
+     вместе со ссылкой-приглашением (t.me/+… или t.me/c/…), которую бот
+     показывает пользователям кнопкой «вступить»;
+   • ссылка t.me/c/<id>/<msg> автоматически превращается в числовой ID.
+   До первой записи или при недоступной БД берётся fallback из env
+   REQUIRED_CHANNELS (строки → записи без метаданных). В БД записи хранятся
+   объектами { chat, kind, title, invite }; старые массивы строк читаются
+   как есть (back-compat). Кэш in-memory на 60с — refresh при
+   setRequiredChannels и по TTL. ── */
 
-let _channelsCache: { at: number; list: string[] } | null = null;
+export type RequiredChannel = {
+  /** Идентификатор для getChatMember: @username (без @) или числовой ID (-100… / -…). */
+  chat: string;
+  /** kind: 'channel' — публичный канал, 'private' — закрытый канал, 'group' — группа. */
+  kind: 'channel' | 'private' | 'group';
+  /** Отображаемое название (текст кнопки в боте); '' — вычисляется на лету. */
+  title: string;
+  /** Ссылка-приглашение для закрытых каналов/групп (https://t.me/+… или https://t.me/c/…). */
+  invite: string;
+};
+
+let _channelsCache: { at: number; list: RequiredChannel[] } | null = null;
 const CHANNELS_TTL = 60_000;
 
-function normalizeChannels(raw: unknown): string[] {
+/** Разобрать ввод канала из админки/env: @username, числовой ID, ссылка t.me/…. */
+export function parseChannelInput(s: string): RequiredChannel {
+  let v = String(s || '').trim();
+  const entry: RequiredChannel = { chat: '', kind: 'channel', title: '', invite: '' };
+  if (!v) return entry;
+  // Ссылки: https://t.me/…, t.me/…
+  const m = v.match(/^(?:https?:\/\/)?t\.me\/(.+)$/i);
+  if (m) {
+    const rest = m[1].replace(/^@/, '').split(/[/?#]/)[0];
+    // t.me/c/<id>/<msg> — приватный канал/супергруппа: превращаем в -100<id>
+    if (/^c$/i.test(rest)) {
+      const mm = v.match(/t\.me\/c\/(\d+)/i);
+      if (mm) { entry.chat = '-100' + mm[1]; entry.kind = 'private'; }
+      return entry;
+    }
+    if (/^\+/.test(m[1])) {
+      // Ссылка-приглашение t.me/+<hash>: ID узнать нельзя — сохраняем как invite,
+      // chat дополнит админ числовым ID (или бот после добавления).
+      entry.invite = 'https://t.me/' + m[1].split(/[?#]/)[0];
+      entry.kind = 'private';
+      return entry;
+    }
+    v = rest;
+  }
+  v = v.replace(/^@/, '').trim();
+  if (/^-100\d{8,}$/.test(v)) entry.kind = 'private';
+  else if (/^-\d{6,}$/.test(v)) entry.kind = 'group';
+  entry.chat = v;
+  return entry;
+}
+
+function normalizeChannelEntries(raw: unknown): RequiredChannel[] {
   if (!Array.isArray(raw)) return [];
   const seen = new Set<string>();
-  const out: string[] = [];
+  const out: RequiredChannel[] = [];
   for (const item of raw) {
-    const s = String(item).trim().replace(/^@/, '');
-    if (!s || seen.has(s)) continue;
-    seen.add(s);
-    out.push(s);
+    let e: RequiredChannel;
+    if (item && typeof item === 'object') {
+      const o = item as Partial<RequiredChannel> & { username?: string; id?: string | number };
+      const parsed = parseChannelInput(String(o.chat ?? o.username ?? o.id ?? ''));
+      e = {
+        chat: parsed.chat,
+        // kind из админки приоритетнее (админ знает, канал это или группа)
+        kind: o.kind === 'group' || o.kind === 'private' || o.kind === 'channel' ? o.kind : parsed.kind,
+        title: String(o.title ?? '').trim(),
+        invite: String(o.invite ?? '').trim() || parsed.invite,
+      };
+    } else {
+      e = parseChannelInput(String(item));
+    }
+    if (!e.chat && !e.invite) continue;
+    // Приглашение без chat хранить нельзя: нечем проверять подписку — пропускаем.
+    if (!e.chat) continue;
+    if (seen.has(e.chat)) continue;
+    seen.add(e.chat);
+    // Ссылка-приглашение имеет смысл только для закрытых каналов/групп
+    if (e.kind === 'channel') e.invite = '';
+    out.push(e);
   }
   return out;
 }
 
-/** Текущий список обязательных каналов (из БД, иначе из env). */
-export async function getRequiredChannels(): Promise<string[]> {
+/** Текущий список обязательных каналов/групп (из БД, иначе из env). */
+export async function getRequiredChannels(): Promise<RequiredChannel[]> {
   if (_channelsCache && Date.now() - _channelsCache.at < CHANNELS_TTL) return _channelsCache.list;
-  let list: string[] = [];
+  let list: RequiredChannel[] = [];
   if (useSupabase) {
     try {
       const r = await sb().from('app_settings').select('value').eq('key', 'required_channels').maybeSingle();
       if (!r.error && r.data?.value) {
         const v = typeof r.data.value === 'string' ? JSON.parse(r.data.value) : r.data.value;
-        list = normalizeChannels(v);
+        list = normalizeChannelEntries(v);
       }
     } catch {
       /* таблицы/ключа может не быть — fallback к env */
     }
   }
-  if (!list.length) list = config.requiredChannels.slice();
+  if (!list.length) list = normalizeChannelEntries(config.requiredChannels.slice());
   _channelsCache = { at: Date.now(), list };
   return list;
 }
 
+/** Идентификаторы (chat) для проверки подписок — то, что уходит в getChatMember. */
+export async function getRequiredChatIds(): Promise<string[]> {
+  return (await getRequiredChannels()).map((c) => c.chat).filter(Boolean);
+}
+
 /** Сохранить список обязательных каналов из админки. Возвращает нормализованный список. */
-export async function setRequiredChannels(input: string[]): Promise<string[]> {
-  const clean = normalizeChannels(input);
+export async function setRequiredChannels(input: (string | Partial<RequiredChannel>)[]): Promise<RequiredChannel[]> {
+  const clean = normalizeChannelEntries(input);
   if (useSupabase) {
     try {
       const r = await sb()
