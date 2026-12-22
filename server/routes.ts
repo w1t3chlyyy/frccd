@@ -147,7 +147,7 @@ api.get('/market/keys', requireAuth, requirePrivatePreviewOwner, h(async (req, r
   if (!useSupabase || !config.rusapixApiKey) return void res.json({available:false,keys:[],runs:[]});
   const [keys,runs]=await Promise.all([
     sb().from('market_api_keys').select('id,label,created_at').eq('user_id',req.user!.id).is('revoked_at',null).order('created_at',{ascending:false}).limit(20),
-    sb().from('market_test_runs').select('id,model,status,input_tokens,output_tokens,created_at').eq('user_id',req.user!.id).order('created_at',{ascending:false}).limit(20),
+    sb().from('market_test_runs').select('id,model,status,input_tokens,output_tokens,estimated_retail_microrub,created_at').eq('user_id',req.user!.id).order('created_at',{ascending:false}).limit(20),
   ]);
   if(keys.error||runs.error) throw new Error('market key data unavailable');
   res.json({available:true,keys:keys.data||[],runs:runs.data||[]});
