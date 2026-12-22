@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ClipboardList, Database, Gift, GraduationCap, Loader2, LogOut, Map, Search, Send } from 'lucide-react';
+import { ArrowLeft, ClipboardList, Database, Gift, GraduationCap, Loader2, LogOut, Map, Search, Send, ShoppingBag, UploadCloud } from 'lucide-react';
 import { api } from './api';
 import AppPanel from './gis/AppPanel';
 import DemoMaps from './DemoMaps';
@@ -8,6 +8,8 @@ import PlansModal from './PlansModal';
 import Roulette from './Roulette';
 import Tasks from './Tasks';
 import Potok from './Potok';
+import Market from './Market';
+import Publication from './Publication';
 import AsciiFlower from './AsciiFlower';
 import type { AppConfig, Me } from './types';
 
@@ -302,10 +304,10 @@ export default function Cabinet() {
   // Кнопка «Открыть базу» в боте ведёт на /app?tab=base — открываем сразу Базу.
   // ВАЖНО: хук объявлен до любых условных return, иначе число хуков
   // меняется между рендерами → React error #310.
-  const [tab, setTab] = useState<'app' | 'base' | 'bonus' | 'tasks' | 'training' | 'demo'>(() => {
+  const [tab, setTab] = useState<'app' | 'base' | 'bonus' | 'tasks' | 'training' | 'demo' | 'market' | 'publication'>(() => {
     const p = new URLSearchParams(window.location.search);
     const t = p.get('tab');
-    if (t === 'base' || t === 'bonus' || t === 'tasks' || t === 'training') {
+    if (t === 'base' || t === 'bonus' || t === 'tasks' || t === 'training' || t === 'market' || t === 'publication') {
       p.delete('tab');
       const rest = p.toString();
       window.history.replaceState({}, '', '/app' + (rest ? `?${rest}` : ''));
@@ -448,6 +450,8 @@ export default function Cabinet() {
             <Gift className="w-4 h-4" /> Бонусы
           </button>
           <button onClick={() => setTab('tasks')} className={`px-2 sm:px-4 py-3 -mb-px text-[13px] font-medium flex items-center gap-2 border-b-2 whitespace-nowrap transition-colors cursor-pointer ${tab === 'tasks' ? 'border-[#F26522] text-white' : 'border-transparent text-[#888888] hover:text-white'}`}><ClipboardList className="w-4 h-4" /> Задания</button>
+          {me.admin && <button onClick={() => setTab('market')} className={`px-2 sm:px-4 py-3 -mb-px text-[13px] font-medium flex items-center gap-2 border-b-2 whitespace-nowrap transition-colors cursor-pointer ${tab === 'market' ? 'border-[#F26522] text-white' : 'border-transparent text-[#888888] hover:text-white'}`}><ShoppingBag className="w-4 h-4" /> Маркет <span className="rounded-full bg-[#F26522]/20 text-[#ff9b65] px-1.5 py-0.5 text-[10px] font-bold uppercase">New</span></button>}
+          {me.admin && <button onClick={() => setTab('publication')} className={`px-2 sm:px-4 py-3 -mb-px text-[13px] font-medium flex items-center gap-2 border-b-2 whitespace-nowrap transition-colors cursor-pointer ${tab === 'publication' ? 'border-[#F26522] text-white' : 'border-transparent text-[#888888] hover:text-white'}`}><UploadCloud className="w-4 h-4" /> Публикация <span className="rounded-full bg-[#F26522]/20 text-[#ff9b65] px-1.5 py-0.5 text-[10px] font-bold uppercase">New</span></button>}
           <button onClick={() => setTab('training')} className={`px-2 sm:px-4 py-3 -mb-px text-[13px] font-medium flex items-center gap-2 border-b-2 whitespace-nowrap transition-colors cursor-pointer ${tab === 'training' ? 'border-[#F26522] text-white' : 'border-transparent text-[#888888] hover:text-white'}`}><GraduationCap className="w-4 h-4" /> Обучение</button>
         </div>
 
@@ -458,7 +462,7 @@ export default function Cabinet() {
               <Loader2 className="w-4 h-4 animate-spin text-[#F26522]" /> Ждём подтверждения оплаты…
             </p>
           )}
-          {tab === 'demo' ? <DemoMaps /> : tab === 'training' ? <Potok userId={me.user.id} identity={me.user.username ? '@'+me.user.username : me.user.firstName || me.user.id} /> : tab === 'tasks' ? <Tasks /> : tab === 'bonus' ? (
+          {tab === 'market' && me.admin ? <Market config={config} /> : tab === 'publication' && me.admin ? <Publication config={config} /> : tab === 'demo' ? <DemoMaps /> : tab === 'training' ? <Potok userId={me.user.id} identity={me.user.username ? '@'+me.user.username : me.user.firstName || me.user.id} /> : tab === 'tasks' ? <Tasks /> : tab === 'bonus' ? (
             <Roulette
               onSubscriptionChanged={() => { refresh().catch(() => {}); }}
               onUsePromo={(code) => { setPlansPromo(code); setPlansOpen(true); }}
