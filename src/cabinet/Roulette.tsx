@@ -18,7 +18,6 @@ const SYMBOL: Record<DuckId, string> = {
 };
 const ALL: DuckId[] = ['shrug', 'thinking', 'surprised', 'nod', 'detective', 'snow', 'clover', 'bolt', 'gift', 'drop'];
 const SYMBOL_ALT: Record<DuckId, string> = { shrug: 'Лисёнок с сердцем', thinking: 'Лисёнок с огнём', surprised: 'Лисёнок с монетой', nod: 'Лисёнок со звездой', detective: 'Лисёнок с кристаллом', snow: 'Лисёнок со снежинкой', clover: 'Лисёнок с клевером', bolt: 'Лисёнок с молнией', gift: 'Лисёнок с подарком', drop: 'Лисёнок с каплей' };
-/** Стартовый вид барабанов до первого прокрута. */
 const IDLE: [DuckId, DuckId, DuckId] = ['nod', 'thinking', 'detective'];
 
 const REEL_MS = [1900, 2400, 2900];
@@ -36,11 +35,11 @@ function fmtCountdown(ms: number) {
 const fmtDate = (iso?: string) => (iso ? new Date(iso).toLocaleDateString('ru-RU') : '—');
 
 const STATUS: Record<RoulettePrize['status'], { label: string; cls: string }> = {
-  active: { label: 'Активен', cls: 'text-[#F26522] border-[rgba(242,101,34,0.5)]' },
-  queued: { label: 'В очереди', cls: 'text-[#ff995f] border-[rgba(242,101,34,0.5)]' },
-  activated: { label: 'Начислено', cls: 'text-[#ffffff] border-[rgba(255,255,255,0.3)]' },
-  used: { label: 'Использован', cls: 'text-[#888888] border-[rgba(255,255,255,0.12)]' },
-  expired: { label: 'Истёк', cls: 'text-[#888888] border-[rgba(255,255,255,0.12)]' },
+  active: { label: 'Активен', cls: 'text-[#ff9b65]' },
+  queued: { label: 'В очереди', cls: 'text-[#f0bf75]' },
+  activated: { label: 'Начислено', cls: 'text-[#8fd1a8]' },
+  used: { label: 'Использован', cls: 'text-[#a3a3a3]' },
+  expired: { label: 'Истёк', cls: 'text-[#a3a3a3]' },
 };
 
 export default function Roulette({ onSubscriptionChanged, onUsePromo }: { onSubscriptionChanged: () => void; onUsePromo: (code: string) => void }) {
@@ -59,7 +58,6 @@ export default function Roulette({ onSubscriptionChanged, onUsePromo }: { onSubs
 
   useEffect(() => { load(); return () => { timers.current.forEach(clearTimeout); }; }, [load]);
 
-  // Тик для обратного отсчёта; по окончании окна — перечитываем состояние.
   useEffect(() => {
     if (!state?.nextSpinAt) return;
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -85,7 +83,6 @@ export default function Roulette({ onSubscriptionChanged, onUsePromo }: { onSubs
     }
     const res: SpinResult = r;
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    // Результат уже определён сервером — барабаны лишь «докручиваются» до него.
     const prepared: ReelState[] = reels.map((cur, i) => ({
       strip: [cur.strip[cur.strip.length - 1], ...Array.from({ length: FILLER[i] }, () => rand(ALL)), res.reels[i]],
       run: false,
@@ -112,34 +109,33 @@ export default function Roulette({ onSubscriptionChanged, onUsePromo }: { onSubs
   const prizes = state?.prizes ?? [];
 
   return (
-    <div>
-      <div className="flex flex-wrap items-start justify-between gap-4">
+    <div className="max-w-4xl">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/[0.08] pb-6">
         <div className="min-w-0">
-          <p className="text-[11px] font-semibold tracking-[0.14em] text-[#F26522] uppercase">Ежедневный бонус</p>
-          <h2 className="mt-2 font-heading text-2xl sm:text-[28px] font-semibold tracking-[-0.02em] text-[#ffffff]">Вращайте рулетку и получайте призы</h2>
-          <p className="mt-3 max-w-[460px] text-[14px] leading-relaxed text-[#888888]">
-            Одна попытка раз в 24 часа. Соберите три одинаковых символа — получите бонус к подписке.
+          <h1 className="font-heading text-[28px] sm:text-4xl font-medium tracking-[-0.02em] text-white">Бонусы</h1>
+          <p className="mt-2 max-w-[460px] text-[14px] leading-relaxed text-[#a3a3a3]">
+            Одна попытка раз в 24 часа. Соберите три одинаковых символа — получите бонус к подписке или промокод.
           </p>
         </div>
         <button
           type="button"
           onClick={spin}
           disabled={spinning || !state || locked}
-          className="inline-flex items-center justify-center gap-2 h-12 px-6 rounded-xl bg-[#F26522] hover:bg-[#e05a1a] disabled:opacity-60 disabled:hover:bg-[#F26522] text-white text-[15px] font-semibold transition-colors cursor-pointer disabled:cursor-not-allowed shadow-[0_12px_30px_-12px_rgba(242,101,34,0.7)] max-sm:w-full"
+          className="inline-flex min-h-11 items-center justify-center gap-2 px-5 rounded-lg bg-[#F26522] hover:bg-[#e05a1a] disabled:opacity-50 disabled:hover:bg-[#F26522] text-white text-[14px] font-medium transition-colors cursor-pointer disabled:cursor-not-allowed tabular-nums whitespace-nowrap max-sm:w-full"
         >
           {spinning || !state ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
-          {locked && !spinning ? `Через ${fmtCountdown(leftMs)}` : spinning ? 'Крутим…' : 'Мне повезёт!'}
+          {locked && !spinning ? `Через ${fmtCountdown(leftMs)}` : spinning ? 'Крутим…' : 'Крутить рулетку'}
         </button>
       </div>
 
       {/* Барабаны */}
-      <div className="mt-8 grid grid-cols-3">
+      <div className="mt-6 grid grid-cols-3 rounded-xl border border-white/[0.08] bg-[#121212] overflow-hidden">
         {reels.map((reel, i) => {
           const n = reel.strip.length;
           return (
             <div
               key={i}
-              className={`relative aspect-square overflow-hidden ${i > 0 ? 'border-l border-[rgba(255,255,255,0.08)]' : ''}`}
+              className={`relative aspect-square overflow-hidden ${i > 0 ? 'border-l border-white/[0.08]' : ''}`}
               style={{ WebkitMaskImage: 'linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent)', maskImage: 'linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent)' }}
             >
               <div
@@ -152,7 +148,7 @@ export default function Roulette({ onSubscriptionChanged, onUsePromo }: { onSubs
               >
                 {reel.strip.map((s, k) => (
                   <div key={k} className="relative flex items-center justify-center" style={{ height: `${100 / n}%` }}>
-                    <img src={SYMBOL[s]} alt={SYMBOL_ALT[s]} draggable={false} className="h-[78%] w-[78%] object-contain select-none" />
+                    <img src={SYMBOL[s]} alt={SYMBOL_ALT[s]} draggable={false} className="h-[74%] w-[74%] object-contain select-none" />
                   </div>
                 ))}
               </div>
@@ -161,64 +157,64 @@ export default function Roulette({ onSubscriptionChanged, onUsePromo }: { onSubs
         })}
       </div>
 
-      {error && <p className="mt-4 text-[13px] text-[#F26522]">{error}</p>}
+      {error && <p role="alert" className="mt-4 text-[13.5px] text-[#f08a80]">{error}</p>}
 
-      {/* Итог прокрута */}
       {result && !spinning && (
-        <div className={`mt-6 border-l-2 pl-4 py-1 ${result.win ? 'border-[#F26522]' : 'border-[rgba(255,255,255,0.2)]'}`}>
+        <div className={`mt-5 rounded-xl border p-4 sm:p-5 ${result.win ? 'border-[#F26522]/40 bg-[#F26522]/[.06]' : 'border-white/[0.08] bg-[#121212]'}`}>
           {result.win && result.prize ? (
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="text-[15px] font-semibold text-[#ffffff]">Три в ряд! {result.prize.title}</p>
-                <p className="mt-0.5 text-[13px] text-[#cccccc]">
+                <p className="text-[15px] font-semibold text-white">Три в ряд · {result.prize.title}</p>
+                <p className="mt-1 text-[13px] text-[#c4c4c4]">
                   {result.prize.kind === 'tariff'
                     ? 'Дни начислены: при активной подписке они включатся после её окончания.'
-                    : <>Промокод <span className="font-mono text-[#ffffff]">{result.prize.code}</span> действует до {fmtDate(result.prize.expiresAt)} — один раз при оплате.</>}
+                    : <>Промокод <span className="font-mono text-white">{result.prize.code}</span> действует до <span className="tabular-nums">{fmtDate(result.prize.expiresAt)}</span> — один раз при оплате.</>}
                 </p>
               </div>
               {result.prize.kind === 'discount' && result.prize.code && (
-                <button type="button" onClick={() => onUsePromo(result.prize!.code!)} className="h-9 px-4 rounded-xl bg-[#F26522] hover:bg-[#e05a1a] text-white text-[13px] font-medium transition-colors cursor-pointer">
+                <button type="button" onClick={() => onUsePromo(result.prize!.code!)} className="min-h-10 px-4 rounded-lg bg-[#F26522] hover:bg-[#e05a1a] text-white text-[13px] font-medium transition-colors cursor-pointer whitespace-nowrap">
                   Применить к подписке
                 </button>
               )}
             </div>
           ) : (
-            <p className="text-[14px] text-[#cccccc]">В этот раз не совпало. Новая попытка — через 24 часа.</p>
+            <p className="text-[14px] text-[#c4c4c4]">В этот раз не совпало. Новая попытка будет доступна через 24 часа.</p>
           )}
         </div>
       )}
 
       {/* Мои бонусы */}
-      <div className="mt-8 border-t border-[rgba(255,255,255,0.08)] pt-6">
-        <div className="flex items-center justify-between gap-3">
+      <div className="mt-8 border-t border-white/[0.08] pt-6">
+        <div className="flex items-baseline justify-between gap-3">
           <div>
-            <h3 className="text-[15px] font-semibold text-[#ffffff]">Мои бонусы</h3>
-            <p className="mt-1 text-[12px] text-[#888888]">Здесь появятся полученные призы и сроки действия.</p>
+            <h2 className="text-[16px] font-semibold text-white">Мои бонусы</h2>
+            <p className="mt-1 text-[13px] text-[#a3a3a3]">Полученные призы и сроки их действия.</p>
           </div>
           {prizes.length === 0 && (
-            <span className="shrink-0 rounded-lg border border-[rgba(255,255,255,0.12)] px-3 py-1.5 text-[12px] text-[#666666]">Пока пусто</span>
+            <span className="shrink-0 text-[13px] text-[#a3a3a3]">Пока пусто</span>
           )}
         </div>
         {prizes.length > 0 && (
-          <ul className="mt-3 divide-y divide-[rgba(255,255,255,0.07)]">
+          <ul className="mt-4 divide-y divide-white/[0.08] border-t border-white/[0.08]">
             {prizes.map((p) => (
-              <li key={p.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
+              <li key={p.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3.5">
                 <div className="min-w-0">
-                  <p className="text-[14px] text-[#ffffff]">{p.title}</p>
-                  <p className="mt-0.5 text-[12px] text-[#888888]">
-                    {p.kind === 'discount' ? <>до {fmtDate(p.expiresAt)}</> : <>получено {fmtDate(p.createdAt)}</>}
+                  <p className="text-[14px] font-medium text-white">{p.title}</p>
+                  <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[12.5px] tabular-nums text-[#a3a3a3]">
+                    <span>{p.kind === 'discount' ? `до ${fmtDate(p.expiresAt)}` : `получено ${fmtDate(p.createdAt)}`}</span>
+                    <span aria-hidden="true">·</span>
+                    <span className={STATUS[p.status].cls}>{STATUS[p.status].label}</span>
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
                   {p.kind === 'discount' && p.code && (
-                    <button type="button" onClick={() => copy(p.code!)} title="Скопировать код" className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-[rgba(255,255,255,0.14)] hover:border-[rgba(255,255,255,0.4)] font-mono text-[12px] text-[#cccccc] transition-colors cursor-pointer">
+                    <button type="button" onClick={() => copy(p.code!)} title="Скопировать код" className="inline-flex min-h-9 items-center gap-1.5 px-3 rounded-lg border border-white/[0.14] hover:border-white/35 font-mono text-[12px] text-[#e5e5e5] transition-colors cursor-pointer">
                       {copied === p.code ? <Check className="w-3.5 h-3.5 text-[#F26522]" /> : <Copy className="w-3.5 h-3.5" />} {p.code}
                     </button>
                   )}
                   {p.kind === 'discount' && p.status === 'active' && p.code && (
-                    <button type="button" onClick={() => onUsePromo(p.code!)} className="h-8 px-3 rounded-lg bg-[#F26522] hover:bg-[#e05a1a] text-white text-[12px] font-medium transition-colors cursor-pointer">Применить</button>
+                    <button type="button" onClick={() => onUsePromo(p.code!)} className="min-h-9 px-3 rounded-lg bg-[#F26522] hover:bg-[#e05a1a] text-white text-[12.5px] font-medium transition-colors cursor-pointer whitespace-nowrap">Применить</button>
                   )}
-                  <span className={`rounded-full border px-2.5 py-1 text-[11px] font-medium ${STATUS[p.status].cls}`}>{STATUS[p.status].label}</span>
                 </div>
               </li>
             ))}

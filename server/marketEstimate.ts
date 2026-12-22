@@ -1,4 +1,4 @@
-// Private preview only: this is an estimate, never a wallet debit or a bill.
+// Retail price calculation in microrubles (4x upstream per-million token rate).
 export type TokenRates = { inputMicrorubPerMillion: number; outputMicrorubPerMillion: number };
 const safeRate = (v: unknown): number | null => {
   if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 1_000_000) return null;

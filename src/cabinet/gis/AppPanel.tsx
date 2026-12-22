@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ApiError } from '../api';
 import { Check, Copy, Download, KeyRound, Loader2, Monitor, ShieldCheck } from 'lucide-react';
-import { btnOrange } from './ui';
 
 interface Info {
   key: string;
@@ -18,10 +17,10 @@ async function fetchInfo(): Promise<Info> {
 }
 
 const STEPS: [string, string][] = [
-  ['Скачайте и распакуйте', 'Выберите свою систему ниже и распакуйте архив в любую папку.'],
-  ['Установите браузер', 'Нужен актуальный Google Chrome (или Microsoft Edge на Windows).'],
-  ['Запустите FracsParser', 'Откроется окно консоли и страница программы в браузере. Не закрывайте консоль, пока идёт парсинг.'],
-  ['Вставьте ключ', 'Один раз введите ключ из блока ниже. Дальше программа работает, пока активна подписка.'],
+  ['Скачайте и распакуйте', 'Выберите свою систему и распакуйте архив в любую папку.'],
+  ['Установите браузер', 'Потребуется актуальный Google Chrome (или Microsoft Edge на Windows).'],
+  ['Запустите FracsParser', 'Откроется окно консоли и интерфейс программы в браузере. Не закрывайте консоль во время работы.'],
+  ['Введите ключ', 'Один раз вставьте ключ лицензии. Программа работает, пока активна подписка.'],
 ];
 
 /** Раздел для подписчиков: скачивание программы и ключ лицензии. */
@@ -30,71 +29,123 @@ export default function AppPanel() {
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
 
-  useEffect(() => { fetchInfo().then(setInfo).catch((e) => setError(e.message || 'Не удалось загрузить данные')); }, []);
+  useEffect(() => {
+    fetchInfo().then(setInfo).catch((e) => setError(e.message || 'Не удалось загрузить данные'));
+  }, []);
 
   const copy = async () => {
     if (!info) return;
-    try { await navigator.clipboard.writeText(info.key); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* буфер недоступен */ }
+    try {
+      await navigator.clipboard.writeText(info.key);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch { /* буфер недоступен */ }
   };
 
-  if (error) return <p className="text-[13px] text-red-600">{error}</p>;
-  if (!info) return <div className="flex items-center gap-2 py-8 text-[14px] text-gray-500"><Loader2 className="h-4 w-4 animate-spin" /> Загружаем…</div>;
+  if (error) return <p role="alert" className="text-[14px] text-[#f08a80]">{error}</p>;
+  if (!info) {
+    return (
+      <div className="flex items-center gap-2 py-10 text-[14px] text-[#a3a3a3]">
+        <Loader2 className="h-4 w-4 animate-spin" /> Загружаем данные…
+      </div>
+    );
+  }
 
   const anyBuilt = info.platforms.some((p) => p.available);
+
   return (
-    <div>
-      <h2 className="font-heading text-2xl font-medium tracking-[-0.02em] text-gray-900 sm:text-3xl">Программа Fracs Parser</h2>
-      <p className="mt-2 max-w-2xl text-[14px] text-gray-600">Программа работает на вашем компьютере: без лимитов сервера, с фильтрами, шаблонами сообщений и выгрузкой в HTML, CSV, XLSX и JSON.</p>
+    <div className="max-w-5xl">
+      <header className="border-b border-white/[0.08] pb-6">
+        <h1 className="font-heading text-[28px] font-medium tracking-[-0.02em] text-white sm:text-4xl">Программа Fracs Parser</h1>
+        <p className="mt-2 max-w-2xl text-[14px] leading-relaxed text-[#a3a3a3]">
+          Работает на вашем компьютере: без серверных лимитов, с фильтрами, шаблонами сообщений и выгрузкой в HTML, CSV, XLSX и JSON.
+        </p>
+      </header>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1.1fr_1fr]">
-        <div className="border-t border-[rgba(255,255,255,0.1)] pt-5">
-          <h3 className="flex items-center gap-2 font-heading text-lg font-medium text-gray-900"><Download className="h-5 w-5 text-[#F26522]" /> Скачать{info.version ? <span className="text-[13px] font-normal text-gray-400">версия {info.version}</span> : null}</h3>
-          <div className="mt-4 grid gap-2.5">
+        <section className="rounded-xl border border-white/[0.08] bg-[#121212] p-5 sm:p-6">
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 className="flex items-center gap-2 font-heading text-[18px] font-medium text-white">
+              <Download className="h-4 w-4 text-[#F26522]" /> Скачать
+            </h2>
+            {info.version && <span className="text-[13px] tabular-nums text-[#a3a3a3]">версия {info.version}</span>}
+          </div>
+
+          <div className="mt-4 divide-y divide-white/[0.08] border-t border-white/[0.08]">
             {info.platforms.map((p) => (
-              <div key={p.id} className="flex items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3">
-                <span className="flex items-center gap-2 text-[14px] font-medium text-gray-900"><Monitor className="h-4 w-4 text-gray-400" /> {p.label}</span>
+              <div key={p.id} className="flex min-h-14 items-center justify-between gap-3 py-2.5">
+                <span className="flex items-center gap-2.5 text-[14px] font-medium text-[#f5f5f5]">
+                  <Monitor className="h-4 w-4 text-[#a3a3a3]" /> {p.label}
+                </span>
                 {p.available ? (
-                  <a href={`/api/app/download/${p.id}`} className={`${btnOrange} !px-5 !py-2 !text-[13px] no-underline`}>Скачать</a>
+                  <a
+                    href={`/api/app/download/${p.id}`}
+                    className="inline-flex min-h-9 shrink-0 items-center justify-center rounded-lg bg-[#F26522] px-4 text-[13px] font-medium text-white no-underline transition-colors hover:bg-[#e05a1a] whitespace-nowrap"
+                  >
+                    Скачать
+                  </a>
                 ) : (
-                  <span className="text-[12px] text-gray-400">скоро</span>
+                  <span className="text-[13px] text-[#a3a3a3]">Скоро</span>
                 )}
               </div>
             ))}
           </div>
+
           {!anyBuilt && (
-            <p className="mt-3 text-[12.5px] text-amber-700">
+            <p className="mt-3 text-[13px] text-[#f0bf75]">
               Сборки ещё не опубликованы. Напишите в поддержку{' '}
-              <a href="https://t.me/HelpManage" target="_blank" rel="noreferrer" className="underline font-medium hover:text-amber-900">@HelpManage</a>{' '}
+              <a href="https://t.me/HelpManage" target="_blank" rel="noreferrer" className="underline underline-offset-4 hover:text-white">
+                @HelpManage
+              </a>{' '}
               — пришлём файл вручную.
             </p>
           )}
-          <p className="mt-4 text-[12px] leading-snug text-gray-500">Windows может показать предупреждение SmartScreen («Подробнее» → «Выполнить в любом случае»). На macOS: правый клик по программе → «Открыть».</p>
-        </div>
-
-        <div className="border-t border-[rgba(255,255,255,0.1)] pt-5 text-white">
-          <h3 className="flex items-center gap-2 font-heading text-lg font-medium"><KeyRound className="h-5 w-5 text-[#F26522]" /> Ключ лицензии</h3>
-          <div className="mt-4 break-all rounded-xl bg-white/10 px-3.5 py-3 font-mono text-[12px] leading-relaxed text-gray-100 select-all">{info.key}</div>
-          <button type="button" onClick={copy} className="mt-3 inline-flex items-center gap-2 rounded-full bg-[#F26522] px-5 py-2.5 text-[13px] font-medium text-white transition-colors hover:bg-[#e05a1a] cursor-pointer">
-            {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />} {copied ? 'Скопировано' : 'Скопировать ключ'}
-          </button>
-          <p className="mt-4 flex items-start gap-2 text-[12.5px] leading-snug text-gray-300">
-            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#ffffff]" />
-            Ключ личный: не передавайте его другим. Подписка до {info.until ? new Date(info.until).toLocaleDateString('ru-RU') : '—'}; после окончания программа попросит продлить подписку.
+          <p className="mt-4 text-[12.5px] leading-relaxed text-[#a3a3a3]">
+            Windows может показать предупреждение SmartScreen («Подробнее» → «Выполнить в любом случае»). На macOS: правый клик по файлу → «Открыть».
           </p>
-        </div>
+        </section>
+
+        <section className="rounded-xl border border-white/[0.08] bg-[#121212] p-5 sm:p-6">
+          <h2 className="flex items-center gap-2 font-heading text-[18px] font-medium text-white">
+            <KeyRound className="h-4 w-4 text-[#F26522]" /> Ключ лицензии
+          </h2>
+          <div className="mt-4 break-all rounded-lg border border-white/[0.08] bg-[#0a0a0a] px-3.5 py-3 font-mono text-[12.5px] leading-relaxed text-[#f0f0f0] select-all">
+            {info.key}
+          </div>
+          <button
+            type="button"
+            onClick={copy}
+            className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#F26522] px-4 text-[13.5px] font-medium text-white transition-colors hover:bg-[#e05a1a] cursor-pointer whitespace-nowrap"
+          >
+            {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+            {copied ? 'Скопировано' : 'Скопировать ключ'}
+          </button>
+          <p className="mt-4 flex items-start gap-2 text-[13px] leading-relaxed text-[#a3a3a3]">
+            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#b3b3b3]" />
+            <span>
+              Ключ личный — не передавайте его третьим лицам. Подписка активна до{' '}
+              <span className="tabular-nums text-[#e5e5e5]">
+                {info.until ? new Date(info.until).toLocaleDateString('ru-RU') : '—'}
+              </span>.
+            </span>
+          </p>
+        </section>
       </div>
 
-      <ol className="mt-6 grid gap-3 sm:grid-cols-2">
-        {STEPS.map(([title, text], i) => (
-          <li key={title} className="flex gap-3 border-t border-[rgba(255,255,255,0.1)] pt-4">
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-orange-50 text-[13px] font-semibold text-[#F26522]">{i + 1}</span>
-            <div>
-              <p className="text-[14px] font-medium text-gray-900">{title}</p>
-              <p className="mt-0.5 text-[13px] leading-snug text-gray-500">{text}</p>
-            </div>
-          </li>
-        ))}
-      </ol>
+      <section className="mt-8 border-t border-white/[0.08] pt-6">
+        <h2 className="font-heading text-[16px] font-medium text-white">Быстрый запуск</h2>
+        <ol className="mt-4 grid gap-x-8 gap-y-5 sm:grid-cols-2">
+          {STEPS.map(([title, text], i) => (
+            <li key={title} className="flex items-start gap-3">
+              <span className="w-5 shrink-0 font-mono text-[13px] tabular-nums text-[#F26522]">{i + 1}.</span>
+              <div>
+                <p className="text-[14px] font-medium text-[#f5f5f5]">{title}</p>
+                <p className="mt-1 text-[13px] leading-relaxed text-[#a3a3a3]">{text}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </section>
     </div>
   );
 }

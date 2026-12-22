@@ -24,6 +24,7 @@ from .history import History
 from .job import ParseJob
 from . import tg_routes
 from . import ai_agent
+from . import custom_bot
 
 # Sheet name for documents that carry no district label (manual URLs, etc.).
 _DEFAULT_SHEET = 'Прочее'
@@ -489,40 +490,105 @@ def create_app():
         data = request.get_json(force=True, silent=True) or {}
         return _proxy_resp(fracs_license.app_fetch(f'/api/app/cards/{card_id}/postcard', payload=data))
 
-    @app.route('/api/cards/<card_id>/send', methods=['POST'])
-    def api_cards_send(card_id):
-        """Отправить открытку через Telegram Business (от имени пользователя).
-        Тело: {recipient, message}. Только Ultra + Premium + business_connection."""
-        if not _CARD_ID_RE.fullmatch(card_id or ''):
-            return jsonify({'ok': False, 'error': 'bad_card_id'}), 400
+    def _has_ultra_broadcast() -> tuple[bool, Any]:
         lic = fracs_license.check()
         if not lic.get('ok'):
-            return jsonify({'ok': False, 'error': 'license'}), 402
+            return False, (jsonify({'ok': False, 'error': 'license'}), 402)
         feats = [str(f).lower() for f in (lic.get('features') or [])]
         if 'tg_broadcast' not in feats and 'business' not in feats:
-            return jsonify({'ok': False, 'error': 'ultra_required',
-                            'message': 'Telegram-рассылка и отправка открыток доступны только на тарифе Ultra.'}), 403
+            return False, (jsonify({'ok': False, 'error': 'ultra_required',
+                                    'message': 'Telegram-рассылка и отправка открыток доступны только на тарифе Ultra.'}), 403)
+        return True, None
+
+    @app.route('/api/cards/<card_id>/send', methods=['POST'])
+    def api_cards_send(card_id):
+        """Отправить открытку через подключённого бота (без требования TG Premium).
+        Если подключён свой бот (@BotFather), отправка идёт напрямую через него;
+        иначе — через встроенного бота Fracs. Тело: {recipient, message, mode?}."""
+        if not _CARD_ID_RE.fullmatch(card_id or ''):
+            return jsonify({'ok': False, 'error': 'bad_card_id'}), 400
+        ok_u, err_u = _has_ultra_broadcast()
+        if not ok_u:
+            return err_u
         data = request.get_json(force=True, silent=True) or {}
+        want_mode = str(data.get('mode') or '').strip().lower()
+        if want_mode != 'fracs' and custom_bot.is_connected():
+            pc = fracs_license.app_fetch(f'/api/app/cards/{card_id}/postcard', method='GET')
+            png_b64 = pc.get('png') if isinstance(pc, dict) and pc.get('ok') else None
+            demo_slug = pc.get('demoSlug') if isinstance(pc, dict) and pc.get('ok') else None
+            res, code = custom_bot.send_card(
+                str(data.get('recipient') or ''),
+                str(data.get('message') or ''),
+                png_b64=png_b64,
+                demo_slug=demo_slug,
+            )
+            return jsonify(res), code
         return _proxy_resp(fracs_license.app_fetch(f'/api/app/cards/{card_id}/send', payload=data))
 
     @app.route('/api/cards/send-report', methods=['POST'])
     def api_cards_send_report():
         """Отчёт о массовой рассылке — сообщением в бота пользователя (Ultra).
         Тело: {total, sent, failed: [{name, reason}]}."""
-        lic = fracs_license.check()
-        if not lic.get('ok'):
-            return jsonify({'ok': False, 'error': 'license'}), 402
-        feats = [str(f).lower() for f in (lic.get('features') or [])]
-        if 'tg_broadcast' not in feats and 'business' not in feats:
-            return jsonify({'ok': False, 'error': 'ultra_required',
-                            'message': 'Telegram-рассылка доступна только на тарифе Ultra.'}), 403
+        ok_u, err_u = _has_ultra_broadcast()
+        if not ok_u:
+            return err_u
         data = request.get_json(force=True, silent=True) or {}
         return _proxy_resp(fracs_license.app_fetch('/api/app/cards/send-report', payload=data))
 
     @app.route('/api/business/state', methods=['GET'])
     def api_business_state():
-        """Статус подключения Telegram Business: {connected, isPremium, botUsername, hasUltra}."""
-        return _proxy_resp(fracs_license.app_fetch('/api/app/business/state', method='GET'))
+        """Статус подключения бота (Fracs + свой @BotFather бот, TG Premium не требуется)."""
+        remote = fracs_license.app_fetch('/api/app/business/state', method='GET')
+        cb = custom_bot.public_state()
+        lic = fracs_license.check()
+        feats = [str(f).lower() for f in (lic.get('features') or [])]
+        has_ultra = ('tg_broadcast' in feats) or ('business' in feats)
+        if not isinstance(remote, dict) or not remote.get('ok'):
+            return jsonify({
+                'ok': True,
+                'connected': bool(cb.get('connected')),
+                'fracsConnected': False,
+                'isPremium': bool(cb.get('isPremium')),
+                'premiumRequired': False,
+                'mode': cb.get('mode') or 'none',
+                'botUsername': '',
+                'hasUltra': has_ultra,
+                'customBot': cb,
+            })
+        fracs_connected = bool(remote.get('connected'))
+        return jsonify({
+            **remote,
+            'connected': bool(fracs_connected or cb.get('connected')),
+            'fracsConnected': fracs_connected,
+            'premiumRequired': False,
+            'hasUltra': bool(remote.get('hasUltra') or has_ultra),
+            'customBot': cb,
+        })
+
+    @app.route('/api/business/custom-bot', methods=['GET'])
+    def api_custom_bot_state():
+        return jsonify({'ok': True, 'customBot': custom_bot.public_state()})
+
+    @app.route('/api/business/custom-bot', methods=['POST'])
+    def api_custom_bot_connect():
+        ok_u, err_u = _has_ultra_broadcast()
+        if not ok_u:
+            return err_u
+        data = request.get_json(force=True, silent=True) or {}
+        res, code = custom_bot.connect(str(data.get('token') or ''))
+        return jsonify(res), code
+
+    @app.route('/api/business/custom-bot/sync', methods=['POST'])
+    def api_custom_bot_sync():
+        ok_u, err_u = _has_ultra_broadcast()
+        if not ok_u:
+            return err_u
+        res, code = custom_bot.sync()
+        return jsonify(res), code
+
+    @app.route('/api/business/custom-bot', methods=['DELETE'])
+    def api_custom_bot_disconnect():
+        return jsonify(custom_bot.disconnect())
 
     @app.route('/api/stop', methods=['POST'])
     def api_stop():

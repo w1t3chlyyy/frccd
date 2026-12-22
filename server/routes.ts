@@ -23,7 +23,6 @@ import { cabinetDemo } from './cabinetDemo.ts';
 import { loadMarketCatalog } from './marketCatalog.ts';
 import { createBetaKey, hashBetaKey } from './marketGateway.ts';
 import { isMarketTopupAmount } from '../shared/marketTopup.ts';
-import { requirePrivatePreviewOwner } from './privatePreview.ts';
 import { marketFinanceReady } from './marketAdmin.ts';
 import { ArchiveError, collectStaticArchive, inspectStaticArchive, MAX_ARCHIVE_BYTES } from './publicationArchive.ts';
 import { getSiteReview, listSiteReviews } from './reviews.ts';
@@ -87,7 +86,7 @@ api.post('/tasks/:id/submissions', requireAuth, h(async (req, res) => {
 const publicationEnabled = () => true;
 const contentTypeForSitePath = (path:string) => { const ext=path.toLowerCase().split('.').pop()||''; return ({html:'text/html; charset=utf-8',htm:'text/html; charset=utf-8',css:'text/css; charset=utf-8',js:'text/javascript; charset=utf-8',mjs:'text/javascript; charset=utf-8',json:'application/json; charset=utf-8',txt:'text/plain; charset=utf-8',md:'text/markdown; charset=utf-8',svg:'image/svg+xml',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gif',webp:'image/webp',ico:'image/x-icon',woff:'font/woff',woff2:'font/woff2',ttf:'font/ttf',otf:'font/otf',webmanifest:'application/manifest+json',map:'application/json'} as Record<string,string>)[ext] || 'application/octet-stream'; };
 const blockedSiteSlugs = new Set(['www','api','app','admin','mail','smtp','imap','pop','ftp','cdn','static','assets','support','help','ns1','ns2','autodiscover','webmail']);
-api.post('/publication/archive-check', requireAuth, requirePrivatePreviewOwner, h(async (req, res) => {
+api.post('/publication/archive-check', requireAuth, h(async (req, res) => {
   if (!(await rateLimit(`publication-check:${req.user!.id}`, 20, 60*60_000, true))) return void res.status(429).json({message:'Слишком много проверок. Попробуйте позже.'});
   const raw = req.body?.archive;
   if (typeof raw !== 'string' || raw.length > Math.ceil(MAX_ARCHIVE_BYTES / 3) * 4 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(raw)) return void res.status(400).json({message:'Выберите ZIP размером до 2 МБ.'});
@@ -95,18 +94,18 @@ api.post('/publication/archive-check', requireAuth, requirePrivatePreviewOwner, 
   try { const report = await inspectStaticArchive(data); res.json({ok:true, ...report}); }
   catch (e) { if (e instanceof ArchiveError) return void res.status(400).json({message:e.message}); throw e; }
 }));
-api.get('/publication/status', requireAuth, requirePrivatePreviewOwner, h(async (req, res) => {
+api.get('/publication/status', requireAuth, h(async (req, res) => {
   const freeUltra = req.user!.planId === 'ultra' && isSubscribed(req.user!);
-  if (!publicationEnabled()) return void res.json({ enabled:false, freeUltra, credits:0, sites:[] });
+  if (!publicationEnabled() || !useSupabase) return void res.json({ enabled:false, freeUltra, credits:0, sites:[] });
   const [credits, sites] = await Promise.all([
     sb().from('publication_credits').select('id', {count:'exact',head:true}).eq('user_id',req.user!.id).is('consumed_at',null),
     sb().from('published_sites').select('slug,expires_at').eq('user_id',req.user!.id).gt('expires_at',new Date().toISOString()).order('created_at',{ascending:false}).limit(100),
   ]);
   if (credits.error || sites.error) throw new Error('publication status unavailable');
-  res.json({ enabled:true, freeUltra, credits:credits.count ?? 0, sites:(sites.data ?? []).map((s:any)=>({slug:s.slug,expiresAt:s.expires_at})) });
+  res.json({ enabled:true, freeUltra, credits:credits.count ?? 0, sites:(sites.data ?? []).map((s:any)=>({slug:s.slug,url:`https://${s.slug}.fracs.pro/`,expiresAt:s.expires_at})) });
 }));
-api.post('/publication/sites', requireAuth, requirePrivatePreviewOwner, h(async (req, res) => {
-  if (!publicationEnabled()) return void res.status(503).json({error:'unavailable',message:'Публикация пока недоступна.'});
+api.post('/publication/sites', requireAuth, h(async (req, res) => {
+  if (!publicationEnabled() || !useSupabase) return void res.status(503).json({error:'unavailable',message:'Публикация временно недоступна.'});
   const slug = typeof req.body?.slug === 'string' ? req.body.slug.trim().toLowerCase() : '';
   const raw = req.body?.archive;
   if (!/^[a-z0-9][a-z0-9-]{1,46}[a-z0-9]$/.test(slug) || blockedSiteSlugs.has(slug)) return void res.status(400).json({error:'invalid_slug',message:'Введите 3–48 латинских букв, цифр или дефисов.'});
@@ -138,19 +137,57 @@ api.post('/publication/sites', requireAuth, requirePrivatePreviewOwner, h(async 
   if (data?.status === 'payment_required') return void res.status(402).json({error:'payment_required',message:'Для публикации нужна оплата или активный Ultra.'});
   if (data?.status === 'slug_taken') return void res.status(409).json({error:'slug_taken',message:'Этот адрес уже занят. Выберите другое имя.'});
   if (data?.status !== 'published' || typeof data?.expires_at !== 'string') throw new Error('invalid publication result');
-  res.json({ok:true, url:`https://${slug}.fracs.pro/`, expiresAt:data.expires_at, files:collected.report.files});
+  res.json({ok:true, slug, url:`https://${slug}.fracs.pro/`, expiresAt:data.expires_at, files:collected.report.files});
 }));
 
-api.get('/market/account', requireAuth, requirePrivatePreviewOwner, h(async (req, res) => {
-  if (!marketFinanceReady() || !useSupabase) return void res.json({enabled:false,balanceKopecks:0,history:[]});
-  const [wallet,ledger]=await Promise.all([
+api.get('/market/account', requireAuth, h(async (req, res) => {
+  if (!marketFinanceReady() || !useSupabase) return void res.json({enabled:false,balanceKopecks:0,spentTodayKopecks:0,spentTotalKopecks:0,reservedPendingKopecks:0,requestsTotal:0,history:[]});
+  const [wallet,ledger,reservations]=await Promise.all([
     sb().from('market_wallets').select('balance_kopecks').eq('user_id',req.user!.id).maybeSingle(),
     sb().from('market_ledger').select('id,amount_kopecks,kind,created_at').eq('user_id',req.user!.id).order('created_at',{ascending:false}).limit(50),
+    sb().from('market_usage_reservations').select('reserved_kopecks,charged_kopecks,status,created_at').eq('user_id',req.user!.id).order('created_at',{ascending:false}).limit(1000),
   ]);
   if(wallet.error||ledger.error) throw new Error('market account unavailable');
-  res.json({enabled:true,balanceKopecks:wallet.data?.balance_kopecks||0,history:(ledger.data||[]).map((row:any)=>({id:row.id,amountKopecks:row.amount_kopecks,kind:row.kind,createdAt:row.created_at}))});
+  const todayStart = new Date();
+  todayStart.setUTCHours(0, 0, 0, 0);
+  let spentTodayKopecks = 0;
+  let spentTotalKopecks = 0;
+  let reservedPendingKopecks = 0;
+  let requestsTotal = 0;
+  if (!reservations.error && Array.isArray(reservations.data)) {
+    for (const row of reservations.data as any[]) {
+      if (row.status === 'settled') {
+        const charged = Math.max(0, Number(row.charged_kopecks) || 0);
+        spentTotalKopecks += charged;
+        requestsTotal += 1;
+        if (Date.parse(row.created_at) >= todayStart.getTime()) spentTodayKopecks += charged;
+      } else if (row.status === 'pending') {
+        reservedPendingKopecks += Math.max(0, Number(row.reserved_kopecks) || 0);
+      }
+    }
+  } else {
+    // Fallback calculation from ledger rows if reservations table is unavailable.
+    for (const row of (ledger.data || []) as any[]) {
+      if (row.kind === 'usage_debit' || row.kind === 'usage_refund') {
+        const net = -Number(row.amount_kopecks || 0);
+        spentTotalKopecks += net;
+        if (Date.parse(row.created_at) >= todayStart.getTime()) spentTodayKopecks += net;
+      }
+    }
+    spentTotalKopecks = Math.max(0, spentTotalKopecks);
+    spentTodayKopecks = Math.max(0, spentTodayKopecks);
+  }
+  res.json({
+    enabled:true,
+    balanceKopecks:wallet.data?.balance_kopecks||0,
+    spentTodayKopecks,
+    spentTotalKopecks,
+    reservedPendingKopecks,
+    requestsTotal,
+    history:(ledger.data||[]).map((row:any)=>({id:row.id,amountKopecks:row.amount_kopecks,kind:row.kind,createdAt:row.created_at})),
+  });
 }));
-api.post('/market/manual-topups', requireAuth, requirePrivatePreviewOwner, h(async (req, res) => {
+api.post('/market/manual-topups', requireAuth, h(async (req, res) => {
   if (!marketFinanceReady() || !useSupabase) return void res.status(503).json({error:'unavailable',message:'Пополнение API ещё не подключено.'});
   const amount=req.body?.amountKopecks;
   if (!isMarketTopupAmount(amount)) return void res.status(400).json({error:'bad_amount',message:'Сумма от 300 до 1 000 000 ₽.'});
@@ -158,35 +195,60 @@ api.post('/market/manual-topups', requireAuth, requirePrivatePreviewOwner, h(asy
   const result=await sb().from('market_manual_topups').insert({user_id:req.user!.id,amount_kopecks:amount}).select('id').single();
   if(result.error||!result.data) throw new Error('manual topup unavailable');
   const id=result.data.id;
-  try { await notify(config.adminTgId,`Заявка на пополнение API по реквизитам\nСумма: ${(amount/100).toLocaleString('ru-RU')} ₽\nКлиент: ${req.user!.username?'@'+req.user!.username:req.user!.firstName}\nКод перевода: ${id}\nПодтвердите только после сверки суммы и кода в переводе.`); }
-  catch(e) { console.error('[market] topup notification failed'); }
+  if (config.adminTgId > 0) {
+    try { await notify(config.adminTgId,`Заявка на пополнение API по реквизитам\nСумма: ${(amount/100).toLocaleString('ru-RU')} ₽\nКлиент: ${req.user!.username?'@'+req.user!.username:req.user!.firstName}\nКод перевода: ${id}\nПодтвердите только после сверки суммы и кода в переводе.`); }
+    catch { console.error('[market] topup notification failed'); }
+  }
   res.json({requestId:id,supportUsername:config.supportUsername || null});
 }));
 
-api.get('/market/keys', requireAuth, requirePrivatePreviewOwner, h(async (req, res) => {
+api.get('/market/keys', requireAuth, h(async (req, res) => {
   if (!useSupabase || !config.rusapixApiKey) return void res.json({available:false,keys:[],runs:[]});
-  const [keys,runs]=await Promise.all([
+  const [keys,runs,reservations]=await Promise.all([
     sb().from('market_api_keys').select('id,label,created_at').eq('user_id',req.user!.id).is('revoked_at',null).order('created_at',{ascending:false}).limit(20),
     sb().from('market_test_runs').select('id,model,status,input_tokens,output_tokens,estimated_retail_microrub,created_at').eq('user_id',req.user!.id).order('created_at',{ascending:false}).limit(20),
+    sb().from('market_usage_reservations').select('run_id,charged_kopecks,reserved_kopecks,status').eq('user_id',req.user!.id).order('created_at',{ascending:false}).limit(100),
   ]);
   if(keys.error||runs.error) throw new Error('market key data unavailable');
-  res.json({available:true,keys:keys.data||[],runs:runs.data||[]});
+  const chargeByRun = new Map<string, { charged_kopecks: number | null; reserved_kopecks: number | null; billing_status: string }>();
+  if (!reservations.error && Array.isArray(reservations.data)) {
+    for (const r of reservations.data as any[]) {
+      if (r.run_id && !chargeByRun.has(r.run_id)) {
+        chargeByRun.set(r.run_id, {
+          charged_kopecks: r.charged_kopecks == null ? null : Number(r.charged_kopecks),
+          reserved_kopecks: r.reserved_kopecks == null ? null : Number(r.reserved_kopecks),
+          billing_status: String(r.status || ''),
+        });
+      }
+    }
+  }
+  const enrichedRuns = (runs.data || []).map((run: any) => {
+    const bill = chargeByRun.get(run.id);
+    return {
+      ...run,
+      charged_kopecks: bill?.charged_kopecks ?? null,
+      reserved_kopecks: bill?.reserved_kopecks ?? null,
+      billing_status: bill?.billing_status ?? null,
+    };
+  });
+  res.json({available:true,keys:keys.data||[],runs:enrichedRuns});
 }));
-api.post('/market/keys', requireAuth, requirePrivatePreviewOwner, h(async (req, res) => {
-  if (!useSupabase || !config.rusapixApiKey) return void res.status(503).json({message:'Тест API временно недоступен.'});
-  if (!(await rateLimit(`market-key-create:${req.user!.id}`,5,86400_000,true))) return void res.status(429).json({message:'Слишком много новых ключей. Повторите позже.'});
+api.post('/market/keys', requireAuth, h(async (req, res) => {
+  if (!useSupabase || !config.rusapixApiKey) return void res.status(503).json({message:'API временно недоступен.'});
+  if (!(await rateLimit(`market-key-create:${req.user!.id}`,10,86400_000,true))) return void res.status(429).json({message:'Слишком много новых ключей. Повторите позже.'});
   const key=createBetaKey();
-  const r=await sb().from('market_api_keys').insert({user_id:req.user!.id,key_hash:hashBetaKey(key),label:'Ключ для парсера'}).select('id,label,created_at').single();
+  const label = typeof req.body?.label === 'string' && req.body.label.trim() ? req.body.label.trim().slice(0, 60) : 'Ключ API';
+  const r=await sb().from('market_api_keys').insert({user_id:req.user!.id,key_hash:hashBetaKey(key),label}).select('id,label,created_at').single();
   if(r.error||!r.data) throw new Error('market key create unavailable');
   res.json({key,record:r.data});
 }));
-api.post('/market/keys/:id/rotate', requireAuth, requirePrivatePreviewOwner, h(async (req, res) => {
-  if (!useSupabase || !config.rusapixApiKey) return void res.status(503).json({message:'Тест API временно недоступен.'});
+api.post('/market/keys/:id/rotate', requireAuth, h(async (req, res) => {
+  if (!useSupabase || !config.rusapixApiKey) return void res.status(503).json({message:'API временно недоступен.'});
   const id=req.params.id;
   if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return void res.status(400).json({message:'Некорректный ключ.'});
-  if (!(await rateLimit(`market-key-rotate:${req.user!.id}`,5,86400_000,true))) return void res.status(429).json({message:'Слишком много перевыпусков ключей. Попробуйте позже.'});
+  if (!(await rateLimit(`market-key-rotate:${req.user!.id}`,10,86400_000,true))) return void res.status(429).json({message:'Слишком много перевыпусков ключей. Попробуйте позже.'});
   const key=createBetaKey();
-  const created=await sb().from('market_api_keys').insert({user_id:req.user!.id,key_hash:hashBetaKey(key),label:'Ключ для парсера'}).select('id,label,created_at').single();
+  const created=await sb().from('market_api_keys').insert({user_id:req.user!.id,key_hash:hashBetaKey(key),label:'Ключ API'}).select('id,label,created_at').single();
   if(created.error||!created.data) throw new Error('market key rotate unavailable');
   const revoked=await sb().from('market_api_keys').update({revoked_at:new Date().toISOString()}).eq('id',id).eq('user_id',req.user!.id).is('revoked_at',null).select('id').maybeSingle();
   if(revoked.error||!revoked.data){
@@ -195,8 +257,8 @@ api.post('/market/keys/:id/rotate', requireAuth, requirePrivatePreviewOwner, h(a
   }
   res.json({key,record:created.data});
 }));
-api.post('/market/keys/:id/revoke', requireAuth, requirePrivatePreviewOwner, h(async (req, res) => {
-  if (!useSupabase) return void res.status(503).json({message:'Тест API временно недоступен.'});
+api.post('/market/keys/:id/revoke', requireAuth, h(async (req, res) => {
+  if (!useSupabase) return void res.status(503).json({message:'API временно недоступен.'});
   const id=req.params.id;
   if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return void res.status(400).json({message:'Некорректный ключ.'});
   const r=await sb().from('market_api_keys').update({revoked_at:new Date().toISOString()}).eq('id',id).eq('user_id',req.user!.id).is('revoked_at',null);
@@ -204,7 +266,7 @@ api.post('/market/keys/:id/revoke', requireAuth, requirePrivatePreviewOwner, h(a
   res.json({ok:true});
 }));
 
-api.get('/market/catalog', requireAuth, requirePrivatePreviewOwner, h(async (req, res) => {
+api.get('/market/catalog', requireAuth, h(async (req, res) => {
   if (!(await rateLimit(`market-catalog:${req.user!.id}`, 120, 60_000, true))) return void res.status(429).json({error:'rate_limited'});
   try { res.json({ models: await loadMarketCatalog() }); }
   catch { res.status(503).json({ error: 'catalog_unavailable', message: 'Каталог временно недоступен.' }); }
@@ -271,8 +333,15 @@ api.get('/published-site/:slug', h(async (req, res) => {
   if(!r.data)return void res.sendStatus(404);
   const files = Array.isArray(r.data.files) ? r.data.files : [];
   const found = files.find((file:any)=>file?.path===path);
-  if(!found || typeof found.contentBase64!=='string') return void res.sendStatus(404);
-  res.set('Cache-Control','public, max-age=60'); res.json({contentBase64:found.contentBase64,contentType:found.contentType||contentTypeForSitePath(path),expiresAt:r.data.expires_at});
+  if(found && typeof found.contentBase64==='string') {
+    res.set('Cache-Control','public, max-age=60');
+    return void res.json({contentBase64:found.contentBase64,contentType:found.contentType||contentTypeForSitePath(path),expiresAt:r.data.expires_at});
+  }
+  if(path.toLowerCase()==='index.html' && typeof r.data.html==='string' && r.data.html) {
+    res.set('Cache-Control','public, max-age=60');
+    return void res.json({contentBase64:Buffer.from(r.data.html,'utf8').toString('base64'),contentType:'text/html; charset=utf-8',expiresAt:r.data.expires_at});
+  }
+  res.sendStatus(404);
 }));
 
 api.get('/cities', (req, res) => {
@@ -738,13 +807,15 @@ api.post('/roulette/spin', requireAuth, h(async (req, res) => {
   }
 }));
 
-/** Заявка на подписку или пакет токенов по реквизитам: уведомляем админа в Telegram, клиент переходит в @HelpManage. */
+/** Заявка на подписку, пакет токенов или публикацию сайта по реквизитам: уведомляем админа в Telegram, клиент переходит в @HelpManage. */
 api.post('/payments/request', requireAuth, h(async (req, res) => {
   if (!(await rateLimit(`payreq:${req.user!.id}`, 5, 10 * 60_000))) return void res.status(429).json({ error: 'rate_limited', message: 'Слишком часто. Подождите немного.' });
-  const pack = loadTokenPacks().find((t) => t.id === String(req.body?.planId || ''));
-  const plans = pack ? [] : await getPlans();
-  const plan = pack ? undefined : plans.find((p) => p.id === String(req.body?.planId || ''));
-  if (!pack && !plan) return void res.status(400).json({ error: 'bad_plan', message: 'Неизвестный тариф' });
+  const reqPlanId = String(req.body?.planId || '');
+  const isPublication = reqPlanId === 'publication_30d';
+  const pack = isPublication ? undefined : loadTokenPacks().find((t) => t.id === reqPlanId);
+  const plans = (pack || isPublication) ? [] : await getPlans();
+  const plan = (pack || isPublication) ? undefined : plans.find((p) => p.id === reqPlanId);
+  if (!isPublication && !pack && !plan) return void res.status(400).json({ error: 'bad_plan', message: 'Неизвестный тариф' });
   const u = req.user!;
   if (pack) {
     const feats = await getActiveFeatures(u);
@@ -759,9 +830,11 @@ api.post('/payments/request', requireAuth, h(async (req, res) => {
   if (config.adminTgId > 0) {
     await notify(
       config.adminTgId,
-      pack
-        ? `🧾 Заявка на токены Fracs AI (реквизиты)\n${whoLabel}\nПакет: ${pack.title}, ${pack.priceRub} ₽\n\nВыдать: /granttokens ${targetGrant} ${pack.tokens}`
-        : `🧾 Заявка на подписку (реквизиты)\n${whoLabel}\nТариф: ${plan!.title}, ${plan!.priceRub} ₽\n\nПосле проверки перевода подтвердить и выдать: /grantpaid ${targetGrant} ${plan!.days} ${plan!.id}`,
+      isPublication
+        ? `🧾 Заявка на публикацию сайта (реквизиты)\n${whoLabel}\nУслуга: Публикация 1 сайта на 30 дней, 300 ₽\n\nВыдать: /grantpub ${targetGrant} 1`
+        : pack
+          ? `🧾 Заявка на токены Fracs AI (реквизиты)\n${whoLabel}\nПакет: ${pack.title}, ${pack.priceRub} ₽\n\nВыдать: /granttokens ${targetGrant} ${pack.tokens}`
+          : `🧾 Заявка на подписку (реквизиты)\n${whoLabel}\nТариф: ${plan!.title}, ${plan!.priceRub} ₽\n\nПосле проверки перевода подтвердить и выдать: /grantpaid ${targetGrant} ${plan!.days} ${plan!.id}`,
     );
   }
   res.json({ ok: true });

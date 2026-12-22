@@ -5,43 +5,439 @@ import { api } from './api';
 import ApiConnection from './ApiConnection';
 import type { AppConfig } from './types';
 
-type Model = { id:string; title:string; averageRub:number; lessThan:boolean; vision:boolean };
-type Account = { enabled:boolean; balanceKopecks:number; history:{id:string;amountKopecks:number;kind:string;createdAt:string}[] };
-const rub = (n:number) => new Intl.NumberFormat('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2}).format(n);
-const provider = (id:string) => ({anthropic:'Anthropic',openai:'OpenAI',google:'Google',deepseek:'DeepSeek',xai:'xAI',mistral:'Mistral',meta:'Meta'} as Record<string,string>)[id.split('/')[0].toLowerCase()] || id.split('/')[0];
-const confirmTopup = () => window.confirm('Это реальное пополнение. Оплата запросов с баланса пока не работает. Продолжить?');
+type Model = { id: string; title: string; averageRub: number; lessThan: boolean; vision: boolean };
+type Account = {
+  enabled: boolean;
+  balanceKopecks: number;
+  spentTodayKopecks?: number;
+  spentTotalKopecks?: number;
+  reservedPendingKopecks?: number;
+  requestsTotal?: number;
+  history: { id: string; amountKopecks: number; kind: string; createdAt: string }[];
+};
+type PendingTopup = { type: 'manual' } | { type: 'online'; method: 'cryptobot' | 'xrocket' } | null;
 
-export default function Market({config}:{config:AppConfig}) {
-  const [models,setModels]=useState<Model[]>([]); const [state,setState]=useState<'loading'|'ready'|'error'>('loading');
-  const [account,setAccount]=useState<Account|null>(null); const [query,setQuery]=useState(''); const [imagesOnly,setImagesOnly]=useState(false);
-  const [amount,setAmount]=useState('300'); const [manual,setManual]=useState<{requestId:string;supportUsername:string|null}|null>(null);
-  const [error,setError]=useState(''); const [busy,setBusy]=useState(false); const [invoice,setInvoice]=useState(''); const [historyOpen,setHistoryOpen]=useState(false);
-  const loadAccount=()=>fetch('/api/market/account',{credentials:'same-origin'}).then(r=>{if(!r.ok)throw new Error();return r.json()}).then(setAccount).catch(()=>setAccount(null));
-  useEffect(()=>{const ctrl=new AbortController();fetch('/api/market/catalog',{credentials:'same-origin',signal:ctrl.signal}).then(r=>{if(!r.ok)throw new Error();return r.json()}).then(d=>{setModels(Array.isArray(d.models)?d.models:[]);setState('ready')}).catch(()=>{if(!ctrl.signal.aborted)setState('error')});void loadAccount();return()=>ctrl.abort()},[]);
-  const shown=useMemo(()=>models.filter(m=>(!imagesOnly||m.vision) && `${m.title} ${m.id} ${provider(m.id)}`.toLowerCase().includes(query.toLowerCase().trim())),[models,query,imagesOnly]);
-  const manualTopup=async()=>{const v=parseRubles(amount);if(v===null){setError('Укажите сумму от 300 до 1 000 000 ₽.');return}if(!confirmTopup())return;setBusy(true);setError('');setInvoice('');try{const r=await fetch('/api/market/manual-topups',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({amountKopecks:v})});const d=await r.json();if(!r.ok)throw new Error(d.message);setManual(d)}catch(e:any){setError(e.message||'Не удалось создать заявку.')}finally{setBusy(false)}};
-  const onlineTopup=async(method:'cryptobot'|'xrocket')=>{const value=amount.trim();if(!/^\d{1,7}$/.test(value)||!isMarketTopupAmount(Number(value)*100)){setError('Укажите целую сумму от 300 до 1 000 000 ₽.');return}if(!confirmTopup())return;setBusy(true);setError('');setManual(null);setInvoice('');try{const p=await api.pay(`market_topup_${Number(value)}`,method);if(!p.confirmationUrl)throw new Error();setInvoice(p.confirmationUrl)}catch(e:any){setError(e.message||'Не удалось создать счёт.')}finally{setBusy(false)}};
-  return <div className="mx-auto max-w-6xl pb-12 text-white">
-    <header className="mb-6 border-b border-white/10 pb-6"><p className="text-[11px] font-semibold uppercase tracking-[.16em] text-[#ff751a]">Fracs / API</p><h1 className="mt-2 text-[30px] font-semibold leading-tight tracking-[-.045em] sm:text-4xl">API нейросетей</h1><p className="mt-2 text-sm leading-6 text-[#aaa]">Выберите модель и подключите её к своему проекту.</p></header>
-    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_310px]">
-      <div className="contents">
-        <section className="order-1 min-w-0 lg:col-start-1 lg:row-start-1 overflow-hidden rounded-xl border border-white/10 bg-[#141414]">
-          <div className="border-b border-white/10 px-5 py-5 sm:px-6"><div className="flex items-start justify-between gap-3"><div><h2 className="text-lg font-semibold tracking-tight">Каталог моделей</h2><p className="mt-1 text-sm leading-6 text-[#aaa]">Ориентировочная стоимость одного запроса.</p></div>{state==='ready'&&<span className="shrink-0 rounded-md border border-white/10 px-2 py-1 text-xs tabular-nums text-[#aaa]">{shown.length} / {models.length}</span>}</div>
-            <div className="mt-4 flex flex-col gap-2 sm:flex-row"><label className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-white/15 bg-[#0b0b0b] px-3 text-[#aaa] focus-within:border-[#ff751a]"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Найти модель" aria-label="Поиск модели" className="h-11 w-full bg-transparent text-sm text-white outline-none placeholder:text-[#777]"/></label><button onClick={()=>setImagesOnly(!imagesOnly)} aria-pressed={imagesOnly} className={`flex min-h-11 items-center justify-center gap-2 rounded-lg border px-4 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-[#ff751a] ${imagesOnly?'border-[#ff751a] bg-[#ff751a]/10 text-[#ff985c]':'border-white/15 text-[#ccc] hover:bg-white/5'}`}><ImageIcon size={16}/> Изображения</button></div>
+const rub = (n: number) => new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
+const provider = (id: string) =>
+  ({ anthropic: 'Anthropic', openai: 'OpenAI', google: 'Google', deepseek: 'DeepSeek', xai: 'xAI', mistral: 'Mistral', meta: 'Meta' } as Record<string, string>)[
+    id.split('/')[0].toLowerCase()
+  ] || id.split('/')[0];
+const isSafeHttps = (url: string) => /^https:\/\//i.test(url);
+
+export default function Market({ config }: { config: AppConfig }) {
+  const [models, setModels] = useState<Model[]>([]);
+  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [account, setAccount] = useState<Account | null>(null);
+  const [query, setQuery] = useState('');
+  const [imagesOnly, setImagesOnly] = useState(false);
+  const [amount, setAmount] = useState('300');
+  const [manual, setManual] = useState<{ requestId: string; supportUsername: string | null } | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [invoice, setInvoice] = useState('');
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [pendingTopup, setPendingTopup] = useState<PendingTopup>(null);
+
+  const loadAccount = () =>
+    fetch('/api/market/account', { credentials: 'same-origin' })
+      .then((r) => {
+        if (!r.ok) throw new Error();
+        return r.json();
+      })
+      .then(setAccount)
+      .catch(() => setAccount(null));
+
+  useEffect(() => {
+    const ctrl = new AbortController();
+    fetch('/api/market/catalog', { credentials: 'same-origin', signal: ctrl.signal })
+      .then((r) => {
+        if (!r.ok) throw new Error();
+        return r.json();
+      })
+      .then((d) => {
+        setModels(Array.isArray(d.models) ? d.models : []);
+        setState('ready');
+      })
+      .catch(() => {
+        if (!ctrl.signal.aborted) setState('error');
+      });
+    void loadAccount();
+    return () => ctrl.abort();
+  }, []);
+
+  const shown = useMemo(
+    () =>
+      models.filter(
+        (m) => (!imagesOnly || m.vision) && `${m.title} ${m.id} ${provider(m.id)}`.toLowerCase().includes(query.toLowerCase().trim()),
+      ),
+    [models, query, imagesOnly],
+  );
+
+  const requestManualTopup = () => {
+    const v = parseRubles(amount);
+    if (v === null) {
+      setError('Укажите сумму от 300 до 1 000 000 ₽.');
+      return;
+    }
+    setError('');
+    setPendingTopup({ type: 'manual' });
+  };
+
+  const requestOnlineTopup = (method: 'cryptobot' | 'xrocket') => {
+    const value = amount.trim();
+    if (!/^\d{1,7}$/.test(value) || !isMarketTopupAmount(Number(value) * 100)) {
+      setError('Укажите целую сумму от 300 до 1 000 000 ₽.');
+      return;
+    }
+    setError('');
+    setPendingTopup({ type: 'online', method });
+  };
+
+  const confirmTopupAction = async () => {
+    if (!pendingTopup) return;
+    const action = pendingTopup;
+    setPendingTopup(null);
+    if (action.type === 'manual') {
+      const v = parseRubles(amount);
+      if (v === null) {
+        setError('Укажите сумму от 300 до 1 000 000 ₽.');
+        return;
+      }
+      setBusy(true);
+      setError('');
+      setInvoice('');
+      try {
+        const r = await fetch('/api/market/manual-topups', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ amountKopecks: v }),
+        });
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.message);
+        setManual(d);
+        await loadAccount();
+      } catch (e: any) {
+        setError(e.message || 'Не удалось создать заявку.');
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+    const value = amount.trim();
+    if (!/^\d{1,7}$/.test(value) || !isMarketTopupAmount(Number(value) * 100)) {
+      setError('Укажите целую сумму от 300 до 1 000 000 ₽.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    setManual(null);
+    setInvoice('');
+    try {
+      const p = await api.pay(`market_topup_${Number(value)}`, action.method);
+      if (!p.confirmationUrl || !isSafeHttps(p.confirmationUrl)) throw new Error('Некорректная ссылка на оплату.');
+      setInvoice(p.confirmationUrl);
+    } catch (e: any) {
+      setError(e.message || 'Не удалось создать счёт.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="mx-auto max-w-6xl pb-6 text-white">
+      <header className="mb-6 border-b border-white/[0.08] pb-6">
+        <h1 className="font-heading text-[28px] font-medium leading-tight tracking-[-0.02em] sm:text-4xl">API нейросетей</h1>
+        <p className="mt-2 text-[14px] leading-relaxed text-[#a3a3a3]">
+          Выберите модель, создайте ключ и отслеживайте расходы с единого баланса.
+        </p>
+      </header>
+
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_316px]">
+        <div className="contents">
+          <section className="order-1 min-w-0 lg:col-start-1 lg:row-start-1 overflow-hidden rounded-xl border border-white/[0.08] bg-[#121212]">
+            <div className="border-b border-white/[0.08] px-5 py-5 sm:px-6">
+              <div className="flex items-baseline justify-between gap-3">
+                <div>
+                  <h2 className="text-[17px] font-semibold tracking-tight text-white">Каталог моделей</h2>
+                  <p className="mt-1 text-[13px] text-[#a3a3a3]">Ориентировочная стоимость одного запроса.</p>
+                </div>
+                {state === 'ready' && (
+                  <span className="shrink-0 text-[13px] tabular-nums text-[#a3a3a3]">
+                    {shown.length} / {models.length}
+                  </span>
+                )}
+              </div>
+              <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+                <label className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-white/[0.12] bg-[#0a0a0a] px-3 text-[#a3a3a3] focus-within:border-[#F26522]">
+                  <Search size={16} />
+                  <input
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Найти модель"
+                    aria-label="Поиск модели"
+                    className="h-10 w-full bg-transparent text-[14px] text-white outline-none placeholder:text-[#6e6e6e]"
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setImagesOnly(!imagesOnly)}
+                  aria-pressed={imagesOnly}
+                  className={`flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-lg border px-4 text-[13.5px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                    imagesOnly
+                      ? 'border-[#F26522] bg-[#F26522]/10 text-[#ff9b65]'
+                      : 'border-white/[0.12] text-[#d4d4d4] hover:bg-white/[0.04]'
+                  }`}
+                >
+                  <ImageIcon size={15} /> Изображения
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between px-5 pb-2 pt-3 text-[12px] text-[#a3a3a3] sm:px-6">
+              <span>Модель</span>
+              <span>За запрос</span>
+            </div>
+
+            {state === 'loading' ? (
+              <div className="flex h-44 items-center justify-center">
+                <Loader2 className="h-5 w-5 animate-spin text-[#F26522]" />
+              </div>
+            ) : state === 'error' ? (
+              <p className="p-6 text-[14px] text-[#a3a3a3]">Каталог временно недоступен. Попробуйте обновить страницу.</p>
+            ) : shown.length === 0 ? (
+              <p className="p-6 text-[14px] text-[#a3a3a3]">Ничего не найдено. Измените поиск или фильтр.</p>
+            ) : (
+              <div
+                role="region"
+                aria-label="Список моделей, прокрутите для просмотра"
+                tabIndex={0}
+                className="market-models max-h-68 overflow-y-auto focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#F26522]"
+              >
+                <div className="divide-y divide-white/[0.06] border-t border-white/[0.06]">
+                  {shown.map((m) => (
+                    <div key={m.id} className="flex min-h-11 items-center gap-3 px-5 py-2.5 sm:px-6 hover:bg-white/[0.025] transition-colors">
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-[14px] font-medium text-[#f5f5f5]">
+                          {m.title}
+                          <span className="ml-2 text-[13px] font-normal text-[#a3a3a3]">{provider(m.id)}</span>
+                        </div>
+                      </div>
+                      {m.vision && <ImageIcon size={15} className="shrink-0 text-[#a3a3a3]" aria-label="Принимает изображения" />}
+                      <div className="shrink-0 whitespace-nowrap text-right text-[13.5px] font-medium tabular-nums text-[#f5f5f5]">
+                        {m.lessThan ? '<' : '≈'} {rub(m.averageRub)} ₽
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="border-t border-white/[0.08] px-5 py-3 text-[12.5px] text-[#a3a3a3] sm:px-6">
+              Цена зависит от объёма запроса и ответа.
+            </div>
+          </section>
+
+          <div className="order-3 min-w-0 lg:col-start-1 lg:row-start-2">
+            <ApiConnection onUsageChange={() => { void loadAccount(); }} />
           </div>
-          <div className="flex items-center justify-between px-5 pb-1 pt-3 text-[11px] font-medium uppercase tracking-[.08em] text-[#888] sm:px-6"><span>Модель</span><span>За запрос</span></div>
-          {state==='loading'?<div className="flex h-48 items-center justify-center"><Loader2 className="animate-spin text-[#ff751a]"/></div>:state==='error'?<p className="p-6 text-sm text-[#aaa]">Каталог недоступен. Попробуйте обновить страницу.</p>:shown.length===0?<p className="p-6 text-sm text-[#aaa]">Ничего не найдено. Измените поиск или фильтр.</p>:<div role="region" aria-label="Список моделей, прокрутите для просмотра" tabIndex={0} className="market-models max-h-64 overflow-y-auto focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#ff751a]"><div className="divide-y divide-white/[.06]">{shown.map(m=><div key={m.id} className="flex min-h-12 items-center gap-3 px-5 py-2 sm:px-6"><span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#ff751a]"/><div className="min-w-0 flex-1"><div className="truncate text-sm font-medium text-white">{m.title} <span className="ml-1 font-normal text-[#999]">{provider(m.id)}</span></div></div>{m.vision&&<ImageIcon size={15} className="shrink-0 text-[#999]" aria-label="Принимает изображения"/>}<div className="shrink-0 whitespace-nowrap text-right text-sm font-medium tabular-nums">{m.lessThan?'<':'≈'} {rub(m.averageRub)} ₽</div></div>)}</div></div>}
-          <div className="border-t border-white/10 px-5 py-3 text-xs leading-5 text-[#999] sm:px-6">Цена зависит от объёма запроса и ответа.{shown.length > 5 && ' Список можно прокрутить.'}</div>
-        </section>
-        <div className="order-3 min-w-0 lg:col-start-1 lg:row-start-2"><ApiConnection /></div>
+        </div>
+
+        <aside className="order-2 min-w-0 space-y-4 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          <section className="rounded-xl border border-white/[0.08] bg-[#121212] p-5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-2 text-[13px] font-medium text-[#a3a3a3]">
+                <Wallet size={15} /> Баланс API
+              </span>
+              <button
+                type="button"
+                onClick={loadAccount}
+                className="text-[12.5px] text-[#a3a3a3] hover:text-white underline decoration-white/25 underline-offset-4 cursor-pointer"
+              >
+                Обновить
+              </button>
+            </div>
+            <div className="mt-2 text-[34px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-white">
+              {account?.enabled ? `${rub(account.balanceKopecks / 100)} ₽` : '—'}
+            </div>
+            <p className="mt-2.5 text-[12.5px] leading-relaxed text-[#a3a3a3]">
+              Списание идёт автоматически по фактическому числу токенов.
+            </p>
+
+            {account?.enabled && (
+              <dl className="mt-4 divide-y divide-white/[0.07] border-t border-white/[0.08] text-[13px]">
+                <div className="flex items-center justify-between py-2">
+                  <dt className="text-[#a3a3a3]">Сегодня</dt>
+                  <dd className="font-medium tabular-nums text-white">{rub((account.spentTodayKopecks ?? 0) / 100)} ₽</dd>
+                </div>
+                <div className="flex items-center justify-between py-2">
+                  <dt className="text-[#a3a3a3]">Всего потрачено</dt>
+                  <dd className="font-medium tabular-nums text-white">{rub((account.spentTotalKopecks ?? 0) / 100)} ₽</dd>
+                </div>
+                <div className="flex items-center justify-between py-2">
+                  <dt className="text-[#a3a3a3]">Запросов</dt>
+                  <dd className="font-medium tabular-nums text-white">{account.requestsTotal ?? 0}</dd>
+                </div>
+                {(account.reservedPendingKopecks ?? 0) > 0 && (
+                  <div className="flex items-center justify-between py-2">
+                    <dt className="text-[#a3a3a3]">В резерве</dt>
+                    <dd className="font-medium tabular-nums text-[#ff9b65]">{rub((account.reservedPendingKopecks ?? 0) / 100)} ₽</dd>
+                  </div>
+                )}
+              </dl>
+            )}
+
+            {account?.enabled && (
+              <>
+                <div className="my-4 h-px bg-white/[0.08]" />
+                <label className="block text-[13px] font-medium text-[#e5e5e5]">
+                  Сумма пополнения
+                  <div className="mt-2 flex items-center rounded-lg border border-white/[0.12] bg-[#0a0a0a] focus-within:border-[#F26522]">
+                    <input
+                      aria-label="Сумма пополнения, рубли"
+                      value={amount}
+                      onChange={(e) => { setAmount(e.target.value); setPendingTopup(null); }}
+                      inputMode="decimal"
+                      className="h-10 min-w-0 flex-1 bg-transparent px-3 text-[14px] tabular-nums text-white outline-none"
+                    />
+                    <span className="pr-3 text-[14px] text-[#a3a3a3]">₽</span>
+                  </div>
+                </label>
+                <p className="mt-1.5 text-[12px] text-[#a3a3a3]">Минимум — 300 ₽</p>
+
+                {pendingTopup ? (
+                  <div role="status" className="mt-4 rounded-lg border border-[#F26522]/40 bg-[#0a0a0a] p-3 text-[13px] leading-relaxed text-[#e5e5e5]">
+                    <p>
+                      Создать {pendingTopup.type === 'manual' ? 'заявку на пополнение' : 'счёт на оплату'} на{' '}
+                      <strong className="tabular-nums text-white">{amount.trim()} ₽</strong>?
+                    </p>
+                    <div className="mt-3 flex gap-2">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void confirmTopupAction()}
+                        className="min-h-10 flex-1 rounded-lg bg-[#F26522] px-3 text-[13px] font-medium text-white hover:bg-[#e05a1a] disabled:opacity-50 cursor-pointer"
+                      >
+                        Подтвердить
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => setPendingTopup(null)}
+                        className="min-h-10 rounded-lg border border-white/[0.14] px-3 text-[13px] text-[#d4d4d4] hover:bg-white/[0.05] cursor-pointer"
+                      >
+                        Отмена
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="mt-4 space-y-2">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={requestManualTopup}
+                      className="min-h-10 w-full rounded-lg bg-[#F26522] px-3 text-[13.5px] font-medium text-white hover:bg-[#e05a1a] disabled:opacity-50 cursor-pointer"
+                    >
+                      Пополнить по реквизитам
+                    </button>
+                    <div className="flex gap-2">
+                      {config.paymentMethods?.cryptobot && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => requestOnlineTopup('cryptobot')}
+                          className="min-h-10 flex-1 rounded-lg border border-white/[0.14] text-[13px] text-[#e5e5e5] hover:bg-white/[0.05] disabled:opacity-50 cursor-pointer"
+                        >
+                          CryptoBot
+                        </button>
+                      )}
+                      {config.paymentMethods?.xrocket && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => requestOnlineTopup('xrocket')}
+                          className="min-h-10 flex-1 rounded-lg border border-white/[0.14] text-[13px] text-[#e5e5e5] hover:bg-white/[0.05] disabled:opacity-50 cursor-pointer"
+                        >
+                          xRocket
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {invoice && isSafeHttps(invoice) && (
+                  <p className="mt-3 text-[13.5px]">
+                    <a href={invoice} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-[#ff9b65] underline underline-offset-4 hover:text-white">
+                      Перейти к оплате <ExternalLink size={14} />
+                    </a>
+                  </p>
+                )}
+                {error && <p role="alert" className="mt-3 text-[13px] text-[#f08a80]">{error}</p>}
+                {manual && (
+                  <div role="status" className="mt-4 rounded-lg border border-white/[0.12] bg-[#0a0a0a] p-3 text-[13px] leading-relaxed text-[#d4d4d4]">
+                    <div className="flex items-center gap-1.5 font-medium text-white">
+                      <Check size={14} className="text-[#F26522]" /> Заявка создана
+                    </div>
+                    <p className="mt-1.5 break-all font-mono text-[12px] text-[#c4c4c4]">Код: {manual.requestId}</p>
+                    {manual.supportUsername && (
+                      <a
+                        href={`https://t.me/${encodeURIComponent(manual.supportUsername.replace(/^@/, ''))}?text=${encodeURIComponent('Здравствуйте! Хочу пополнить API по реквизитам. Код заявки: ' + manual.requestId)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-2 inline-block text-[#ff9b65] underline underline-offset-4 hover:text-white"
+                      >
+                        Получить реквизиты
+                      </a>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+
+          <section className="rounded-xl border border-white/[0.08] bg-[#121212] px-5 py-3">
+            <button
+              type="button"
+              onClick={() => setHistoryOpen(!historyOpen)}
+              aria-expanded={historyOpen}
+              className="flex min-h-11 w-full items-center justify-between text-left cursor-pointer"
+            >
+              <span>
+                <span className="block text-[14px] font-semibold text-white">История операций</span>
+                <span className="mt-0.5 block text-[12.5px] text-[#a3a3a3]">Пополнения и списания</span>
+              </span>
+              <ChevronDown size={17} className={`text-[#a3a3a3] transition-transform ${historyOpen ? 'rotate-180' : ''}`} />
+            </button>
+            {historyOpen && (
+              <div className="mt-2 space-y-3 border-t border-white/[0.08] py-4">
+                {!account?.history?.length ? (
+                  <p className="text-[13px] text-[#a3a3a3]">Операций пока нет.</p>
+                ) : (
+                  account.history.map((h) => (
+                    <div key={h.id} className="flex items-start gap-2.5 text-[13px]">
+                      <span className="mt-0.5 text-[#a3a3a3]">
+                        {h.amountKopecks > 0 ? <ArrowDownLeft size={15} /> : <ArrowUpRight size={15} />}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[#e5e5e5]">
+                          {h.kind === 'usage_debit' ? 'Списание API' : h.kind === 'usage_refund' ? 'Возврат резерва' : 'Пополнение'}
+                        </div>
+                        <div className="mt-0.5 text-[12px] tabular-nums text-[#a3a3a3]">
+                          {new Date(h.createdAt).toLocaleString('ru-RU')}
+                        </div>
+                      </div>
+                      <div className="whitespace-nowrap font-medium tabular-nums text-white">
+                        {h.amountKopecks > 0 ? '+' : ''}
+                        {rub(h.amountKopecks / 100)} ₽
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+          </section>
+        </aside>
       </div>
-      <aside className="order-2 min-w-0 space-y-4 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-        <section className="rounded-xl border border-white/10 bg-[#191919] p-5"><div className="flex items-center justify-between gap-2"><span className="flex items-center gap-2 text-xs font-medium uppercase tracking-[.1em] text-[#aaa]"><Wallet size={16}/> Баланс API</span><button onClick={loadAccount} className="min-h-11 px-1 text-xs text-[#aaa] underline decoration-white/30 underline-offset-4 hover:text-white">Обновить</button></div><div className="mt-1 text-4xl font-semibold tracking-[-.05em] tabular-nums">{account?.enabled?`${rub(account.balanceKopecks/100)} ₽`:'—'}</div><p className="mt-2 text-xs leading-5 text-[#aaa]">Отдельный баланс для запросов к моделям.</p>
-          {account?.enabled && <><div className="my-5 h-px bg-white/10"/><label className="block text-sm font-medium text-[#ddd]">Сумма пополнения<div className="mt-2 flex items-center rounded-lg border border-white/15 bg-[#0b0b0b] focus-within:border-[#ff751a]"><input aria-label="Сумма пополнения, рубли" value={amount} onChange={e=>setAmount(e.target.value)} inputMode="decimal" className="h-11 min-w-0 flex-1 bg-transparent px-3 text-sm text-white outline-none"/><span className="pr-3 text-sm text-[#aaa]">₽</span></div></label><p className="mt-2 text-xs text-[#aaa]">Минимум — 300 ₽</p><div className="mt-4 space-y-2"><button disabled={busy} onClick={manualTopup} className="min-h-11 w-full rounded-lg bg-[#ff751a] px-3 text-sm font-semibold text-black hover:bg-[#ff985c] disabled:opacity-50">Пополнить по реквизитам</button><div className="flex gap-2">{config.paymentMethods?.cryptobot&&<button disabled={busy} onClick={()=>onlineTopup('cryptobot')} className="min-h-11 flex-1 rounded-lg border border-white/15 text-xs text-[#ddd] hover:bg-white/5 disabled:opacity-50">CryptoBot</button>}{config.paymentMethods?.xrocket&&<button disabled={busy} onClick={()=>onlineTopup('xrocket')} className="min-h-11 flex-1 rounded-lg border border-white/15 text-xs text-[#ddd] hover:bg-white/5 disabled:opacity-50">xRocket</button>}</div></div>
-          {invoice&&<p className="mt-3 text-sm"><a href={invoice} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[#ff985c] underline">Перейти к оплате <ExternalLink size={14}/></a></p>}{error&&<p role="alert" className="mt-3 text-xs leading-5 text-[#ff985c]">{error}</p>}{manual&&<div role="status" className="mt-4 rounded-lg border border-white/15 bg-black/20 p-3 text-xs leading-5 text-[#ccc]"><div className="flex items-center gap-1 text-white"><Check size={14}/> Заявка создана</div><p className="mt-2 break-all">Код: {manual.requestId}</p>{manual.supportUsername&&<a href={`https://t.me/${encodeURIComponent(manual.supportUsername.replace(/^@/,''))}?text=${encodeURIComponent('Здравствуйте! Хочу пополнить API по реквизитам. Код заявки: '+manual.requestId)}`} target="_blank" rel="noreferrer" className="mt-2 inline-block text-[#ff985c] underline">Получить реквизиты</a>}</div>}</>}
-        </section>
-        <section className="rounded-xl border border-white/10 bg-[#141414] p-5"><button onClick={()=>setHistoryOpen(!historyOpen)} aria-expanded={historyOpen} className="flex min-h-11 w-full items-center justify-between text-left"><span><span className="block text-sm font-semibold">История операций</span><span className="mt-1 block text-xs font-normal text-[#999]">Пополнения и расходы</span></span><ChevronDown size={17} className={`text-[#aaa] transition-transform ${historyOpen?'rotate-180':''}`}/></button>{historyOpen&&<div className="mt-4 space-y-4 border-t border-white/10 pt-4">{!account?.history.length?<p className="text-xs text-[#aaa]">Операций пока нет.</p>:account.history.map(h=><div key={h.id} className="flex items-start gap-2 text-xs"><span className="mt-0.5 text-[#aaa]">{h.amountKopecks>0?<ArrowDownLeft size={15}/>:<ArrowUpRight size={15}/>}</span><div className="min-w-0 flex-1"><div className="text-[#ccc]">{h.kind==='usage_debit'?'Расход API':h.kind==='usage_refund'?'Возврат':'Пополнение'}</div><div className="mt-1 text-[#999]">{new Date(h.createdAt).toLocaleString('ru-RU')}</div></div><div className="whitespace-nowrap tabular-nums">{h.amountKopecks>0?'+':''}{rub(h.amountKopecks/100)} ₽</div></div>)}</div>}</section>
-      </aside>
     </div>
-  </div>;
+  );
 }

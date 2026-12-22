@@ -53,7 +53,7 @@ function makeSteps(f){
  add('#baseSearch','Поиск по базе','Ищите сохранённые карточки и обновляйте список, когда это нужно.');
  add('#tplBox','Шаблоны сообщений','Подготовьте тексты для работы с клиентами; {company} подставит название компании.');
  if(has(f,'tg_broadcast')||has(f,'business')){
-  add('#bsState','Telegram Business','Здесь отображается подключение Telegram Business. Для работы обычно нужен Telegram Premium.');
+  add('#bsState','Бот Telegram (без Premium)','Здесь подключается встроенный бот Fracs или ваш бот из @BotFather. Подписка Telegram Premium больше не нужна — достаточно «Автоматизации чатов» (Business Mode).');
   add('#baseBulk','Рассылка открыток','Подготовьте рассылку владельцам из базы. При обучении сообщения не отправляются.');
  }
  add('.btn-settings','Настройки','Параметры программы и провайдеров ИИ находятся здесь. В обучение переходить не нужно.');
@@ -88,7 +88,7 @@ function makeSteps(f){
    'База клиентов':['Client database','Save cards from results and return to them later.'],
    'Поиск по базе':['Search the database','Search saved cards and refresh the list when needed.'],
    'Шаблоны сообщений':['Message templates','Prepare messages for clients. {company} inserts the business name.'],
-   'Telegram Business':['Telegram Business','Check the connection here. Telegram Premium is usually required.'],
+   'Бот Telegram (без Premium)':['Telegram Bot (no Premium)','Connect the built-in Fracs bot or your own @BotFather bot. Telegram Premium is no longer required — use Chat Automation / Business Mode.'],
    'Рассылка открыток':['Send postcards','Prepare a broadcast to owners in your database. No messages are sent during the tour.'],
    'Настройки':['Settings','Program and AI provider settings are here. The tour will not open them.'],
    'Лицензия':['License','Check your subscription and expiration date here.']};

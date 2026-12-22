@@ -3,9 +3,9 @@
  * «собрать макет» (сборка только через СВОЙ AI API-ключ: если он не подключён в
  * AI-Агенте — показываем сообщение об этом); Ultra — то же на встроенном Fracs AI,
  * плюс рассылка открыток владельцам: «Отправить открытку» на карточке и «Разослать
- * владельцам» в шапке Базы — sendPhoto/sendMessage через business_connection_id бота
- * Fracs (от имени пользователя, нужен Telegram Premium). Получатель — Telegram из
- * карточки или номер телефона (если номер не в Telegram — сервер вернёт ошибку).
+ * владельцам» в шапке Базы — sendPhoto/sendMessage через Chat Automation / Business Bot API
+ * (встроенного бота Fracs или собственного бота из @BotFather — БЕЗ подписки Telegram Premium).
+ * Получатель — @username или ID чата, откуда было входящее сообщение за последние 24 часа.
  * Шаблоны сообщений — localStorage.
  *
  * ВАЖНО: панель сохраняет классы side-panel / work-panel — по ним переключаются вкладки.
@@ -60,6 +60,22 @@
     '.tg-bs-state .ok{color:var(--ok);font-weight:600}',
     '.tg-bs-state .bad{color:var(--danger);font-weight:600}',
     '.tg-bs-state .warn{color:var(--warn);font-weight:600}',
+    '.tg-bs-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}',
+    '.tg-bs-actions button{flex:1 1 auto;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--surface2);color:var(--text);cursor:pointer;font:inherit;font-size:11.5px;font-weight:600;transition:background .15s}',
+    '.tg-bs-actions button:hover{background:var(--surface3)}',
+    '.tg-bs-actions button.primary{background:var(--primary);color:#fff;border-color:transparent}',
+    '.tg-bs-actions button.primary:hover{background:var(--primary-dark)}',
+    '.tg-bs-actions button.danger{color:var(--danger)}',
+    '.tg-bs-actions button:disabled{opacity:.5;cursor:not-allowed}',
+    '.tg-custom-det{margin-top:8px;border-top:1px dashed var(--line);padding-top:8px}',
+    '.tg-custom-det summary{cursor:pointer;font-size:12px;font-weight:600;color:var(--text);list-style:none}',
+    '.tg-custom-det summary::-webkit-details-marker{display:none}',
+    '.tg-custom-det input[type=password]{width:100%;margin-top:7px;background:rgba(0,0,0,.25);border:1px solid var(--line);border-radius:8px;color:var(--text);padding:8px 9px;font:inherit;font-size:12px;box-sizing:border-box;outline:none}',
+    '.tg-custom-det input[type=password]:focus{border-color:var(--primary);box-shadow:0 0 0 3px rgba(242,101,34,.16)}',
+    '.tg-bs-steps{margin:6px 0 0;padding-left:16px;font-size:11.5px;color:var(--muted);line-height:1.45}',
+    '.tg-bs-msg{margin-top:6px;font-size:11.5px;line-height:1.4}',
+    '.tg-bs-msg.ok{color:var(--ok)}',
+    '.tg-bs-msg.bad{color:var(--danger)}',
 
     '/* ── База: основная область ── */',
     '.base-main{padding:0}',
@@ -171,7 +187,7 @@
       '</div>'+
       '<div class="base-sec">'+
         '<h3>Telegram</h3>'+
-        '<div class="box"><div class="box-title">Telegram Business</div><div class="tg-bs-state" id="bsState">Загрузка…</div></div>'+
+        '<div class="box"><div class="box-title">Бот для рассылки (без Premium)</div><div class="tg-bs-state" id="bsState">Загрузка…</div></div>'+
         '<label class="field"><span>Открывать в</span>'+
           '<select id="baseWaMode"><option value="web">Telegram Web (в браузере)</option><option value="app">Приложение (t.me)</option></select></label>'+
         '<div class="box"><div class="box-title">Шаблоны сообщений</div><div id="tplBox"></div>'+
@@ -209,17 +225,101 @@
     var add=$('tplAdd'); if(add)add.onclick=function(){var a=loadTpl();a.push('');saveTpl(a);renderTpl();};
   }
 
+  function renderBsState(d, noteText, noteOk){
+    var el=$('bsState'); if(!el)return;
+    var bot=d.botUsername?('@'+esc(d.botUsername)):'бота Fracs';
+    var cb=d.customBot||{};
+    var html='';
+    if(cb.connected){
+      var cbMode=cb.isPremium?'Telegram Business':'без Premium · Автоматизация чатов';
+      html+='<span class="ok">✓ Свой бот @'+esc(cb.botUsername)+' подключён</span> ('+cbMode+').<br>'+
+        'Активных чатов за 24 ч: <b>'+Number(cb.recentChatsCount||0)+'</b>.';
+    }else if(d.fracsConnected||(!d.customBot&&d.connected)){
+      var modeLabel=d.isPremium?'Telegram Business':'без Premium · Автоматизация чатов';
+      html+='<span class="ok">✓ Подключено через '+bot+'</span> ('+modeLabel+').<br>'+
+        'Можно отвечать в личных чатах с входящим сообщением за последние 24 часа.';
+    }else if(cb.configured){
+      html+='<span class="warn">Ожидает привязки в Telegram</span> (@'+esc(cb.botUsername)+').<br>'+
+        'Добавьте бота в <b>Настройки → Автоматизация чатов</b> (или Telegram Business → Чат-боты) и нажмите «Проверить связь».';
+    }else{
+      html+='Не подключено. '+(d.hasUltra
+        ?'<b>Telegram Premium не нужен:</b> подключите '+bot+' или своего бота из @BotFather в <b>Настройки → Автоматизация чатов</b> (или Telegram Business → Чат-боты) и разрешите личные чаты.'
+        :'Подключение бота доступно на тарифе Ultra.');
+    }
+    html+='<div class="tg-bs-actions">'+
+      '<button type="button" id="bsRefreshBtn">Обновить статус</button>'+
+      (cb.configured?'<button type="button" id="bsSyncBtn">Проверить связь</button>':'')+
+    '</div>';
+    if(d.hasUltra){
+      html+='<details class="tg-custom-det"'+(cb.configured?' open':'')+'>'+
+        '<summary>'+(cb.configured?('Свой бот: @'+esc(cb.botUsername)+' ('+esc(cb.tokenMasked||'сохранён')+')'):'▸ Подключить своего бота (@BotFather)')+'</summary>'+
+        '<ol class="tg-bs-steps">'+
+          '<li>В <b>@BotFather</b> → /mybots → Bot Settings → <b>Business Mode → Turn On</b>.</li>'+
+          '<li>В Telegram → <b>Настройки → Автоматизация чатов</b> (или Telegram Business → Чат-боты) добавьте бота.</li>'+
+          '<li>Вставьте токен ниже — он хранится только на вашем компьютере.</li>'+
+        '</ol>'+
+        '<input type="password" id="bsCustomToken" placeholder="123456789:ABC… (токен из @BotFather)" autocomplete="off" spellcheck="false">'+
+        '<div class="tg-bs-actions">'+
+          '<button type="button" class="primary" id="bsCustomSave">'+(cb.configured?'Обновить токен':'Подключить бота')+'</button>'+
+          (cb.configured?'<button type="button" class="danger" id="bsCustomDel">Отключить</button>':'')+
+        '</div>'+
+      '</details>';
+    }
+    if(noteText){
+      html+='<div class="tg-bs-msg '+(noteOk?'ok':'bad')+'">'+esc(noteText)+'</div>';
+    }
+    el.innerHTML=html;
+
+    var refBtn=$('bsRefreshBtn');
+    if(refBtn)refBtn.onclick=function(){loadBsState();};
+
+    var syncBtn=$('bsSyncBtn');
+    if(syncBtn)syncBtn.onclick=function(){
+      syncBtn.disabled=true; syncBtn.textContent='Проверка…';
+      fetch('/api/business/custom-bot/sync',{method:'POST'})
+        .then(function(r){return r.json()})
+        .then(function(res){
+          var merged=Object.assign({},d,{customBot:res.customBot||cb,connected:Boolean(d.fracsConnected||(res.customBot&&res.customBot.connected))});
+          renderBsState(merged,res.message||(res.ok?'Связь обновлена.':'Не удалось проверить связь.'),Boolean(res.ok));
+        })
+        .catch(function(){renderBsState(d,'Нет связи с программой.',false);});
+    };
+
+    var saveBtn=$('bsCustomSave');
+    if(saveBtn)saveBtn.onclick=function(){
+      var inp=$('bsCustomToken');
+      var tok=inp?inp.value.trim():'';
+      if(!tok){renderBsState(d,'Вставьте токен бота из @BotFather.',false);return;}
+      saveBtn.disabled=true; saveBtn.textContent='Подключаю…';
+      fetch('/api/business/custom-bot',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:tok})})
+        .then(function(r){return r.json()})
+        .then(function(res){
+          if(inp)inp.value='';
+          if(!res.ok){renderBsState(d,res.message||'Не удалось подключить бота.',false);return;}
+          var merged=Object.assign({},d,{customBot:res.customBot||{},connected:Boolean(d.fracsConnected||(res.customBot&&res.customBot.connected))});
+          renderBsState(merged,res.message||'Бот подключён.',true);
+        })
+        .catch(function(){renderBsState(d,'Нет связи с программой.',false);});
+    };
+
+    var delBtn=$('bsCustomDel');
+    if(delBtn)delBtn.onclick=function(){
+      delBtn.disabled=true;
+      fetch('/api/business/custom-bot',{method:'DELETE'})
+        .then(function(r){return r.json()})
+        .then(function(res){
+          var merged=Object.assign({},d,{customBot:res.customBot||{},connected:Boolean(d.fracsConnected)});
+          renderBsState(merged,'Свой бот отключён.',true);
+        })
+        .catch(function(){renderBsState(d,'Не удалось отключить бота.',false);});
+    };
+  }
+
   function loadBsState(){
     var el=$('bsState'); if(!el)return;
     fetch('/api/business/state').then(function(r){return r.json()}).then(function(d){
       if(!d||!d.ok){el.innerHTML='<span class="bad">Не удалось загрузить статус.</span>';return;}
-      var bot=d.botUsername?('@'+d.botUsername):'бота Fracs';
-      if(d.connected){
-        el.innerHTML='<span class="ok">✓ Подключено</span>. Можно отвечать в личных чатах с входящим сообщением за последние 24 часа при наличии прав бота.';
-
-      }else{
-        el.innerHTML='Не подключено. '+(d.hasUltra?'Откройте Telegram → Настройки → Business → подключите '+bot+' и разрешите доступ к личным чатам.':'Подключение бота доступно на тарифе Ultra.');
-      }
+      renderBsState(d);
     }).catch(function(){el.innerHTML='<span class="bad">Нет связи с сервером.</span>';});
   }
 
@@ -416,7 +516,7 @@
   /* Telegram-контакт из строки: @username или ссылка t.me → '@username'. */
   function tgHandle(raw){
     raw=String(raw||'').trim();
-    var m=raw.match(/(?:t\.me|telegram\.me)\/(@?[A-Za-z0-9_+]+)/i)||raw.match(/^@?([A-Za-z0-9_]{4,32})$/);
+    var m=raw.match(/(?:t\.me|telegram\.me)\/(@?[A-Za-z0-9_]{4,32})(?:[/?#]|$)/i)||raw.match(/^@?([A-Za-z0-9_]{4,32})$/);
     return m?('@'+m[1].replace(/^@/,'')):'';
   }
   /* Получатель для карточки: Telegram из контактов/владельца, иначе телефон (если

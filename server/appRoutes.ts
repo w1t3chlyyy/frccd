@@ -1595,6 +1595,16 @@ appRouter.post('/cards/:id/postcard', h(async (req, res) => {
   }
 }));
 
+/** Получить открытку карточки (base64 PNG) — для отправки через свой бот без TG Premium. */
+appRouter.get('/cards/:id/postcard', h(async (req, res) => {
+  const a = await appAuth(req);
+  if ('error' in a) return void res.status(a.error[0]).json(a.error[1]);
+  if (!hasUltra(a.features)) return void res.status(402).json({ ok: false, error: 'feature_required', message: 'Отправка открыток — на тарифе Ultra.' });
+  const card = await cardGet(String(req.params.id), a.user.id);
+  if (!card) return void res.status(404).json({ ok: false, error: 'not_found' });
+  res.json({ ok: true, png: card.postcardData || null, demoSlug: card.demoSlug || null });
+}));
+
 /** Понятный текст ошибки Telegram для пользователя. */
 function friendlySendError(res: { ok?: boolean; error?: string; error_code?: number }): string | null {
   if (res.ok) return null;
@@ -1603,11 +1613,11 @@ function friendlySendError(res: { ok?: boolean; error?: string; error_code?: num
   if (d.includes('chat not found'))
     return 'Telegram не нашёл доступный диалог. Получатель должен написать вам, а подключённый бот — получить это сообщение.';
   if (d.includes("can't initiate") || d.includes('cannot initiate') || d.includes('not have rights to send'))
-    return 'Telegram не разрешает отправку: проверьте права бизнес-бота и входящее сообщение в личном чате за последние 24 часа.';
+    return 'Telegram не разрешает отправку: проверьте права бота (Настройки → Автоматизация чатов / Telegram Business) и входящее сообщение в личном чате за последние 24 часа.';
   if (d.includes('blocked'))
     return 'Получатель запретил сообщения от вас / заблокировал.';
   if (d.includes('premium'))
-    return 'Отправка открыток требует Telegram Premium на вашем аккаунте.';
+    return 'Telegram запросил дополнительную проверку аккаунта. Убедитесь, что бот подключён через «Автоматизация чатов» (Business Mode) — в актуальных версиях Telegram Premium не требуется.';
   if (d.includes('caption is too long'))
     return 'Сообщение слишком длинное для открытки (лимит Telegram — 1024 символа).';
   if (d.includes('too many requests'))
@@ -1620,7 +1630,7 @@ appRouter.post('/cards/:id/send', h(async (req, res) => {
   if ('error' in a) return void res.status(a.error[0]).json(a.error[1]);
   if (!hasUltra(a.features)) return void res.status(402).json({ ok: false, error: 'feature_required', message: 'Отправка открыток — на тарифе Ultra.' });
   const bc = await getBusinessConnection(a.user.id);
-  if (!bc.connectionId) return void res.status(403).json({ ok: false, error: 'no_business', message: 'Подключите бота в настройках Telegram Business и разрешите доступ к личным чатам.' });
+  if (!bc.connectionId) return void res.status(403).json({ ok: false, error: 'no_business', message: 'Подключите бота в Telegram (Настройки → Автоматизация чатов или Telegram Business → Чат-боты, Premium не нужен) и разрешите доступ к личным чатам.' });
   const recipient = String(req.body?.recipient || '').trim();
   if (!recipient) return void res.status(400).json({ ok: false, error: 'bad_recipient', message: 'Укажите @username или числовой ID личного чата.' });
   const message = String(req.body?.message || '').trim();
@@ -1674,12 +1684,20 @@ appRouter.post('/cards/send-report', h(async (req, res) => {
   res.json({ ok: true, reportDelivered });
 }));
 
-/** Статус подключения Telegram Business: {connected, isPremium, botUsername, hasUltra}. */
+/** Статус подключения бота (Chat Automation / Telegram Business, без требования TG Premium). */
 appRouter.get('/business/state', h(async (req, res) => {
   const a = await appAuth(req);
   if ('error' in a) return void res.status(a.error[0]).json(a.error[1]);
   const bc = await getBusinessConnection(a.user.id);
-  res.json({ ok: true, connected: !!bc.connectionId, isPremium: bc.isPremium, botUsername: config.botUsername || '', hasUltra: hasUltra(a.features) });
+  res.json({
+    ok: true,
+    connected: !!bc.connectionId,
+    isPremium: bc.isPremium,
+    premiumRequired: false,
+    mode: bc.connectionId ? (bc.isPremium ? 'business' : 'chat_automation') : 'none',
+    botUsername: config.botUsername || '',
+    hasUltra: hasUltra(a.features),
+  });
 }));
 
 /** GET /v/:id — публичная страница видеообзора (открывается по QR с телефона заказчика). */

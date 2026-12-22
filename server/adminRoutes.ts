@@ -1,15 +1,19 @@
 import { Router, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
 import { config, loadTokenPacks, type Plan, type PromoCode } from './config.ts';
 import { isAdminInitData } from './webapp.ts';
-import { sendBotText, resolveChannel, ensureInviteLink, tg } from './bot.ts';
+import { sendBotText, notify, resolveChannel, ensureInviteLink, tg } from './bot.ts';
 import { botTextsList, saveBotText, BOT_TEXTS } from './botTexts.ts';
 import { marketFinanceReady, resolveMarketRecipient, creditMarketWallet } from './marketAdmin.ts';
 import { adminTopUpStars, giftInfo, giftEligible, maybeSendGift } from './gifts.ts';
 import {
   listPotokAccess, setPotokAccess, extendSubscription, findUser, getUser, getPlans, getPromocodes, savePromoCode, deletePromoCode, togglePromoCode,
   getTraining, addLesson, updateLesson, deleteLesson, aiTokensGet, aiTokensAdd, refundBudgetWindow, sb, useSupabase,
-  listRecentUsers, resetPlans, setSubscription, adminGrantAtomic, updatePlan, getRequiredChannels, setRequiredChannels, parseChannelInput, broadcastAudienceCount, broadcastSummary, listAdminTasks, createTask, setTaskActive, type User,
+  listRecentUsers, searchUsers, listPublicationCredits, grantPublicationCredits, getPublicationCredits, listMarketBalances,
+  settingsGet, settingsInsertIfAbsent, settingsSet,
+  resetPlans, setSubscription, adminGrantAtomic, updatePlan, getRequiredChannels, setRequiredChannels, parseChannelInput, broadcastAudienceCount, broadcastSummary, listAdminTasks, createTask, setTaskActive, type User,
 } from './db.ts';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Админ-API для Mini App (/admin.html). Все запросы валидируются по Telegram
@@ -76,22 +80,35 @@ adminRouter.get('/broadcast/audience', h(async (_req, res) => {
 }));
 adminRouter.post('/broadcast/start', (_req,res) => { res.status(410).json({error:'use_bot',message:'Создавайте рассылку в чате бота командой /broadcast.'}); });
 adminRouter.get('/broadcast/:id', h(async (req, res) => {
-  if (!/^[0-9a-f-]{36}$/i.test(req.params.id)) return void res.status(400).json({error:'invalid_broadcast'});
+  if (!UUID_RE.test(req.params.id)) return void res.status(400).json({error:'invalid_broadcast'});
   res.json({status:await broadcastSummary(req.params.id)});
 }));
 
 adminRouter.get('/users', h(async (req, res) => {
-  const limit = Math.min(Number(req.query.limit) || 100, 200);
-  const users = await listRecentUsers(limit);
-  const balances = await Promise.all(users.map((u) => aiTokensGet(u.id).catch(() => 0)));
-  const courseAccess = await listPotokAccess(users.map(u => u.id));
-  res.json({ users: users.map((u, i) => ({ ...publicUser(u, balances[i]), potokAccess: courseAccess.has(u.id) })) });
+  const limit = Math.min(Math.max(1, Number(req.query.limit) || 100), 200);
+  const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+  const users = q ? await searchUsers(q, limit) : await listRecentUsers(limit);
+  const ids = users.map((u) => u.id);
+  const [balances, courseAccess, pubCredits, marketBalances] = await Promise.all([
+    Promise.all(users.map((u) => aiTokensGet(u.id).catch(() => 0))),
+    listPotokAccess(ids).catch(() => new Set<string>()),
+    listPublicationCredits(ids).catch(() => new Map<string, number>()),
+    listMarketBalances(ids).catch(() => new Map<string, number>()),
+  ]);
+  res.json({
+    users: users.map((u, i) => ({
+      ...publicUser(u, balances[i]),
+      potokAccess: courseAccess.has(u.id),
+      publicationCredits: pubCredits.get(u.id) ?? 0,
+      marketBalanceKopecks: marketBalances.get(u.id) ?? 0,
+    })),
+  });
 }));
 
 /** Определяет пользователя по любому из идентификаторов: user-id (UUID), Telegram ID или email. */
 async function locateUser(body: any): Promise<User | null> {
   const id = typeof body?.id === 'string' ? body.id.trim() : '';
-  if (id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return await getUser(id);
+  if (id && UUID_RE.test(id)) return await getUser(id);
   const tgId = Number(body?.tgId);
   if (Number.isInteger(tgId) && tgId > 0) return await findUser(String(tgId));
   const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
@@ -102,24 +119,82 @@ async function locateUser(body: any): Promise<User | null> {
 // Separate wallet from Fracs AI token quotas. Never accept a browser-supplied actor ID.
 adminRouter.get('/market/topups', h(async (_req, res) => {
   if (!marketFinanceReady() || !useSupabase) return void res.status(503).json({error:'unavailable',message:'Заявки API ещё не подключены.'});
-  const r=await sb().from('market_manual_topups').select('id,amount_kopecks,created_at,users(first_name,username,tg_id)').eq('status','pending').order('created_at',{ascending:true}).limit(100);
-  if(r.error) throw new Error('topup requests unavailable');
-  res.json({requests:r.data||[]});
+  const r = await sb()
+    .from('market_manual_topups')
+    .select('id,amount_kopecks,created_at,users(first_name,username,tg_id,email)')
+    .eq('status', 'pending')
+    .order('created_at', { ascending: true })
+    .limit(100);
+  if (r.error) throw new Error('topup requests unavailable');
+  res.json({ requests: r.data || [] });
 }));
 // Read-only queue: never credit a disputed invoice automatically.
-adminRouter.get('/market/payment-reviews', h(async (_req,res) => {
-  if(!marketFinanceReady() || !useSupabase) return void res.status(503).json({error:'unavailable'});
-  const r=await sb().from('market_payment_reviews').select('payment_id,provider,reason,created_at,payments(amount_rub,user_id,status)').is('resolved_at',null).order('created_at',{ascending:true}).limit(100);
-  if(r.error) throw new Error('payment reviews unavailable');
-  res.json({reviews:r.data||[]});
+adminRouter.get('/market/payment-reviews', h(async (_req, res) => {
+  if (!marketFinanceReady() || !useSupabase) return void res.status(503).json({ error: 'unavailable' });
+  let r: any = await sb()
+    .from('market_payment_reviews')
+    .select('payment_id,provider,reason,created_at,payments(amount_rub,user_id,status,users(first_name,username,tg_id,email))')
+    .is('resolved_at', null)
+    .order('created_at', { ascending: true })
+    .limit(100);
+  if (r.error) {
+    r = await sb()
+      .from('market_payment_reviews')
+      .select('payment_id,provider,reason,created_at,payments(amount_rub,user_id,status)')
+      .is('resolved_at', null)
+      .order('created_at', { ascending: true })
+      .limit(100);
+  }
+  if (r.error) throw new Error('payment reviews unavailable');
+  res.json({ reviews: r.data || [] });
 }));
 adminRouter.post('/market/topups/approve', h(async (req, res) => {
   if (!marketFinanceReady() || !useSupabase || !config.adminTgId) return void res.status(503).json({error:'unavailable',message:'Заявки API ещё не подключены.'});
-  const id=typeof req.body?.requestId==='string' ? req.body.requestId : '';
-  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return void res.status(400).json({error:'bad_request'});
-  const result=await sb().rpc('fracs_market_manual_approve',{p_request_id:id,p_actor_tg_id:config.adminTgId});
-  if(result.error||!result.data) throw new Error('approval failed');
-  res.json({ok:true,credited:result.data.credited===true});
+  const id = typeof req.body?.requestId === 'string' ? req.body.requestId : '';
+  if (!UUID_RE.test(id)) return void res.status(400).json({ error: 'bad_request' });
+  const reqRow = await sb().from('market_manual_topups').select('user_id,amount_kopecks').eq('id', id).maybeSingle();
+  const result = await sb().rpc('fracs_market_manual_approve', { p_request_id: id, p_actor_tg_id: config.adminTgId });
+  if (result.error || !result.data) throw new Error('approval failed');
+  const credited = result.data.credited === true;
+  if (credited && reqRow.data?.user_id) {
+    try {
+      const recipient = await getUser(String(reqRow.data.user_id));
+      if (recipient?.tgId) {
+        const amountRub = (Number(reqRow.data.amount_kopecks) / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const nextRub = (Number(result.data.balance_kopecks || 0) / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        await notify(recipient.tgId, `✅ Баланс API пополнен на ${amountRub} ₽ (текущий баланс: ${nextRub} ₽).\nКабинет: ${config.appUrl}/app`);
+      }
+    } catch { /* уведомление не критично */ }
+  }
+  res.json({ ok: true, credited, balanceKopecks: Number(result.data.balance_kopecks) || 0 });
+}));
+adminRouter.post('/market/topups/decline', h(async (req, res) => {
+  if (!marketFinanceReady() || !useSupabase || !config.adminTgId) return void res.status(503).json({ error: 'unavailable', message: 'Заявки API ещё не подключены.' });
+  const id = typeof req.body?.requestId === 'string' ? req.body.requestId : '';
+  if (!UUID_RE.test(id)) return void res.status(400).json({ error: 'bad_request' });
+  const result = await sb().rpc('fracs_market_manual_decline', { p_request_id: id, p_actor_tg_id: config.adminTgId });
+  if (result.error) {
+    const code = String(result.error.code || '');
+    if (code === '42883' || code === 'PGRST202') {
+      return void res.status(503).json({ error: 'migration_required', message: 'Примените supabase/admin_panels_updates.sql в базе данных, чтобы отклонять заявки.' });
+    }
+    throw new Error('decline failed');
+  }
+  res.json({ ok: true, declined: result.data?.declined === true });
+}));
+adminRouter.post('/market/payment-reviews/resolve', h(async (req, res) => {
+  if (!marketFinanceReady() || !useSupabase) return void res.status(503).json({ error: 'unavailable' });
+  const paymentId = typeof req.body?.paymentId === 'string' ? req.body.paymentId : '';
+  if (!UUID_RE.test(paymentId)) return void res.status(400).json({ error: 'bad_request' });
+  const result = await sb().rpc('fracs_market_review_resolve', { p_payment_id: paymentId });
+  if (result.error) {
+    const code = String(result.error.code || '');
+    if (code === '42883' || code === 'PGRST202') {
+      return void res.status(503).json({ error: 'migration_required', message: 'Примените supabase/admin_panels_updates.sql в базе данных, чтобы закрывать проверки.' });
+    }
+    throw new Error('resolve failed');
+  }
+  res.json({ ok: true, resolved: result.data?.resolved === true });
 }));
 adminRouter.post('/market/lookup', h(async (req, res) => {
   if (!marketFinanceReady()) return void res.status(503).json({error:'unavailable',message:'Баланс API ещё не подключён.'});
@@ -134,12 +209,52 @@ adminRouter.post('/market/topup', h(async (req, res) => {
   const id=typeof req.body?.id==='string' ? req.body.id : '';
   const requestId=typeof req.body?.requestId==='string' ? req.body.requestId : '';
   const amountKopecks=req.body?.amountKopecks;
-  const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  if(!uuid.test(id)||!uuid.test(requestId)||!Number.isSafeInteger(amountKopecks)||amountKopecks<100||amountKopecks>100_000_000) return void res.status(400).json({error:'bad_credit',message:'Проверьте получателя и сумму от 1 до 1 000 000 ₽.'});
+  if(!UUID_RE.test(id)||!UUID_RE.test(requestId)||!Number.isSafeInteger(amountKopecks)||amountKopecks<100||amountKopecks>100_000_000) return void res.status(400).json({error:'bad_credit',message:'Проверьте получателя и сумму от 1 до 1 000 000 ₽.'});
   const user=await getUser(id);
   if(!user) return void res.status(404).json({error:'user_not_found',message:'Пользователь не найден.'});
   const result=await creditMarketWallet(id,amountKopecks,requestId);
+  if (result.credited && user.tgId) {
+    try {
+      const amountRub = (amountKopecks / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const nextRub = (Number(result.balance_kopecks || 0) / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      await notify(user.tgId, `✅ Баланс API пополнен на ${amountRub} ₽ (текущий баланс: ${nextRub} ₽).\nКабинет: ${config.appUrl}/app`);
+    } catch { /* уведомление не критично */ }
+  }
   res.json({ok:true,recipient:{id:user.id,username:user.username,firstName:user.firstName,tgId:user.tgId},amountKopecks,balanceKopecks:result.balance_kopecks,credited:result.credited});
+}));
+
+adminRouter.post('/publication/grant', h(async (req, res) => {
+  const count = req.body?.count == null ? 1 : Math.round(Number(req.body.count));
+  const requestId = typeof req.body?.requestId === 'string' ? req.body.requestId : '';
+  if (!Number.isInteger(count) || count < 1 || count > 50) {
+    return void res.status(400).json({ error: 'bad_count', message: 'Количество публикаций: от 1 до 50.' });
+  }
+  if (!UUID_RE.test(requestId)) {
+    return void res.status(400).json({ error: 'bad_request_id', message: 'Некорректный идентификатор операции.' });
+  }
+  const user = await locateUser(req.body);
+  if (!user) {
+    return void res.status(404).json({ error: 'user_not_found', message: 'Пользователь не найден — пусть сначала войдёт в кабинет.' });
+  }
+  try {
+    const result = await grantPublicationCredits(user.id, count, requestId);
+    const aiBalance = await aiTokensGet(user.id).catch(() => 0);
+    if (!result.alreadyProcessed && user.tgId) {
+      try {
+        await notify(user.tgId, `🌐 Начислено публикаций сайтов на 30 дней: +${result.granted} (доступно: ${result.balance}).\nОткрыть кабинет: ${config.appUrl}/app`);
+      } catch { /* уведомление не критично */ }
+    }
+    res.json({
+      ok: true,
+      user: { ...publicUser(user, aiBalance), publicationCredits: result.balance },
+      granted: result.granted,
+      alreadyProcessed: result.alreadyProcessed,
+      publicationCredits: result.balance,
+    });
+  } catch (e: any) {
+    if (e?.status) return void res.status(e.status).json({ error: 'publication_grant_failed', message: e.message });
+    throw e;
+  }
 }));
 
 adminRouter.post('/potok/access', h(async (req, res) => {
@@ -147,6 +262,9 @@ adminRouter.post('/potok/access', h(async (req, res) => {
   const user = await locateUser(req.body);
   if (!user) return void res.status(404).json({error:'user_not_found',message:'Пользователь не найден.'});
   await setPotokAccess(user.id, req.body.enabled);
+  if (req.body.enabled && user.tgId) {
+    try { await notify(user.tgId, `🎓 Вам открыт доступ к курсу «Поток V2»!\nКабинет: ${config.appUrl}/app`); } catch { /* уведомление не критично */ }
+  }
   res.json({ok:true, enabled:req.body.enabled});
 }));
 
@@ -163,17 +281,20 @@ adminRouter.post('/grant', h(async (req, res) => {
     return void res.status(404).json({ error: 'user_not_found', message: 'Пользователь не найден — пусть сначала войдёт в кабинет (Telegram или код с почты).' });
   }
   const requestId = typeof req.body?.requestId === 'string' ? req.body.requestId : '';
-  if (!/^[0-9a-f-]{36}$/i.test(requestId)) return void res.status(400).json({error:'bad_request_id'});
+  if (!UUID_RE.test(requestId)) return void res.status(400).json({error:'bad_request_id'});
   const {user:updated} = await adminGrantAtomic(`miniapp:${requestId}`,user,days,planId,days === 30 && giftEligible(user));
   if (days === 30) await maybeSendGift(updated).catch((e) => console.error('[gifts] admin grant:', e));
-  const balance = await aiTokensGet(updated.id).catch(() => 0);
+  const [balance, publicationCredits] = await Promise.all([
+    aiTokensGet(updated.id).catch(() => 0),
+    getPublicationCredits(updated.id).catch(() => 0),
+  ]);
   try {
     // У email-аккаунта (tgId = null) уведомление в Telegram не уйдёт — notify молча пропустит.
     await sendBotText(updated.tgId, 'subscription_active', { until: new Date(updated.subscriptionUntil!).toLocaleDateString('ru-RU'), url: `${config.appUrl}/app` });
   } catch {
     /* уведомление не критично */
   }
-  res.json({ user: publicUser(updated, balance) });
+  res.json({ user: { ...publicUser(updated, balance), publicationCredits } });
 }));
 
 adminRouter.post('/revoke', h(async (req, res) => {
@@ -195,11 +316,38 @@ adminRouter.post('/tokens/grant', h(async (req, res) => {
   if (!Number.isFinite(rawTokens) || rawTokens < 1 || rawTokens > 50_000_000) {
     return void res.status(400).json({ error: 'bad_tokens', message: 'Укажите пакет или число токенов от 1 до 50 000 000.' });
   }
+  const requestId = typeof req.body?.requestId === 'string' ? req.body.requestId.trim() : '';
+  if (requestId && !UUID_RE.test(requestId)) {
+    return void res.status(400).json({ error: 'bad_request_id', message: 'Некорректный идентификатор операции.' });
+  }
   const user = await locateUser(req.body);
   if (!user) {
     return void res.status(404).json({ error: 'user_not_found', message: 'Пользователь не найден — пусть сначала войдёт в кабинет (Telegram или код с почты).' });
   }
-  await aiTokensAdd(user.id, rawTokens);
+  if (requestId) {
+    const idemKey = `admin-tokens:${requestId}`;
+    const inserted = await settingsInsertIfAbsent(idemKey, { userId: user.id, tokens: rawTokens, status: 'pending', at: Date.now() });
+    if (!inserted) {
+      const prev = await settingsGet<{ userId: string; tokens: number; status?: string }>(idemKey);
+      if (!prev || prev.userId !== user.id || prev.tokens !== rawTokens) {
+        return void res.status(409).json({ error: 'request_mismatch', message: 'Идентификатор операции уже использован с другими параметрами.' });
+      }
+      if (prev.status === 'pending') {
+        return void res.status(409).json({ error: 'request_in_progress', message: 'Операция уже выполняется — проверьте баланс пользователя.' });
+      }
+      const balance = await aiTokensGet(user.id);
+      return void res.json({ user: publicUser(user, balance), granted: 0, alreadyProcessed: true, tokenBalance: balance });
+    }
+    try {
+      await aiTokensAdd(user.id, rawTokens);
+      await settingsSet(idemKey, { userId: user.id, tokens: rawTokens, status: 'done', at: Date.now() });
+    } catch (e) {
+      await settingsSet(idemKey, { userId: user.id, tokens: rawTokens, status: 'done_error_check', at: Date.now() }).catch(() => {});
+      throw e;
+    }
+  } else {
+    await aiTokensAdd(user.id, rawTokens);
+  }
   // Сбрасываем возможную блокировку по дневным окнам сложности/фраз, чтобы лимиты заработали сразу.
   await Promise.all([
     refundBudgetWindow(`ai-cx-day:${user.id}`, 10_000),
@@ -211,7 +359,7 @@ adminRouter.post('/tokens/grant', h(async (req, res) => {
   } catch {
     /* уведомление не критично */
   }
-  res.json({ user: publicUser(user, balance), granted: rawTokens, tokenBalance: balance });
+  res.json({ user: publicUser(user, balance), granted: rawTokens, alreadyProcessed: false, tokenBalance: balance });
 }));
 
 adminRouter.get('/plans', h(async (_req, res) => {
@@ -224,8 +372,12 @@ adminRouter.post('/plan', h(async (req, res) => {
   const b = req.body || {};
   const patch: Partial<Pick<Plan, 'title' | 'priceRub' | 'days' | 'badge' | 'description'>> = {};
   if (typeof b.title === 'string') patch.title = b.title.slice(0, 120);
-  if (Number.isFinite(Number(b.priceRub))) patch.priceRub = Math.max(0, Math.round(Number(b.priceRub)));
-  if (Number.isFinite(Number(b.days))) patch.days = Math.max(1, Math.round(Number(b.days)));
+  if (b.priceRub !== '' && b.priceRub != null && Number.isFinite(Number(b.priceRub))) {
+    patch.priceRub = Math.min(10_000_000, Math.max(0, Math.round(Number(b.priceRub))));
+  }
+  if (b.days !== '' && b.days != null && Number.isFinite(Number(b.days))) {
+    patch.days = Math.min(3650, Math.max(1, Math.round(Number(b.days))));
+  }
   if (typeof b.badge === 'string') patch.badge = b.badge.slice(0, 60);
   if (typeof b.description === 'string') patch.description = b.description.slice(0, 400);
   const updated = await updatePlan(id, patch);
@@ -421,18 +573,19 @@ adminRouter.get('/emoji-pack', h(async (_req, res) => {
 /** Server-internal dispatcher. The Telegram workflow authenticates the owner and confirms writes. */
 export async function invokeConfirmedAdminOperation(method:'get'|'post', route:string, body:Record<string,unknown> = {}):Promise<{status:number;data:any}> {
   const allowed:Record<string,string[]> = {
-    get:['/tasks','/users','/token-packs','/plans','/training','/channels','/promocodes','/stars','/texts','/emoji-pack','/broadcast/audience'],
-    post:['/market/topup','/tasks/create','/tasks/active','/grant','/revoke','/tokens/grant','/plan','/plans/reset','/training/save','/training/delete','/channels','/channels/check','/promocodes/save','/promocodes/delete','/promocodes/toggle','/stars/topup','/texts/save'],
+    get:['/tasks','/users','/token-packs','/plans','/training','/channels','/promocodes','/stars','/texts','/emoji-pack','/broadcast/audience','/market/topups','/market/payment-reviews'],
+    post:['/publication/grant','/potok/access','/market/lookup','/market/topup','/market/topups/approve','/market/topups/decline','/market/payment-reviews/resolve','/tasks/create','/tasks/active','/grant','/revoke','/tokens/grant','/plan','/plans/reset','/training/save','/training/delete','/channels','/channels/check','/promocodes/save','/promocodes/delete','/promocodes/toggle','/stars/topup','/texts/save'],
   };
   if (!allowed[method]?.includes(route)) throw new Error('Недопустимая операция');
   const layer=(adminRouter as any).stack.find((x:any)=>x.route?.path===route && x.route.methods[method]);
   const handler=layer?.route?.stack?.[0]?.handle;
   if (!handler) throw new Error('Операция недоступна');
+  const query = method === 'get' && body && typeof body === 'object' ? body : {};
   return new Promise((resolve,reject)=>{
     let status=200, done=false;
     const timer=setTimeout(()=>{if(!done){done=true; reject(new Error('Превышено время ожидания'));}},30000);
     const response:any={status(n:number){status=n;return this;},json(data:any){if(!done){done=true;clearTimeout(timer);resolve({status,data});}return this;}};
-    const request:any={body,query:{},params:{},get:()=>''};
+    const request:any={body,query,params:{},get:()=>''};
     try { handler(request,response,(err:any)=>{if(!done){done=true;clearTimeout(timer);reject(err||new Error('Пустой ответ'));}}); }
     catch(e) { if(!done){done=true;clearTimeout(timer);reject(e);} }
   });

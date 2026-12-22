@@ -18,12 +18,11 @@ export interface User {
   subscriptionUntil: string | null;
   /** Тариф, по которому выдана подписка (start/pro/ultra; legacy: month/quarter). */
   planId: string | null;
-  /** Telegram Business connection ID — если пользователь подключил бота к своему
-   *  Telegram-аккаунту через Business mode (нужен Telegram Premium). null = не подключён.
-   *  Через этот id бот шлёт sendPhoto/sendMessage от имени пользователя (открытки из Базы). */
+  /** ID подключения бота (Chat Automation / Business mode, без требования TG Premium).
+   *  null = не подключён. Через этот id бот шлёт sendPhoto/sendMessage от имени пользователя. */
   businessConnectionId: string | null;
   /** Premium-статус Telegram (из update.business_connection.user.is_premium).
-   *  Без Premium бизнес-бота подключить нельзя — Telegram сам не даст. */
+   *  Может быть false — подключение бота через «Автоматизацию чатов» работает и без Premium. */
   isPremium: boolean;
 }
 
@@ -340,6 +339,45 @@ export async function listRecentUsers(limit = 10): Promise<User[]> {
   return [...memUsers.values()]
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
     .slice(0, limit)
+    .map((u) => withAdmin({ ...u }));
+}
+
+/** Поиск пользователей по имени, username, email или Telegram ID (для админ-панели). */
+export async function searchUsers(rawQuery: string, limit = 100): Promise<User[]> {
+  const q = rawQuery.trim().replace(/^@/, '');
+  if (!q) return listRecentUsers(limit);
+  if (UUID.test(q)) {
+    const u = await getUser(q);
+    return u ? [u] : [];
+  }
+  const safeLimit = Math.min(Math.max(1, Math.round(limit) || 100), 200);
+  if (useSupabase) {
+    const isNumeric = /^\d+$/.test(q);
+    if (isNumeric && Number.isSafeInteger(Number(q))) {
+      const r = await sb().from('users').select('*').eq('tg_id', Number(q)).limit(safeLimit);
+      return (check(r, 'searchUsers') || []).map(userOf);
+    }
+    const escaped = q.replace(/[\\%_,()]/g, '');
+    if (!escaped) return [];
+    const pattern = `*${escaped}*`;
+    const r = await sb()
+      .from('users')
+      .select('*')
+      .or(`username.ilike.${pattern},first_name.ilike.${pattern},email.ilike.${pattern}`)
+      .order('created_at', { ascending: false })
+      .limit(safeLimit);
+    return (check(r, 'searchUsers') || []).map(userOf);
+  }
+  const low = q.toLowerCase();
+  return [...memUsers.values()]
+    .filter((u) =>
+      String(u.tgId || '').includes(low) ||
+      (u.username || '').toLowerCase().includes(low) ||
+      (u.firstName || '').toLowerCase().includes(low) ||
+      (u.email || '').toLowerCase().includes(low),
+    )
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+    .slice(0, safeLimit)
     .map((u) => withAdmin({ ...u }));
 }
 
@@ -989,11 +1027,11 @@ export async function cardSetPostcard(id: string, userId: string, pngBase64: str
   c.postcardData = pngBase64; if (demoSlug) c.demoSlug = demoSlug; c.postcardBuilt = true;
 }
 
-/* ── Telegram Business: подключение бота к аккаунту пользователя (нужен Telegram Premium) ──
-   Пользователь подключает бота Fracs (config.botToken, business mode включён через @BotFather)
-   в настройках Telegram → Business. Telegram шлёт webhook update.business_connection
-   с {id, user:{id,is_premium}, is_enabled}. Сохраняем business_connection_id и is_premium
-   по tgId. Отправка открыток — sendPhoto с business_connection_id (от имени пользователя). */
+/* ── Telegram Chat Automation / Business: подключение бота к личному аккаунту (без требования TG Premium) ──
+   Пользователь подключает бота Fracs (config.botToken, Business Mode включён в @BotFather)
+   в настройках Telegram → Автоматизация чатов (или Telegram Business → Чат-боты).
+   Telegram шлёт webhook update.business_connection с {id, user:{id,is_premium}, is_enabled}.
+   Сохраняем business_connection_id и is_premium (может быть false) по tgId. ── */
 
 export async function getBusinessConnection(userId: string): Promise<{ connectionId: string | null; isPremium: boolean }> {
   const u = await getUser(userId);
@@ -1890,4 +1928,120 @@ export async function listPotokAccess(userIds:string[]): Promise<Set<string>> {
   const r=await sb().from('fracs_course_access').select('user_id').eq('course_slug','potok-v2').in('user_id',ids);
   if (r.error) throw new Error(`[db] listPotokAccess: ${r.error.message}`);
   return new Set((r.data||[]).map((x:any)=>String(x.user_id)));
+}
+
+/* ── кредиты публикации сайтов (publication_30d) и балансы API-маркета для админки ── */
+const memPublicationCredits = new Map<string, number>();
+const memPublicationGrants = new Map<string, { userId: string; count: number }>();
+
+function deterministicUuid(seed: string): string {
+  const hex = crypto.createHash('sha256').update(seed).digest('hex');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
+export async function listPublicationCredits(userIds: string[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  const ids = userIds.filter((id) => UUID.test(id));
+  if (!ids.length) return out;
+  if (!useSupabase) {
+    for (const id of ids) out.set(id, memPublicationCredits.get(id) ?? 0);
+    return out;
+  }
+  const r = await sb().from('publication_credits').select('user_id').in('user_id', ids).is('consumed_at', null);
+  if (r.error) return out;
+  for (const row of (r.data || []) as any[]) {
+    const uid = String(row.user_id);
+    out.set(uid, (out.get(uid) ?? 0) + 1);
+  }
+  return out;
+}
+
+export async function getPublicationCredits(userId: string): Promise<number> {
+  if (!UUID.test(userId)) return 0;
+  if (!useSupabase) return memPublicationCredits.get(userId) ?? 0;
+  const r = await sb().from('publication_credits').select('id', { count: 'exact', head: true }).eq('user_id', userId).is('consumed_at', null);
+  if (r.error) return 0;
+  return r.count ?? 0;
+}
+
+export async function grantPublicationCredits(
+  userId: string,
+  count: number,
+  requestId: string,
+): Promise<{ granted: number; alreadyProcessed: boolean; balance: number }> {
+  if (!UUID.test(userId) || !UUID.test(requestId) || !Number.isInteger(count) || count < 1 || count > 50) {
+    throw Object.assign(new Error('Некорректный запрос на выдачу публикаций.'), { status: 400 });
+  }
+  if (!useSupabase) {
+    const existing = memPublicationGrants.get(requestId);
+    if (existing) {
+      if (existing.userId !== userId || existing.count !== count) {
+        throw Object.assign(new Error('Идентификатор операции уже использован с другими параметрами.'), { status: 409 });
+      }
+      return { granted: 0, alreadyProcessed: true, balance: memPublicationCredits.get(userId) ?? 0 };
+    }
+    memPublicationGrants.set(requestId, { userId, count });
+    const next = (memPublicationCredits.get(userId) ?? 0) + count;
+    memPublicationCredits.set(userId, next);
+    return { granted: count, alreadyProcessed: false, balance: next };
+  }
+
+  let granted = 0;
+  const nowIso = new Date().toISOString();
+  for (let i = 0; i < count; i++) {
+    const detId = deterministicUuid(`admin_pub:${requestId}:${i}`);
+    const providerId = `admin_pub:${requestId}:${i}`;
+    const existPay = await sb().from('payments').select('id,user_id,plan_id').eq('id', detId).maybeSingle();
+    if (existPay.error) {
+      throw Object.assign(new Error('Не удалось проверить выдачу публикаций.'), { status: 503 });
+    }
+    if (existPay.data) {
+      if (String(existPay.data.user_id) !== userId || existPay.data.plan_id !== 'publication_30d') {
+        throw Object.assign(new Error('Идентификатор операции уже использован с другими параметрами.'), { status: 409 });
+      }
+    } else {
+      const insPay = await sb().from('payments').insert({
+        id: detId,
+        user_id: userId,
+        plan_id: 'publication_30d',
+        amount_rub: 300,
+        status: 'succeeded',
+        provider: 'admin',
+        provider_id: providerId,
+        paid_at: nowIso,
+      });
+      if (insPay.error && insPay.error.code !== '23505') {
+        throw Object.assign(new Error('Не удалось записать выдачу публикации.'), { status: 503 });
+      }
+    }
+    const existCredit = await sb().from('publication_credits').select('id').eq('payment_id', detId).maybeSingle();
+    if (existCredit.error) {
+      const code = String(existCredit.error.code || '');
+      if (code === '42P01' || code === 'PGRST205') {
+        throw Object.assign(new Error('Таблица публикаций ещё не создана в базе данных.'), { status: 503 });
+      }
+      throw Object.assign(new Error('Не удалось проверить кредит публикации.'), { status: 503 });
+    }
+    if (!existCredit.data) {
+      const insCredit = await sb().from('publication_credits').insert({ payment_id: detId, user_id: userId });
+      if (insCredit.error && insCredit.error.code !== '23505') {
+        throw Object.assign(new Error('Не удалось начислить публикацию.'), { status: 503 });
+      }
+      if (!insCredit.error) granted += 1;
+    }
+  }
+  const balance = await getPublicationCredits(userId);
+  return { granted, alreadyProcessed: granted === 0, balance };
+}
+
+export async function listMarketBalances(userIds: string[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  const ids = userIds.filter((id) => UUID.test(id));
+  if (!ids.length || !useSupabase) return out;
+  const r = await sb().from('market_wallets').select('user_id,balance_kopecks').in('user_id', ids);
+  if (r.error) return out;
+  for (const row of (r.data || []) as any[]) {
+    out.set(String(row.user_id), Number(row.balance_kopecks) || 0);
+  }
+  return out;
 }

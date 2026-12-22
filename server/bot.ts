@@ -1,10 +1,13 @@
+import crypto from 'node:crypto';
 import type { Request, Response } from 'express';
 import { config, loadTokenPacks } from './config.ts';
 import {
   bindLoginToken, createLoginToken, upsertTgUser, findUser, getUser, extendSubscription, setSubscription, listRecentUsers, isSubscribed, isAdminTg,
   setBusinessConnection, clearBusinessConnection, recordBusinessIncoming,
   getPlans, updatePlan, resetPlans, getTraining, addLesson, updateLesson, deleteLesson, getRequiredChannels, getRequiredChatIds, migrateRequiredChannel, findRequiredChannel, type RequiredChannel,
-  aiTokensGet, aiTokensAdd, refundBudgetWindow, settingsGet, settingsSet, manualPaidGrant, adminGrantAtomic, giftRetryFailed, type User,
+  aiTokensGet, aiTokensAdd, refundBudgetWindow, settingsGet, settingsSet, manualPaidGrant, adminGrantAtomic, giftRetryFailed,
+  hasPotokAccess, setPotokAccess, getPublicationCredits, grantPublicationCredits, listMarketBalances,
+  type User,
 } from './db.ts';
 import { onStarsPaid, onOwnerHeartPaid, OWNER_HEART_PAYLOAD, giftEligible, maybeSendGift } from './gifts.ts';
 import { randomToken, safeEqual, sleep } from './util.ts';
@@ -683,6 +686,8 @@ const ADMIN_HELP = `Админ-панель Fracs
 /grantpaid <@username|id|email> <дней> <тариф> — подтвердить оплату по реквизитам и выдать подписку с подарком
 /giftretry <@username|id> — повторить только отклонённую Telegram отправку подарка
 /granttokens <@username|id|email> <токены|packId> — выдать лимиты Fracs AI (напр. 25000, 25k, tokens_25k)
+/grantpub <@username|id|email> [кол-во] — выдать публикации сайта на 30 дней (по умолчанию 1)
+/grantpotok <@username|id|email> [on|off] — выдать или снять доступ к Потоку V2
 /revoke <@username|id> — снять подписку
 /user <@username|id> — статус пользователя
 /users — последние 10 пользователей
@@ -719,7 +724,7 @@ const ADMIN_HELP = `Админ-панель Fracs
 Откройте нишу, введите город…`;
 
 const ADMIN_CMDS = [
-  '/admin', '/grant', '/grantpaid', '/giftretry', '/granttokens', '/revoke', '/user', '/users',
+  '/admin', '/grant', '/grantpaid', '/giftretry', '/granttokens', '/grantpub', '/grantpotok', '/revoke', '/user', '/users',
   '/plans', '/setprice', '/setdesc', '/settitle', '/setbadge', '/setdays', '/resetplans',
   '/training', '/addlesson', '/setlesson', '/dellesson',
   '/texts', '/rev', '/cancel',
@@ -773,11 +778,20 @@ async function renderUserView(chatId: number, messageId: number, tgId: number) {
     await editMsg(chatId, messageId, 'Пользователь не найден — пусть сначала войдёт в кабинет через бота.', backKb('adm:users'));
     return;
   }
-  const bal = await aiTokensGet(u.id).catch(() => 0);
+  const [bal, pubCredits, potok, apiBalances] = await Promise.all([
+    aiTokensGet(u.id).catch(() => 0),
+    getPublicationCredits(u.id).catch(() => 0),
+    hasPotokAccess(u.id).catch(() => false),
+    listMarketBalances([u.id]).catch(() => new Map<string, number>()),
+  ]);
+  const apiRub = ((apiBalances.get(u.id) ?? 0) / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const text =
     `👤 ${who(u)}\n` +
     `Подписка: ${isSubscribed(u) ? 'до ' + fmt(u.subscriptionUntil) : 'нет'}${u.planId ? ` (${u.planId})` : ''}\n` +
     `Токены Fracs AI: ${bal.toLocaleString('ru-RU')}\n` +
+    `Баланс API: ${apiRub} ₽\n` +
+    `Публикаций: ${pubCredits}\n` +
+    `Поток V2: ${potok ? 'открыт' : 'нет'}\n` +
     `Регистрация: ${fmt(u.createdAt)}`;
   const kb = {
     inline_keyboard: [
@@ -1131,8 +1145,17 @@ async function handleAdmin(chatId: number, text: string, messageId: number): Pro
   }
 
   if (cmd === '/user') {
-    const bal = await aiTokensGet(user.id).catch(() => 0);
-    await notify(chatId, `${who(user)}\nПодписка: ${isSubscribed(user) ? 'до ' + fmt(user.subscriptionUntil) : 'нет'}\nТокены Fracs AI: ${bal.toLocaleString('ru-RU')}\nРегистрация: ${fmt(user.createdAt)}`);
+    const [bal, pubCredits, potok, apiBalances] = await Promise.all([
+      aiTokensGet(user.id).catch(() => 0),
+      getPublicationCredits(user.id).catch(() => 0),
+      hasPotokAccess(user.id).catch(() => false),
+      listMarketBalances([user.id]).catch(() => new Map<string, number>()),
+    ]);
+    const apiRub = ((apiBalances.get(user.id) ?? 0) / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    await notify(
+      chatId,
+      `${who(user)}\nПодписка: ${isSubscribed(user) ? 'до ' + fmt(user.subscriptionUntil) : 'нет'}\nТокены Fracs AI: ${bal.toLocaleString('ru-RU')}\nБаланс API: ${apiRub} ₽\nПубликаций: ${pubCredits}\nПоток V2: ${potok ? 'открыт' : 'нет'}\nРегистрация: ${fmt(user.createdAt)}`,
+    );
   } else if (cmd === '/giftretry') {
     if (!user.tgId || !(await giftRetryFailed(user.tgId))) { await notify(chatId, 'Нет отклонённой отправки. Статусы sending/uncertain нельзя повторять автоматически — сначала проверьте Telegram.'); return true; }
     const result = await maybeSendGift(user);
@@ -1198,6 +1221,33 @@ async function handleAdmin(chatId: number, text: string, messageId: number): Pro
     const bal = await aiTokensGet(user.id).catch(() => tokens);
     await notify(chatId, `⚡️ ${who(user)}: +${tokens.toLocaleString('ru-RU')} токенов Fracs AI (баланс: ${bal.toLocaleString('ru-RU')})`);
     await sendBotText(user.tgId, 'limits_topup', {tokens:tokens.toLocaleString('ru-RU'),balance:bal.toLocaleString('ru-RU'),url:`${config.appUrl}/app`});
+  } else if (cmd === '/grantpub') {
+    const count = args[1] == null ? 1 : Math.round(Number(args[1]));
+    if (!Number.isInteger(count) || count < 1 || count > 50) {
+      await notify(chatId, 'Использование: /grantpub <@username|id|email> [кол-во 1–50]');
+      return true;
+    }
+    try {
+      const hex = crypto.createHash('sha256').update(`tg-pub:${chatId}:${messageId}`).digest('hex');
+      const reqId = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+      const resPub = await grantPublicationCredits(user.id, count, reqId);
+      if (resPub.alreadyProcessed) {
+        await notify(chatId, 'Эта выдача публикаций уже обработана.');
+      } else {
+        await notify(chatId, `🌐 ${who(user)}: +${resPub.granted} публ. сайта на 30 дней (доступно: ${resPub.balance})`);
+        await notify(user.tgId, `🌐 Начислено публикаций сайтов на 30 дней: +${resPub.granted} (доступно: ${resPub.balance}).\nОткрыть кабинет: ${config.appUrl}/app`).catch(() => {});
+      }
+    } catch (e: any) {
+      await notify(chatId, `❌ ${e?.message || 'Не удалось выдать публикации.'}`);
+    }
+  } else if (cmd === '/grantpotok') {
+    const mode = (args[1] || 'on').trim().toLowerCase();
+    const enabled = mode !== 'off' && mode !== '0' && mode !== 'false' && mode !== 'нет';
+    await setPotokAccess(user.id, enabled);
+    await notify(chatId, enabled ? `🎓 ${who(user)}: доступ к Потоку V2 выдан` : `🚫 ${who(user)}: доступ к Потоку V2 снят`);
+    if (enabled && user.tgId) {
+      await notify(user.tgId, `🎓 Вам открыт доступ к курсу «Поток V2»!\nКабинет: ${config.appUrl}/app`).catch(() => {});
+    }
   } else if (cmd === '/revoke') {
     const u = await setSubscription(user.id, null);
     await notify(chatId, `🚫 ${who(u)}: подписка снята`);
@@ -1270,11 +1320,10 @@ async function handleSubCallback(cb: any) {
 }
 
 export async function handleUpdate(update: any) {
-  // Telegram Business: пользователь подключил/отключил бота Fracs к своему аккаунту.
+  // Telegram Chat Automation / Business: пользователь подключил/отключил бота Fracs к личному аккаунту.
   // update.business_connection = {id, user:{id,is_premium}, is_enabled, date}.
-  // Сохраняем business_connection_id и is_premium по tg_id — через них бот шлёт открытки
-  // от имени пользователя (sendPhoto с business_connection_id). Без Premium Telegram не даст
-  // подключить бизнес-бота, но is_premium проверяем и на сервере (на всякий случай).
+  // В актуальных версиях Telegram это работает и БЕЗ подписки Premium (is_premium может быть false).
+  // Сохраняем business_connection_id и is_premium по tg_id — через них бот отвечает от имени пользователя.
   const bc = update?.business_connection;
   if (bc) {
     try {

@@ -123,10 +123,9 @@ export async function createPayment(
   const isPublication = planId === 'publication_30d';
   const topup = planId.match(/^market_topup_([1-9][0-9]{0,5}|1000000)$/);
   const isMarketTopup=Boolean(topup);
-  if ((isPublication || isMarketTopup) && !isAdminTg(user.tgId)) throw Object.assign(new Error('Не найдено.'), { status: 404 });
   if (topup && !isMarketTopupAmount(Number(topup[1]) * 100)) throw Object.assign(new Error('Минимальное пополнение API — 300 ₽.'), { status: 400 });
-  // Do not take money until the associated product and billing are complete.
   if (isMarketTopup && (!useSupabase || !marketFinanceReady())) throw Object.assign(new Error('Пополнение API временно недоступно.'), { status: 503 });
+  if (isPublication && !useSupabase) throw Object.assign(new Error('Оплата публикации временно недоступна.'), { status: 503 });
   if ((isPublication || isMarketTopup) && promoCode) throw Object.assign(new Error('Промокоды здесь не применяются.'), { status: 400 });
   const pack = isPublication || isMarketTopup ? undefined : loadTokenPacks().find((t) => t.id === planId);
   const plans = pack || isPublication || isMarketTopup ? [] : await getPlans();

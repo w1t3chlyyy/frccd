@@ -5,96 +5,142 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Админ-панель Fracs</title>
   <style>
-    /* Палитра Fracs — ember (тёмный графит + оранжевый акцент), как на лендинге и в кабинете.
-       Никаких --tg-theme-* — в кастомных темах Telegram они дают синий/серый оттенок. */
     :root {
       --bg: #090909;
-      --card: #1a1a1a;
-      --border: rgba(255,255,255,0.13);
-      --text: #ffffff;
-      --muted: #c4c4c4;
-      --ph: rgba(196,196,196,.55);
-      --accent: #ff6b00;
+      --surface: #121212;
+      --surface-hover: rgba(255,255,255,0.045);
+      --border: rgba(255,255,255,0.1);
+      --border-strong: rgba(255,255,255,0.18);
+      --text: #f5f5f5;
+      --muted: #a3a3a3;
+      --ph: #6e6e6e;
+      --accent: #f26522;
+      --accent-hover: #e05a1a;
       --accent-text: #ffffff;
-      --danger: #ef8c81;
+      --danger: #f08a80;
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     .ico { width: 16px; height: 16px; flex-shrink: 0; vertical-align: -3px; }
     html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text);
       font: 15px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; }
-    body { padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); min-height: 100vh; }
-    .wrap { max-width: 720px; margin: 0 auto; padding: 14px 14px 40px; }
-    header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
-    header h1 { font-size: clamp(1.1rem, 4vw, 1.35rem); margin: 0; font-weight: 600; }
-    .badge { font-size: 12px; color: var(--muted); background: var(--card); border: 1px solid var(--border);
-      padding: 4px 9px; border-radius: 999px; white-space: nowrap; }
-    .tabs { display: flex; overflow-x: auto; -webkit-overflow-scrolling: touch; gap: 6px; background: var(--card); border: 1px solid var(--border);
-      border-radius: 12px; padding: 5px; margin-bottom: 14px; position: sticky; top: 0; z-index: 5; }
-    .tab { flex: 0 0 auto; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
-      padding: 10px 12px; min-height: 44px; border-radius: 9px; font-size: 13px; font-weight: 600;
-      color: var(--muted); cursor: pointer; border: none; background: transparent; transition: .15s; }
-    .tab.active { background: var(--accent); color: var(--accent-text); }
+    body { padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); min-height: 100vh; font-variant-numeric: tabular-nums; }
+    body.modal-open { overflow: hidden; }
+    .wrap { max-width: 960px; margin: 0 auto; padding: 20px 20px 56px; }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+    header h1 { font-size: 20px; margin: 0; font-weight: 600; letter-spacing: -0.015em; }
+    .badge { font-size: 13px; color: var(--muted); white-space: nowrap; }
+    .tabs { display: flex; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; gap: 2px;
+      background: var(--bg); border-bottom: 1px solid var(--border); margin-bottom: 8px; position: sticky; top: 0; z-index: 5; }
+    .tabs::-webkit-scrollbar { display: none; }
+    .tab { flex: 0 0 auto; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 12px 13px; min-height: 44px; font-size: 13px; font-weight: 500;
+      color: var(--muted); cursor: pointer; border: none; border-bottom: 2px solid transparent; background: transparent; transition: color .15s, border-color .15s; }
+    .tab:hover { color: var(--text); }
+    .tab.active { border-bottom-color: var(--accent); color: var(--text); font-weight: 600; }
     .panel { display: none; }
     .panel.active { display: block; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
-    .card h3 { margin: 0 0 10px; font-size: 15px; font-weight: 600; }
-    label { display: block; font-size: 12px; color: var(--muted); margin: 8px 0 4px; font-weight: 500; }
-    input, select, textarea { width: 100%; padding: 10px 11px; border: 1px solid var(--border); border-radius: 10px;
-      font: inherit; color: var(--text); background: var(--bg); }
+    .card { padding: 20px 0; border-bottom: 1px solid var(--border); }
+    .card:last-child { border-bottom: 0; }
+    .card .card { padding: 16px 0; border-bottom: 0; border-top: 1px solid var(--border); }
+    .card h3 { margin: 0 0 12px; font-size: 15px; font-weight: 600; }
+    .hint { font-size: 12.5px; color: var(--muted); margin: 8px 0 0; line-height: 1.5; }
+    label { display: block; font-size: 12.5px; color: var(--muted); margin: 10px 0 4px; font-weight: 500; }
+    input, select, textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: 8px;
+      font: inherit; font-size: 14px; color: var(--text); background: var(--surface); min-height: 44px; }
     textarea { resize: vertical; min-height: 90px; }
     input::placeholder, textarea::placeholder { color: var(--ph); }
-    input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); border-color: var(--accent); }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px rgba(242,101,34,0.25); }
     .row { display: flex; gap: 8px; flex-wrap: wrap; }
-    .row > * { flex: 1 1 120px; }
-    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 14px;
-      border-radius: 10px; border: 1px solid var(--border); background: var(--card); color: var(--text);
-      font: inherit; font-weight: 600; cursor: pointer; transition: .15s; }
-    .btn:active { transform: scale(.98); }
-    .btn.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
-    .btn.danger { color: var(--danger); border-color: var(--danger); background: transparent; } /* контур оранжевый — отличается от залитой primary */
-    .btn.sm { padding: 7px 10px; font-size: 13px; }
-    .btn[disabled] { opacity: .5; cursor: not-allowed; }
-    .uhead { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+    .row > * { flex: 1 1 130px; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 14px; min-height: 42px;
+      border-radius: 8px; border: 1px solid var(--border-strong); background: transparent; color: var(--text);
+      font: inherit; font-size: 13.5px; font-weight: 500; cursor: pointer; transition: background .15s, border-color .15s; white-space: nowrap; }
+    .btn:hover { background: var(--surface-hover); }
+    .btn:active { transform: scale(.99); }
+    .btn.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
+    .btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+    .btn.danger { color: var(--danger); border-color: rgba(240,138,128,0.45); background: transparent; }
+    .btn.danger:hover { background: rgba(240,138,128,0.1); }
+    .btn.sm { padding: 7px 12px; font-size: 13px; min-height: 38px; }
+    .btn[disabled] { opacity: .45; cursor: not-allowed; }
+    .btn:focus-visible, .tab:focus-visible, .u-row:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .uhead { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; flex-wrap: wrap; }
     .uhead .name { font-weight: 600; }
-    .uhead .sub { font-size: 12px; color: var(--muted); }
-    .ustatus { font-size: 12px; margin: 4px 0 10px; display: flex; align-items: center; gap: 6px; }
+    .uhead .sub { font-size: 12.5px; color: var(--muted); }
+    .ustatus { font-size: 12.5px; margin: 4px 0 10px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .ustatus.on { color: var(--accent); }
     .ustatus.off { color: var(--muted); }
-    .pill { display: inline-block; font-size: 11px; padding: 2px 7px; border-radius: 999px; background: var(--bg); border: 1px solid var(--border); margin-left: 6px; }
-    .empty { text-align: center; color: var(--muted); padding: 30px 10px; font-size: 14px; }
-    #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--accent);
-      color: var(--accent-text); padding: 11px 16px; border-radius: 10px; font-size: 13px; opacity: 0; pointer-events: none;
-      transition: opacity .2s; z-index: 50; max-width: 90vw; display: flex; align-items: center; gap: 8px; justify-content: center; }
+    .pill { font-size: 12px; color: var(--muted); margin-left: 6px; }
+    .empty { text-align: center; color: var(--muted); padding: 32px 12px; font-size: 14px; }
+
+    /* Компактный список пользователей: только @username, email или ID */
+    .u-toolbar { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+    .u-toolbar input { flex: 1 1 auto; }
+    .u-count { font-size: 13px; color: var(--muted); white-space: nowrap; flex-shrink: 0; }
+    .u-list { border-top: 1px solid var(--border); }
+    .u-row { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 14px 10px; min-height: 48px; border: 0; border-bottom: 1px solid var(--border);
+      background: transparent; color: var(--text); font: inherit; font-size: 15px; font-weight: 500;
+      text-align: left; cursor: pointer; transition: background .12s; }
+    .u-row:hover { background: var(--surface-hover); }
+    .u-row-id { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .u-row-arrow { color: var(--muted); font-size: 18px; line-height: 1; flex-shrink: 0; }
+
+    /* Свёрнутые вспомогательные секции */
+    details.drawer-sec { border-bottom: 1px solid var(--border); }
+    details.drawer-sec > summary { list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 16px 0; cursor: pointer; font-size: 14px; font-weight: 500; color: var(--muted); user-select: none; }
+    details.drawer-sec > summary::-webkit-details-marker { display: none; }
+    details.drawer-sec > summary:hover { color: var(--text); }
+    details.drawer-sec[open] > summary { color: var(--text); }
+    details.drawer-sec > summary .sum-meta { font-size: 12.5px; color: var(--muted); font-weight: 400; }
+    details.drawer-sec > summary .sum-meta.hot { color: var(--accent); font-weight: 600; }
+    details.drawer-sec > summary::after { content: '+'; font-size: 17px; color: var(--muted); margin-left: 8px; }
+    details.drawer-sec[open] > summary::after { content: '−'; }
+    .drawer-body { padding-bottom: 18px; }
+    .mini-form { padding: 14px 0; border-top: 1px solid var(--border); }
+    .mini-form:first-child { border-top: 0; padding-top: 4px; }
+    .mini-form h4 { margin: 0 0 8px; font-size: 14px; font-weight: 600; color: var(--text); }
+
+    /* Карточка пользователя (поп-ап) */
+    .modal-backdrop { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,0.72); display: none;
+      align-items: center; justify-content: center; padding: 16px; }
+    .modal-backdrop.open { display: flex; }
+    .modal-sheet { width: 100%; max-width: 560px; max-height: calc(100dvh - 32px); overflow-y: auto;
+      background: #111111; border: 1px solid var(--border-strong); border-radius: 14px; padding: 20px; }
+    .modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+      padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+    .modal-title { margin: 0; font-size: 18px; font-weight: 600; word-break: break-all; }
+    .modal-sub { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+    .modal-close { flex: 0 0 auto; width: 38px; height: 38px; border-radius: 8px; border: 1px solid var(--border);
+      background: transparent; color: var(--muted); font-size: 20px; line-height: 1; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+    .modal-close:hover { color: var(--text); background: var(--surface-hover); }
+    .info-list { margin: 4px 0 0; padding: 0; }
+    .info-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+      padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
+    .info-k { color: var(--muted); font-size: 13px; flex-shrink: 0; }
+    .info-v { color: var(--text); font-weight: 500; text-align: right; word-break: break-word; }
+    .info-v.accent { color: var(--accent); }
+    .act-sec { padding: 16px 0 0; margin-top: 16px; border-top: 1px solid var(--border); }
+    .act-sec h4 { margin: 0 0 10px; font-size: 13.5px; font-weight: 600; color: var(--text); }
+    .act-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+    .act-grid .btn { flex: 1 1 auto; }
+    .act-inline { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+    .act-inline input, .act-inline select { flex: 1 1 120px; width: auto; }
+    .act-inline .btn { flex: 0 0 auto; }
+
+    #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #1e1e1e; border: 1px solid var(--accent);
+      color: var(--text); padding: 11px 16px; border-radius: 10px; font-size: 13.5px; opacity: 0; pointer-events: none;
+      transition: opacity .2s; z-index: 60; max-width: 90vw; display: flex; align-items: center; gap: 8px; justify-content: center; }
+    #toast.err { border-color: var(--danger); }
     #toast.show { opacity: 1; }
-    .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
-    @media (max-width: 420px) { .row > * { flex: 1 1 100%; } }
-    /* На узких экранах вкладки не сжимаются, а прокручиваются горизонтально —
-       иначе «Пользователи» / «Промокоды» не влезают в одну строку. */
+    .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(115px, 1fr)); gap: 8px; }
     @media (max-width: 600px) {
-      .tabs { overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; flex-wrap: nowrap; }
-      .tabs::-webkit-scrollbar { display: none; }
-      .tab { flex: 0 0 auto; min-width: max-content; white-space: nowrap; padding: 9px 12px; }
+      .wrap { padding: 16px 14px 44px; }
+      .modal-backdrop { align-items: flex-end; padding: 0; }
+      .modal-sheet { max-width: 100%; max-height: 92dvh; border-radius: 16px 16px 0 0; border-bottom: 0; padding: 18px 16px calc(24px + env(safe-area-inset-bottom)); }
     }
-    /* Плоская рабочая панель: секции и строки вместо вложенных карточек. */
-    .wrap { max-width: 1020px; padding: 22px 20px 48px; }
-    header { margin-bottom: 18px; }
-    header h1 { font-size: 20px; }
-    .badge, .pill { background: transparent; border: 0; padding: 0; border-radius: 0; }
-    .tabs { background: var(--bg); border: 0; border-bottom: 1px solid var(--border); border-radius: 0; gap: 4px; padding: 0; margin-bottom: 4px; }
-    .tab { border-radius: 0; border-bottom: 2px solid transparent; padding: 10px 12px; }
-    .tab.active { background: transparent; border-bottom-color: var(--accent); color: var(--text); }
-    .card { background: transparent; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; padding: 20px 0; margin: 0; }
-    .card .card { margin: 0; padding: 16px 0; border: 0; border-top: 1px solid var(--border); }
-    .card h3 { font-size: 16px; margin-bottom: 12px; }
-    input, select, textarea { background: transparent; border-radius: 6px; min-height: 44px; }
-    .btn { border-radius: 6px; min-height: 44px; background: transparent; }
-    .btn.sm { min-height: 38px; }
-    #u-list .btn.primary { background: transparent; color: var(--text); border-color: var(--border); }
-    .btn:focus-visible, .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-    .uhead { flex-wrap: wrap; }
-    .ustatus { flex-wrap: wrap; }
-    .grid2 { grid-template-columns: repeat(auto-fit, minmax(105px, 1fr)); }
-    @media (max-width: 600px) { .wrap { padding: 16px 16px 40px; } .tabs { padding: 0; } }
+    @media (max-width: 420px) { .row > * { flex: 1 1 100%; } }
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; scroll-behavior: auto !important; } }
   </style>
 </head>
@@ -116,52 +162,91 @@
       <button class="tab" data-tab="texts"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg>Сообщения</button>
     </div>
 
-    <!-- Пользователи -->
+    <!-- Пользователи: чистый список @username / email / ID, подробности — по нажатию -->
     <section id="tab-users" class="panel active">
       <div class="card">
-        <h3>Выдать подписку по Telegram ID или email</h3>
-        <div class="row">
-          <input id="g-who" type="text" placeholder="Telegram ID (число) или эл. почта">
-          <select id="g-plan"></select>
-          <input id="g-days" type="number" inputmode="numeric" value="30" min="1" max="3650">
-          <button class="btn primary" id="g-go">Выдать</button>
+        <div class="u-toolbar">
+          <input id="u-search" placeholder="Поиск по @username, почте или ID…">
+          <span class="u-count" id="u-count"></span>
         </div>
-        <p style="font-size:12px;color:var(--muted);margin:8px 0 0">ID — в карточке пользователя ниже или через @userinfobot. Почта — та, с которой пользователь входил кодом. У email-аккаунтов уведомление в Telegram не отправляется.</p>
+        <div id="u-list" class="u-list"></div>
       </div>
-      <div class="card">
-        <h3>Доступ к Потоку V2</h3>
-        <div class="row"><input id="course-who" type="text" placeholder="Telegram ID или эл. почта"><button class="btn primary" id="course-grant">Выдать доступ</button><button class="btn danger" id="course-revoke">Снять доступ</button></div>
-        <p style="font-size:12px;color:var(--muted);margin:8px 0 0">Покупатель должен сначала войти в кабинет. Доступ не зависит от подписки.</p>
-      </div>
-      <div class="card">
-        <h3>Выдать лимиты Fracs AI (по реквизитам)</h3>
-        <div class="row">
-          <input id="tk-who" type="text" placeholder="Telegram ID (число) или эл. почта">
-          <select id="tk-pack"></select>
-          <input id="tk-amount" type="number" inputmode="numeric" value="25000" min="1" max="50000000" placeholder="Токенов">
-          <button class="btn primary" id="tk-go">Выдать лимиты</button>
+
+      <details class="drawer-sec" id="d-market-pending">
+        <summary>
+          <span>Заявки и проверки API</span>
+          <span class="sum-meta" id="market-pending-meta"></span>
+        </summary>
+        <div class="drawer-body">
+          <div class="mini-form">
+            <div class="uhead">
+              <h4>Заявки на пополнение API</h4>
+              <button class="btn sm" id="market-requests-load">Обновить</button>
+            </div>
+            <div id="market-requests" class="hint">Загружается…</div>
+          </div>
+          <div class="mini-form">
+            <div class="uhead">
+              <h4>Платежи API на проверке</h4>
+              <button class="btn sm" id="market-reviews-load">Обновить</button>
+            </div>
+            <p class="hint" style="margin-top:0">Сверьте счёт у платёжного сервиса. Начисление автоматически не выполняется.</p>
+            <div id="market-reviews" class="hint">Загружается…</div>
+          </div>
         </div>
-        <p style="font-size:12px;color:var(--muted);margin:8px 0 0">Выберите пакет или введите точное количество токенов. Дневные лимиты (сложность и фразы) также сбросятся. При оплате через CryptoBot или xRocket токены начисляются автоматически.</p>
-      </div>
-      <div class="card">
-        <h3>Платежи API на проверке</h3>
-        <p>Сверьте счёт у платёжного сервиса. Начисление автоматически не выполняется.</p>
-        <button class="btn" id="market-reviews-load">Показать платежи</button><div id="market-reviews" style="margin-top:10px"></div>
-      </div>
-      <div class="card">
-        <h3>Заявки на пополнение API</h3>
-        <button class="btn" id="market-requests-load">Обновить заявки</button><div id="market-requests" style="margin-top:10px"></div>
-      </div>
-      <div class="card">
-        <h3>Пополнить баланс API</h3>
-        <div class="row"><input id="market-credit-who" type="text" placeholder="@username, Telegram ID или email"><input id="market-credit-amount" type="text" inputmode="decimal" placeholder="Сумма, ₽"><button class="btn primary" id="market-credit-go">Найти и начислить</button></div>
-        <p style="font-size:12px;color:var(--muted);margin:8px 0 0">Начисляйте после проверки оплаты. Получатель и сумма будут показаны перед подтверждением. Баланс API не связан с лимитами Fracs AI.</p>
-      </div>
-      <div class="card">
-        <h3>Пользователи</h3>
-        <input id="u-search" placeholder="Поиск по имени, @username, ID или эл. почте…" style="margin-bottom:10px">
-        <div id="u-list"></div>
-      </div>
+      </details>
+
+      <details class="drawer-sec" id="d-manual-grant">
+        <summary>
+          <span>Выдача по ID или email</span>
+          <span class="sum-meta">Если удобнее не искать в списке</span>
+        </summary>
+        <div class="drawer-body">
+          <div class="mini-form">
+            <h4>Подписка</h4>
+            <div class="row">
+              <input id="g-who" type="text" placeholder="Telegram ID или эл. почта">
+              <select id="g-plan"></select>
+              <input id="g-days" type="number" inputmode="numeric" value="30" min="1" max="3650">
+              <button class="btn primary" id="g-go">Выдать</button>
+            </div>
+          </div>
+          <div class="mini-form">
+            <h4>Поток V2</h4>
+            <div class="row">
+              <input id="course-who" type="text" placeholder="Telegram ID или эл. почта">
+              <button class="btn primary" id="course-grant">Выдать доступ</button>
+              <button class="btn danger" id="course-revoke">Снять доступ</button>
+            </div>
+          </div>
+          <div class="mini-form">
+            <h4>Лимиты Fracs AI</h4>
+            <div class="row">
+              <input id="tk-who" type="text" placeholder="Telegram ID или эл. почта">
+              <select id="tk-pack"></select>
+              <input id="tk-amount" type="number" inputmode="numeric" value="25000" min="1" max="50000000" placeholder="Токенов">
+              <button class="btn primary" id="tk-go">Выдать</button>
+            </div>
+          </div>
+          <div class="mini-form">
+            <h4>Публикация сайта на 30 дней</h4>
+            <div class="row">
+              <input id="pub-who" type="text" placeholder="Telegram ID или эл. почта">
+              <input id="pub-count" type="number" inputmode="numeric" value="1" min="1" max="50" placeholder="Кол-во">
+              <button class="btn primary" id="pub-go">Выдать</button>
+            </div>
+            <p class="hint">300 ₽ за одну публикацию (179 ₽ при продлении вручную). На тарифе Ultra — бесплатно.</p>
+          </div>
+          <div class="mini-form">
+            <h4>Баланс API</h4>
+            <div class="row">
+              <input id="market-credit-who" type="text" placeholder="@username, Telegram ID или email">
+              <input id="market-credit-amount" type="text" inputmode="decimal" placeholder="Сумма, ₽">
+              <button class="btn primary" id="market-credit-go">Найти и начислить</button>
+            </div>
+          </div>
+        </div>
+      </details>
     </section>
 
     <!-- Тарифы -->
@@ -189,10 +274,10 @@
     <section id="tab-channels" class="panel">
       <div class="card">
         <h3>Обязательные каналы и группы</h3>
-        <p style="font-size:12px;color:var(--muted);margin:0 0 10px;line-height:1.5">Пользователь должен быть участником всех этих каналов/групп до входа в кабинет. Бот обязан быть админом в каждом канале (в группе — участником или админом), иначе проверка подписки не сработает.<br>
+        <p class="hint" style="margin:0 0 10px">Пользователь должен быть участником всех этих каналов/групп до входа в кабинет. Бот обязан быть админом в каждом канале (в группе — участником или админом).<br>
         • Публичный канал: <strong>@username</strong>.<br>
-        • Закрытый канал или группа: числовой ID <strong>-100…</strong>. Не знаете ID — перешлите любое сообщение из канала/группы боту, он ответит числовым ID. Ссылка <strong>t.me/c/…</strong> превращается в ID автоматически.<br>
-        • Для закрытых каналов/групп укажите ссылку-приглашение <strong>t.me/+…</strong> — она показывается пользователям кнопкой «вступить» в боте.</p>
+        • Закрытый канал или группа: числовой ID <strong>-100…</strong>. Не знаете ID — перешлите любое сообщение боту.<br>
+        • Для закрытых каналов/групп укажите ссылку-приглашение <strong>t.me/+…</strong>.</p>
         <div id="ch-list"></div>
         <div class="row" style="margin-top:10px">
           <button class="btn sm" id="ch-add">+ Добавить канал/группу</button>
@@ -232,9 +317,9 @@
           <div><label>Пополнить на звёзд (⭐)</label><input id="st-amount" type="number" min="1" max="100000" value="100"></div>
           <div style="align-self:flex-end"><button class="btn primary" id="st-topup">Выставить счёт себе</button></div>
         </div>
-        <p style="margin:6px 0 0;color:var(--muted);font-size:12px">
+        <p class="hint">
           Счёт придёт вам в бот (оплата звёздами Telegram). После оплаты баланс пополнится,
-          подарки из очереди будут обработаны. При нехватке звёзд бот попытается выставить счёт автоматически. При неизвестном результате отправки нужна ручная проверка, чтобы не отправить подарок дважды.
+          подарки из очереди будут обработаны. При неизвестном результате отправки нужна ручная проверка, чтобы не отправить подарок дважды.
         </p>
       </div>
       <div class="card">
@@ -267,16 +352,30 @@
     <section id="tab-texts" class="panel">
       <div class="card">
         <h3>Premium-эмодзи (пак <span id="bt-pack">…</span>)</h3>
-        <p style="font-size:12px;color:var(--muted);margin:0 0 8px">Нажмите на эмодзи — он вставится в поле редактирования того сообщения, где стоит курсор. Вставляется в виде {эмодзи|id} — бот отправит premium-версию из пака.</p>
+        <p class="hint" style="margin:0 0 8px">Нажмите на эмодзи — он вставится в поле редактирования, где стоит курсор, в виде {эмодзи|id}.</p>
         <div id="bt-emoji" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:6px"><span style="font-size:12px;color:var(--muted)">Загружаем пак…</span></div>
       </div>
-      <p style="font-size:12px;color:var(--muted);margin:0 0 10px">Переменные в тексте (например {url}, {name}) подставляются при отправке — не удаляйте их случайно. Пустой текст или кнопка «Сбросить» возвращают сообщение к стандартному.</p>
+      <p class="hint" style="margin:0 0 10px">Переменные в тексте (например {url}, {name}) подставляются при отправке — не удаляйте их. Пустой текст или «Сбросить» возвращают стандарт.</p>
       <div id="bt-list"></div>
     </section>
   </div>
 
+  <!-- Окно подробностей и действий для выбранного пользователя -->
+  <div id="u-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="um-title">
+    <div class="modal-sheet" id="u-modal-sheet">
+      <div class="modal-head">
+        <div style="min-width:0">
+          <h2 class="modal-title" id="um-title">—</h2>
+          <p class="modal-sub" id="um-sub"></p>
+        </div>
+        <button type="button" class="modal-close" id="um-close" aria-label="Закрыть">×</button>
+      </div>
+      <div id="um-body"></div>
+    </div>
+  </div>
+
   <div id="toast"></div>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <script src="/admin.js?v=3"></script>
+  <script src="/admin.js?v=5"></script>
 </body>
 </html>

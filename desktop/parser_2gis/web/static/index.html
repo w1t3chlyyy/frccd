@@ -1152,8 +1152,8 @@
     // PRO/Ultra — также требуется поиск владельцев. Сервер дополнительно проверяет и отфильтровывает owner на Start.
     (window.__recsById=window.__recsById||{})[id]=r;
     var _hasOwnerData=Boolean(r.owner&&(r.owner.name||r.owner.phone||r.owner.email||r.owner.inn));
-    var _fullParsed=Boolean(r.name&&(r.url||r.ymaps||r.phone)&&(!_hasOwn||_hasOwnerData));
-    var _saveTitle=_hasOwn?'Доступно после парсинга + владельцы':'Доступно после парсинга';
+    var _fullParsed=Boolean(r.name&&r.url&&r.ymaps&&(!_hasOwn||_hasOwnerData));
+    var _saveTitle=_hasOwn?'Доступно после парсинга: 2ГИС + Яндекс Карты + владельцы':'Доступно после парсинга: 2ГИС + Яндекс Карты';
     var _savebtn=_fullParsed
       ?'<button class="savebtn" data-id="'+esc(id)+'" title="Сохранить карточку в Базу">в Базу</button>'
       :'<button class="savebtn" disabled title="'+_saveTitle+'">в Базу</button>';
@@ -1217,7 +1217,7 @@
         fetch('/api/results').then(function(r){return r.json()}).then(function(res){
           records=res.records||[]; histId=null; renderGrid(); dlEnabled(records.length>0);
           loadHistory();
-          if(pendingOwners && d.status==='done'){pendingOwners=false;startOwners();}
+          if(pendingOwners){var runOw=(d.status==='done');pendingOwners=false;if(runOw)startOwners();}
         });
       }
     }).catch(function(){});
@@ -1263,7 +1263,7 @@
        при разблокировке их пропускаем: гейт применён в applyFracsFeatures. */
     var FE=window.FRACS_FEATURES||[];
     var proUp=FE.indexOf('export_pro')>=0;
-    [].forEach.call(document.querySelectorAll('.dl-fmt'),function(b){
+    [].forEach.call(document.querySelectorAll('.dl-fmt[data-fmt]'),function(b){
       var f=b.getAttribute('data-fmt');
       if(!proUp&&(f==='xlsx'||f==='json')){b.disabled=true;b.title='Доступно на тарифах PRO и Ultra';return;}
       if(f==='xlsx'||f==='json')b.title='';
@@ -1301,10 +1301,30 @@
   }
   $('owners').addEventListener('click',function(){ if(!$('owners').disabled)startOwners(); });
 
+  function downloadExport(url, fallbackName){
+    fetch(url).then(function(r){
+      if(!r.ok){
+        return r.json().catch(function(){return {};}).then(function(j){
+          throw new Error(j.message||j.error||'Не удалось скачать файл.');
+        });
+      }
+      var cd=r.headers.get('Content-Disposition')||'';
+      var m=cd.match(/filename\*?=(?:UTF-8'')?["']?([^"';]+)["']?/i);
+      var fname=m?decodeURIComponent(m[1]):(fallbackName||'export');
+      return r.blob().then(function(blob){
+        var a=document.createElement('a');
+        var objUrl=URL.createObjectURL(blob);
+        a.href=objUrl; a.download=fname;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function(){URL.revokeObjectURL(objUrl);},2000);
+      });
+    }).catch(function(err){alert(err.message||'Не удалось скачать файл.');});
+  }
   $('dlbar').addEventListener('click',function(e){
-    var b=e.target.closest('.dl-fmt'); if(!b||b.disabled)return;
-    var base=histId?('/api/history/'+histId+'/download'):'/api/download';
-    window.location=base+'?format='+encodeURIComponent(b.getAttribute('data-fmt'));
+    var b=e.target.closest('.dl-fmt[data-fmt]'); if(!b||b.disabled)return;
+    var fmt=b.getAttribute('data-fmt');
+    var base=histId?('/api/history/'+encodeURIComponent(histId)+'/download'):'/api/download';
+    downloadExport(base+'?format='+encodeURIComponent(fmt),'2gis.'+fmt);
   });
   $('clear').addEventListener('click',function(){
     if($('clear').disabled)return;
@@ -1354,7 +1374,7 @@
     });
   }
   $('histList').addEventListener('click',function(e){
-    if(e.target.id==='histMerge'){
+    if(e.target.closest('#histMerge')){
       var ids=[].map.call($('histList').querySelectorAll('.hcheck:checked'),function(c){return c.getAttribute('data-id');});
       if(!ids.length){alert(t('a_need_select'));return;}
       fetch('/api/history/merge',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids:ids})})
@@ -1368,7 +1388,8 @@
     if(open){
       openHist(open.getAttribute('data-open'));
     } else if(dl){
-      window.location='/api/history/'+dl.getAttribute('data-dl')+'/download?format='+dl.getAttribute('data-fmt');
+      var dfmt=dl.getAttribute('data-fmt');
+      downloadExport('/api/history/'+encodeURIComponent(dl.getAttribute('data-dl'))+'/download?format='+encodeURIComponent(dfmt),'2gis.'+dfmt);
     } else if(del){
       if(confirm(t('c_del')))
         fetch('/api/history/'+del.getAttribute('data-del'),{method:'DELETE'}).then(function(){loadHistory();});
@@ -1476,7 +1497,7 @@
     });
     GEN.customDists.forEach(function(d){
       html+='<label><input type="checkbox" data-custom="1" data-name="'+esc(d)+'" checked> '+esc(d)+
-        '<span class="dcustom" data-remove="'+esc(d)+'" title="<span class="ic-inline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></span>"><svg class="ic-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 6 6 18M6 6l12 12"/></svg></span></label>';
+        '<span class="dcustom" data-remove="'+esc(d)+'" title="Удалить"><svg class="ic-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 6 6 18M6 6l12 12"/></svg></span></label>';
     });
     if(!html && !cities.length)html='<div class="genDistHint">'+t('dist_pick_city')+'</div>';
     box.innerHTML=html;
@@ -1725,10 +1746,11 @@
   window.esc=esc;
   var learnLoaded=false;
   function loadLearn(){
-    var body=$('learnBody'); if(!body||learnLoaded)return; learnLoaded=true;
+    var body=$('learnBody'); if(!body||learnLoaded)return;
     body.innerHTML='<div class="learn-empty">Загрузка…</div>';
     fetch('/api/training').then(function(r){return r.json()}).then(function(d){
       if(!d.ok){body.innerHTML='<div class="learn-empty">'+esc(d.message||'Раздел недоступен.')+'</div>';return;}
+      learnLoaded=true;
       var ls=d.lessons||[];
       body.innerHTML = ls.length ? ls.map(function(l,i){
         return '<details class="lesson"'+(i===0?' open':'')+'><summary>'+esc(l.title)+'</summary><div class="lesson-body">'+esc(l.body)+'</div></details>';
@@ -2000,6 +2022,7 @@
     if(!uploads.length){
       wrap.hidden=true;wrap.innerHTML='';
       if(clip)clip.classList.remove('has');
+      renderFileList('aiFilesIn',[],'Пусто — нажмите скрепку в чате и приложите прайс, фото или текст',false);
       syncComposerExtras();
       return;
     }
@@ -2442,7 +2465,7 @@
     if(!currentJob){box.textContent='Сначала соберите сайт.';return;}
     btn.disabled=true;box.textContent='Публикуем…';
     fetch('/api/ai/publish/'+encodeURIComponent(currentJob),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({slug:slug})})
-      .then(function(r){return r.json()}).then(function(d){box.textContent='';if(!d.ok){box.textContent=d.message||d.error||'Не удалось опубликовать.';return;}var a=document.createElement('a');a.href=d.url;a.target='_blank';a.rel='noopener noreferrer';a.textContent=d.url;a.style.color='#ff873d';box.appendChild(a);box.appendChild(document.createTextNode(' · до '+new Date(d.expiresAt).toLocaleString('ru-RU')));})
+      .then(function(r){return r.json()}).then(function(d){box.textContent='';if(!d.ok){box.textContent=d.message||d.error||'Не удалось опубликовать.';return;}if(!/^https:\/\//i.test(String(d.url||''))){box.textContent='Сервер вернул некорректный адрес публикации.';return;}var a=document.createElement('a');a.href=d.url;a.target='_blank';a.rel='noopener noreferrer';a.textContent=d.url;a.style.color='#ff873d';box.appendChild(a);box.appendChild(document.createTextNode(' · до '+new Date(d.expiresAt).toLocaleString('ru-RU')));})
       .catch(function(){box.textContent='Нет ответа. Публикация могла состояться — проверьте адрес.';}).finally(function(){btn.disabled=false;});
   });
 
@@ -2815,7 +2838,7 @@
   $('aiExport').addEventListener('click',function(){
     if(!currentJob){addMsg('sys','Сначала запустите генерацию.');return;}
     addMsg('bot','Скачиваю ZIP со всем сайтом…',{who:(currentProvider||'Fracs AI')});
-    window.location='/api/ai/download/'+currentJob+'?type=zip';
+    window.location='/api/ai/download/'+encodeURIComponent(currentJob)+'?type=zip';
   });
 
 
@@ -2920,6 +2943,7 @@
       var files=d.files||[];
       if(files.length)setAgentFiles(files);
       var ex=$('aiExport');if(ex&&files.some(function(f){return f.type==='zip';}))ex.style.display='';
+      var pb=$('aiPublishBox');if(pb)pb.style.display=d.status==='done'?'':'none';
       var finished=(d.status==='done'||d.status==='failed'||d.status==='cancelled');
       if(!finished){if(poller)clearInterval(poller);poller=setInterval(poll,1100);poll();}
       syncComposerExtras();

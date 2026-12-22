@@ -106,18 +106,18 @@ export default function PlansModal({ config, onClose, onActivated, initialPromo 
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div onClick={onClose} className="absolute inset-0 bg-black/70" />
-      <div role="dialog" aria-modal="true" aria-label="Подписка" className="relative z-10 bg-[#0a0a0a] border border-[rgba(255,255,255,0.14)] rounded-xl w-full max-w-lg sm:max-w-2xl lg:max-w-5xl max-h-[calc(100dvh-2rem)] overflow-y-auto p-6 sm:p-8 shadow-2xl">
-        <button type="button" onClick={onClose} aria-label="Закрыть" className="absolute top-4 right-4 w-8 h-8 rounded-full bg-[rgba(255,255,255,0.08)] hover:bg-[rgba(255,255,255,0.16)] text-[#cccccc] flex items-center justify-center cursor-pointer">
+      <div onClick={onClose} className="absolute inset-0 bg-black/75" />
+      <div role="dialog" aria-modal="true" aria-label="Подписка" className="relative z-10 bg-[#111111] border border-white/[0.12] rounded-xl w-full max-w-lg sm:max-w-2xl lg:max-w-5xl max-h-[calc(100dvh-2rem)] overflow-y-auto p-6 sm:p-8 shadow-2xl">
+        <button type="button" onClick={onClose} aria-label="Закрыть" className="absolute top-4 right-4 w-9 h-9 rounded-lg border border-white/[0.1] hover:bg-white/[0.06] text-[#a3a3a3] hover:text-white flex items-center justify-center cursor-pointer transition-colors">
           <X className="w-4 h-4" />
         </button>
 
         {!selectedPlan ? (
           <>
-            <h3 className="font-heading text-xl font-medium text-[#ffffff]">Подписка Fracs</h3>
-            <ul className="mt-4 grid gap-2 text-[14px] text-[#cccccc] sm:grid-cols-3 sm:gap-x-6">
+            <h3 className="font-heading text-2xl font-medium tracking-[-0.02em] text-white">Подписка Fracs</h3>
+            <ul className="mt-4 grid gap-2.5 text-[13.5px] leading-relaxed text-[#c4c4c4] sm:grid-cols-3 sm:gap-x-6">
               {[
-                'Программа Fracs Parser для Windows, macOS и Linux: сбор карточек компаний прямо на вашем ПК',
+                'Программа Fracs Parser для Windows, macOS и Linux прямо на вашем ПК',
                 'Фильтры, шаблоны Telegram, выгрузка HTML / CSV / XLSX / JSON, Яндекс Карты',
                 'Контакты и выгрузки по Telegram-поискам в кабинете',
               ].map((t) => (
@@ -125,7 +125,7 @@ export default function PlansModal({ config, onClose, onActivated, initialPromo 
               ))}
             </ul>
 
-            <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="mt-6 grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
               {config.plans.map((p) => {
                 const extras = (p.features ?? []).filter((f) => FEATURE_LABELS[f]);
                 return (
@@ -133,24 +133,24 @@ export default function PlansModal({ config, onClose, onActivated, initialPromo 
                     type="button"
                     key={p.id}
                     onClick={() => { setSelectedPlanId(p.id); setError(''); setInvoiceUrl(''); }}
-                    className="flex flex-col justify-between gap-4 p-5 rounded-2xl border border-[rgba(255,255,255,0.14)] bg-[rgba(255,255,255,0.02)] hover:border-[#F26522] text-left transition-colors cursor-pointer"
+                    className="flex flex-col justify-between gap-4 p-5 rounded-xl border border-white/[0.1] bg-[#161616] hover:border-[#F26522] text-left transition-colors cursor-pointer"
                   >
                     <div>
-                      <p className="font-medium text-[#ffffff]">{p.title}</p>
-                      {p.badge && <p className="text-[12px] text-[#F26522] mt-0.5">{p.badge}</p>}
-                      {p.description && <p className="text-[12.5px] text-[#888888] mt-1.5 leading-snug">{p.description}</p>}
-                      {['start', 'pro', 'ultra'].includes(p.id) && <p className="text-[12px] text-[#cccccc] mt-2">{p.id === 'ultra' ? 'Парсинг без интервала' : `Интервал парсинга: ${p.id === 'pro' ? '3 часа' : '6 часов'}`}</p>}
+                      <p className="text-[16px] font-semibold text-white">{p.title}</p>
+                      {p.badge && <p className="text-[12.5px] text-[#ff9b65] mt-0.5">{p.badge}</p>}
+                      {p.description && <p className="text-[13px] text-[#a3a3a3] mt-1.5 leading-relaxed">{p.description}</p>}
+                      {['start', 'pro', 'ultra'].includes(p.id) && <p className="text-[12.5px] text-[#d4d4d4] mt-2">{p.id === 'ultra' ? 'Парсинг без интервала' : `Интервал парсинга: ${p.id === 'pro' ? '3 часа' : '6 часов'}`}</p>}
                       {extras.length > 0 && (
-                        <ul className="mt-2 space-y-1">
+                        <ul className="mt-2.5 space-y-1">
                           {extras.map((f) => (
-                            <li key={f} className="flex items-start gap-1.5 text-[12px] text-[#cccccc]"><CheckCircle2 className="w-3.5 h-3.5 text-[#F26522] shrink-0 mt-0.5" />{FEATURE_LABELS[f]}</li>
+                            <li key={f} className="flex items-start gap-1.5 text-[12.5px] text-[#d4d4d4]"><CheckCircle2 className="w-3.5 h-3.5 text-[#F26522] shrink-0 mt-0.5" />{FEATURE_LABELS[f]}</li>
                           ))}
                         </ul>
                       )}
                     </div>
-                    <div className="flex items-center justify-between gap-2 pt-1">
-                      <span className="font-heading text-xl font-normal text-[#ffffff] tabular-nums">{p.priceRub.toLocaleString('ru-RU')} ₽</span>
-                      <span className="text-[12px] font-medium text-[#F26522]">Выбрать →</span>
+                    <div className="flex items-center justify-between gap-2 border-t border-white/[0.08] pt-3">
+                      <span className="font-heading text-xl font-medium text-white tabular-nums">{p.priceRub.toLocaleString('ru-RU')} ₽</span>
+                      <span className="text-[13px] font-medium text-[#ff9b65]">Выбрать →</span>
                     </div>
                   </button>
                 );
@@ -162,20 +162,20 @@ export default function PlansModal({ config, onClose, onActivated, initialPromo 
             <button
               type="button"
               onClick={() => { setSelectedPlanId(null); setError(''); setInvoiceUrl(''); setBusy(''); }}
-              className="inline-flex items-center gap-1.5 text-[13px] text-[#888888] hover:text-[#ffffff] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 text-[13.5px] text-[#a3a3a3] hover:text-white transition-colors cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4" /> К выбору тарифа
             </button>
 
-            <div className="flex flex-wrap items-baseline justify-between gap-3 border-b border-[rgba(255,255,255,0.1)] pb-4">
+            <div className="flex flex-wrap items-baseline justify-between gap-3 border-b border-white/[0.08] pb-4">
               <div>
-                <h3 className="font-heading text-xl font-medium text-[#ffffff]">Оплата тарифа «{selectedPlan.title}»</h3>
-                <p className="text-[13px] text-[#888888] mt-1">Доступ на {selectedPlan.days} дн. · выберите удобный способ оплаты</p>
+                <h3 className="font-heading text-xl font-medium text-white">Оплата тарифа «{selectedPlan.title}»</h3>
+                <p className="text-[13px] text-[#a3a3a3] mt-1 tabular-nums">Доступ на {selectedPlan.days} дн. · выберите способ оплаты</p>
               </div>
-              <span className="font-heading text-2xl font-normal text-[#F26522] tabular-nums">
+              <span className="font-heading text-2xl font-medium text-[#ff9b65] tabular-nums">
                 {promoDiscount > 0 ? (
                   <>
-                    <span className="line-through text-[#888888] text-base font-normal mr-2">{selectedPlan.priceRub.toLocaleString('ru-RU')} ₽</span>
+                    <span className="line-through text-[#a3a3a3] text-base font-normal mr-2">{selectedPlan.priceRub.toLocaleString('ru-RU')} ₽</span>
                     {Math.max(1, Math.round(selectedPlan.priceRub * (1 - promoDiscount / 100))).toLocaleString('ru-RU')} ₽
                   </>
                 ) : (selectedPlan.priceRub.toLocaleString('ru-RU') + ' ₽')}
@@ -186,45 +186,45 @@ export default function PlansModal({ config, onClose, onActivated, initialPromo 
             {!invoiceUrl && (
               <div className="flex flex-wrap items-end gap-2">
                 <div className="flex-1 min-w-[180px]">
-                  <label className="block text-[12px] text-[#888888] mb-1">Промокод (скидка)</label>
+                  <label className="block text-[12.5px] text-[#a3a3a3] mb-1.5">Промокод (скидка)</label>
                   <input
                     type="text"
                     value={promoInput}
                     onChange={(e) => { setPromoInput(e.target.value.toUpperCase()); setPromoMsg(''); }}
                     placeholder="Например: PROMO2026"
                     disabled={promoBusy}
-                    className="w-full px-3 py-2 rounded-xl bg-[rgba(255,255,255,0.04)] border border-[rgba(255,255,255,0.14)] text-[14px] text-[#ffffff] placeholder:text-[#666666] focus:border-[#F26522] outline-none uppercase tracking-wide"
+                    className="w-full min-h-10 px-3 rounded-lg bg-[#0a0a0a] border border-white/[0.14] text-[14px] text-white placeholder:text-[#6e6e6e] focus:border-[#F26522] outline-none uppercase tracking-wide"
                   />
                 </div>
                 <button
                   type="button"
                   onClick={applyPromo}
                   disabled={promoBusy || !promoInput.trim()}
-                  className="px-4 py-2 rounded-xl bg-[rgba(255,255,255,0.06)] hover:bg-[rgba(255,255,255,0.12)] text-[14px] text-[#cccccc] border border-[rgba(255,255,255,0.14)] transition-colors cursor-pointer disabled:opacity-50"
+                  className="min-h-10 px-4 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-[13.5px] font-medium text-[#f0f0f0] border border-white/[0.14] transition-colors cursor-pointer disabled:opacity-50"
                 >
                   {promoBusy ? 'Проверка…' : promoDiscount > 0 ? 'Изменить' : 'Применить'}
                 </button>
                 {promoMsg && (
-                  <span className={`text-[12px] ${promoDiscount > 0 ? 'text-[#ffffff]' : 'text-[#F26522]'}`}>{promoMsg}</span>
+                  <span className={`text-[12.5px] ${promoDiscount > 0 ? 'text-[#8fd1a8]' : 'text-[#ff9b65]'}`}>{promoMsg}</span>
                 )}
               </div>
             )}
 
             {invoiceUrl ? (
-              <div className="rounded-2xl border border-[rgba(242,101,34,0.4)] bg-transparent p-5 space-y-4">
-                <p className="text-[14px] text-[#ffffff]">
+              <div className="rounded-xl border border-[#F26522]/40 bg-[#F26522]/[.06] p-5 space-y-4">
+                <p className="text-[14px] text-white">
                   Счёт на оплату через <strong>{invoiceProvider}</strong> сформирован. Нажмите кнопку ниже, чтобы завершить оплату:
                 </p>
                 <a
                   href={invoiceUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-2.5 w-full sm:w-auto px-6 py-3 rounded-xl bg-[#F26522] hover:bg-[#e05a1a] text-white text-[14px] font-semibold transition-colors"
+                  className="inline-flex min-h-11 items-center justify-center gap-2.5 w-full sm:w-auto px-6 rounded-lg bg-[#F26522] hover:bg-[#e05a1a] text-white text-[14px] font-medium transition-colors"
                 >
                   Перейти к оплате в {invoiceProvider} <ExternalLink className="w-4 h-4" />
                 </a>
-                <p className="text-[12.5px] text-[#cccccc] flex items-center gap-2">
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#F26522]" /> Ждём подтверждения оплаты — подписка активируется автоматически.
+                <p className="text-[13px] text-[#d4d4d4] flex items-center gap-2">
+                  <Loader2 className="w-4 h-4 animate-spin text-[#F26522]" /> Ждём подтверждения оплаты — подписка активируется автоматически.
                 </p>
               </div>
             ) : (
@@ -233,38 +233,34 @@ export default function PlansModal({ config, onClose, onActivated, initialPromo 
                   type="button"
                   onClick={() => payWith('cryptobot')}
                   disabled={!!busy}
-                  className="flex flex-col justify-between gap-3 p-5 rounded-2xl border border-[rgba(255,255,255,0.14)] bg-[rgba(255,255,255,0.03)] hover:border-[#F26522] text-left transition-colors cursor-pointer disabled:opacity-60"
+                  className="flex flex-col justify-between gap-3 p-5 rounded-xl border border-white/[0.1] bg-[#161616] hover:border-[#F26522] text-left transition-colors cursor-pointer disabled:opacity-60"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[rgba(255,255,255,0.08)] text-[#ffffff]">
-                      <Send className="w-4 h-4" />
-                    </span>
+                    <Send className="w-4.5 h-4.5 text-[#F26522]" />
                     {busy === 'cryptobot' && <Loader2 className="w-4 h-4 animate-spin text-[#F26522]" />}
                   </div>
                   <div>
-                    <p className="font-medium text-[#ffffff]">CryptoBot</p>
-                    <p className="text-[12px] text-[#888888] mt-1">USDT, TON, BTC, ETH и другие монеты через @CryptoBot</p>
+                    <p className="font-semibold text-white">CryptoBot</p>
+                    <p className="text-[12.5px] leading-relaxed text-[#a3a3a3] mt-1">USDT, TON, BTC, ETH и другие монеты через @CryptoBot</p>
                   </div>
-                  <span className="text-[12px] font-medium text-[#F26522]">Оплатить →</span>
+                  <span className="text-[13px] font-medium text-[#ff9b65]">Оплатить →</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => payWith('xrocket')}
                   disabled={!!busy}
-                  className="flex flex-col justify-between gap-3 p-5 rounded-2xl border border-[rgba(255,255,255,0.14)] bg-[rgba(255,255,255,0.03)] hover:border-[#F26522] text-left transition-colors cursor-pointer disabled:opacity-60"
+                  className="flex flex-col justify-between gap-3 p-5 rounded-xl border border-white/[0.1] bg-[#161616] hover:border-[#F26522] text-left transition-colors cursor-pointer disabled:opacity-60"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#F26522]/15 text-[#F26522]">
-                      <Rocket className="w-4 h-4" />
-                    </span>
+                    <Rocket className="w-4.5 h-4.5 text-[#F26522]" />
                     {busy === 'xrocket' && <Loader2 className="w-4 h-4 animate-spin text-[#F26522]" />}
                   </div>
                   <div>
-                    <p className="font-medium text-[#ffffff]">xRocket</p>
-                    <p className="text-[12px] text-[#888888] mt-1">Мгновенная оплата в USDT через @xRocket</p>
+                    <p className="font-semibold text-white">xRocket</p>
+                    <p className="text-[12.5px] leading-relaxed text-[#a3a3a3] mt-1">Мгновенная оплата в USDT через @xRocket</p>
                   </div>
-                  <span className="text-[12px] font-medium text-[#F26522]">Оплатить →</span>
+                  <span className="text-[13px] font-medium text-[#ff9b65]">Оплатить →</span>
                 </button>
 
                 <a
@@ -272,26 +268,24 @@ export default function PlansModal({ config, onClose, onActivated, initialPromo 
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => { api.requestPlan(selectedPlan.id).catch(() => {}); }}
-                  className="flex flex-col justify-between gap-3 p-5 rounded-2xl border border-[rgba(255,255,255,0.14)] bg-[rgba(255,255,255,0.03)] hover:border-[#F26522] text-left transition-colors"
+                  className="flex flex-col justify-between gap-3 p-5 rounded-xl border border-white/[0.1] bg-[#161616] hover:border-[#F26522] text-left transition-colors"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[rgba(255,255,255,0.08)] text-[#F26522]">
-                      <CreditCard className="w-4 h-4" />
-                    </span>
-                    <ExternalLink className="w-4 h-4 text-[#888888]" />
+                    <CreditCard className="w-4.5 h-4.5 text-[#F26522]" />
+                    <ExternalLink className="w-4 h-4 text-[#a3a3a3]" />
                   </div>
                   <div>
-                    <p className="font-medium text-[#ffffff]">Реквизиты</p>
-                    <p className="text-[12px] text-[#888888] mt-1">Оплата переводом — редирект в поддержку @{supportUser} в Telegram</p>
+                    <p className="font-semibold text-white">Реквизиты</p>
+                    <p className="text-[12.5px] leading-relaxed text-[#a3a3a3] mt-1">Оплата переводом через поддержку @{supportUser} в Telegram</p>
                   </div>
-                  <span className="text-[12px] font-medium text-[#F26522]">Написать в @{supportUser} →</span>
+                  <span className="text-[13px] font-medium text-[#ff9b65]">Написать в @{supportUser} →</span>
                 </a>
               </div>
             )}
           </div>
         )}
 
-        {error && <p className="text-[13px] text-[#F26522] mt-4">{error}</p>}
+        {error && <p className="text-[13.5px] text-[#f08a80] mt-4">{error}</p>}
         <p className="text-[12px] text-[#888888] mt-5">
           Доступные способы оплаты: CryptoBot, xRocket или перевод по реквизитам через поддержку{' '}
           <a href={`https://t.me/${supportUser}`} target="_blank" rel="noopener noreferrer" className="text-[#cccccc] underline underline-offset-2 hover:text-[#ffffff]">@{supportUser}</a>.

@@ -272,15 +272,15 @@ function LoginScreen({ onDone }: { onDone: () => void }) {
 function ChannelsRequired({ onRetry, botUsername }: { onRetry: () => void; botUsername?: string }) {
   const botUrl = botUsername && /^[A-Za-z0-9_]{5,32}$/.test(botUsername) ? `https://t.me/${botUsername}?start=ref_channels` : '';
   return (
-    <div className="max-w-md mx-auto p-8 text-center">
-      <img src="/assets/aistudio/image_a4a02fc4.png" alt="Fracs" className="w-14 h-14 rounded-2xl mx-auto mb-4 object-cover shadow-sm" />
-      <h1 className="font-heading text-2xl font-medium text-[#ffffff]">Подпишитесь на каналы</h1>
-      <p className="text-[14px] text-[#cccccc] mt-2">Доступ к кабинету открыт только при подписке на обязательные каналы Fracs. Откройте бота, подпишитесь на все каналы и вернитесь сюда.</p>
+    <div className="max-w-md mx-auto p-6 sm:p-8 text-center">
+      <img src="/assets/aistudio/image_a4a02fc4.png" alt="Fracs" className="w-14 h-14 rounded-xl mx-auto mb-5 object-cover" />
+      <h1 className="font-heading text-2xl font-medium tracking-[-0.02em] text-white">Подпишитесь на каналы</h1>
+      <p className="text-[14px] leading-relaxed text-[#b3b3b3] mt-2">Доступ к кабинету открыт после подписки на обязательные каналы Fracs. Откройте бота, подпишитесь и вернитесь сюда.</p>
       {botUrl ? <a href={botUrl} target="_blank" rel="noopener noreferrer" onClick={(event) => {
         const openTelegramLink = (window as any).Telegram?.WebApp?.openTelegramLink;
         if (typeof openTelegramLink === 'function') { event.preventDefault(); openTelegramLink.call((window as any).Telegram.WebApp, botUrl); }
-      }} className="mt-6 inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-[#F26522] hover:bg-[#e05a1a] text-white text-[14px] font-medium transition-colors">Подписаться</a> : <p className="mt-6 text-sm text-[#cccccc]">Ссылка на бота временно недоступна. Попробуйте позже.</p>}
-      <div><button onClick={onRetry} className="mt-3 inline-flex items-center gap-2 px-6 py-3 rounded-full border border-white/20 hover:border-white/50 text-white text-[14px] font-medium transition-colors cursor-pointer">Проверить подписки</button></div>
+      }} className="mt-6 inline-flex min-h-11 items-center justify-center gap-2 px-6 rounded-lg bg-[#F26522] hover:bg-[#e05a1a] text-white text-[14px] font-medium transition-colors whitespace-nowrap">Подписаться</a> : <p className="mt-6 text-sm text-[#b3b3b3]">Ссылка на бота временно недоступна. Попробуйте позже.</p>}
+      <div><button onClick={onRetry} className="mt-3 inline-flex min-h-11 items-center gap-2 px-6 rounded-lg border border-white/15 hover:border-white/35 text-[#f0f0f0] text-[14px] font-medium transition-colors cursor-pointer whitespace-nowrap">Проверить подписки</button></div>
     </div>
   );
 }
@@ -292,6 +292,7 @@ export default function Cabinet() {
   // Промокод приза рулетки: открываем окно подписки сразу с применённой скидкой.
   const [plansPromo, setPlansPromo] = useState<string | undefined>(undefined);
   const [paidBanner, setPaidBanner] = useState(false);
+  const [sectionPaidNotice, setSectionPaidNotice] = useState('');
   const [demoEnabled, setDemoEnabled] = useState(false);
   useEffect(() => {
     if (!me?.user) { setDemoEnabled(false); return; }
@@ -330,8 +331,25 @@ export default function Cabinet() {
   // Возврат со страницы оплаты: подписка включается вебхуком, поэтому немного опрашиваем.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (!params.get('paid')) return;
-    window.history.replaceState({}, '', '/app');
+    const hasPaid = params.get('paid');
+    const hasMarketPaid = params.get('market_paid');
+    const hasPublicationPaid = params.get('publication_paid');
+    if (!hasPaid && !hasMarketPaid && !hasPublicationPaid) return;
+    params.delete('paid');
+    params.delete('market_paid');
+    params.delete('publication_paid');
+    const rest = params.toString();
+    window.history.replaceState({}, '', '/app' + (rest ? `?${rest}` : ''));
+    if (hasMarketPaid) {
+      setTab('market');
+      setSectionPaidNotice('Оплата получена. Баланс API обновится автоматически в течение минуты.');
+      return;
+    }
+    if (hasPublicationPaid) {
+      setTab('publication');
+      setSectionPaidNotice('Оплата получена. Доступ к публикации обновится автоматически в течение минуты.');
+      return;
+    }
     setPaidBanner(true);
     let tries = 0;
     const t = setInterval(async () => {
@@ -399,70 +417,93 @@ export default function Cabinet() {
     );
   }
 
-  // Залогинен — кабинет: чёрный фон, белый текст, оранжевый акцент.
+  // Залогинен — кабинет: тёмная минималистичная оболочка без лишнего шума.
+  const tabCls = (active: boolean) =>
+    `min-h-11 px-3 sm:px-3.5 py-2.5 -mb-px text-[13.5px] font-medium flex items-center gap-2 border-b-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+      active ? 'border-[#F26522] text-white' : 'border-transparent text-[#a3a3a3] hover:text-white'
+    }`;
+
   return (
-    <div className="ember-cabinet min-h-screen text-[#ffffff] font-sans antialiased">
-      <header className="sticky top-0 z-10 bg-[rgba(0,0,0,0.85)] backdrop-blur-md border-b border-[rgba(255,255,255,0.08)]">
-        <div className="max-w-6xl mx-auto px-3 sm:px-6 py-3 flex items-center justify-between gap-3">
+    <div className="ember-cabinet min-h-screen text-[#f5f5f5] font-sans antialiased">
+      <header className="sticky top-0 z-10 bg-[#090909]/90 backdrop-blur-md border-b border-white/[0.08]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-15 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <img src="/assets/aistudio/image_a4a02fc4.png" alt="Fracs" className="w-9 h-9 rounded-full object-cover shadow-xs" />
-            <span className="font-heading text-[15px] font-semibold tracking-tight text-[#ffffff] whitespace-nowrap">Fracs</span>
-            <a href="/" className="hidden sm:inline-flex items-center gap-1 text-[13px] text-[#888888] hover:text-[#ffffff] transition-colors">
+            <img src="/assets/aistudio/image_a4a02fc4.png" alt="Fracs" className="w-8 h-8 rounded-lg object-cover shrink-0" />
+            <span className="font-heading text-[16px] font-semibold tracking-tight text-white whitespace-nowrap shrink-0">Fracs</span>
+            <a href="/" className="hidden sm:inline-flex items-center gap-1.5 text-[13px] text-[#a3a3a3] hover:text-white transition-colors whitespace-nowrap shrink-0 ml-1">
               <ArrowLeft className="w-3.5 h-3.5" /> На сайт
             </a>
           </div>
-          <div className="flex items-center gap-2 sm:gap-3 pr-0.5">
-            <span className="hidden md:inline text-[13px] text-[#cccccc]">{me.user.username ? `@${me.user.username}` : me.user.firstName}</span>
+          <div className="flex items-center gap-3 shrink-0">
+            <span className="hidden md:inline text-[13px] text-[#b3b3b3] truncate max-w-[180px]">
+              {me.user.username ? `@${me.user.username}` : me.user.firstName}
+            </span>
             {subscribed ? (
-              <span className="text-[12px] font-medium text-[#F26522] bg-transparent border border-[rgba(242,101,34,0.3)] rounded-full px-3 py-1.5 whitespace-nowrap">
+              <span className="text-[13px] font-medium text-[#ff9b65] tabular-nums whitespace-nowrap shrink-0">
                 до {me.subscription?.until ? new Date(me.subscription.until).toLocaleDateString('ru-RU') : '—'}
               </span>
             ) : (
-              <button onClick={openPlans} className="text-[13px] font-medium text-white bg-[#F26522] hover:bg-[#e05a1a] rounded-full px-4 py-2 transition-colors cursor-pointer whitespace-nowrap">Подписка</button>
+              <button onClick={openPlans} className="min-h-9 text-[13px] font-medium text-white bg-[#F26522] hover:bg-[#e05a1a] rounded-lg px-4 transition-colors cursor-pointer whitespace-nowrap shrink-0">
+                Подписка
+              </button>
             )}
-            <button onClick={logout} title="Выйти" aria-label="Выйти" className="w-9 h-9 rounded-full bg-[rgba(255,255,255,0.08)] border border-[rgba(255,255,255,0.1)] hover:bg-[rgba(255,255,255,0.16)] flex items-center justify-center text-[#888888] hover:text-[#ffffff] transition-colors cursor-pointer">
+            <button
+              onClick={logout}
+              title="Выйти"
+              aria-label="Выйти"
+              className="w-9 h-9 rounded-lg border border-white/[0.1] hover:bg-white/[0.06] flex items-center justify-center text-[#a3a3a3] hover:text-white transition-colors cursor-pointer shrink-0"
+            >
               <LogOut className="w-4 h-4" />
             </button>
           </div>
         </div>
       </header>
 
-      <main className="px-3 sm:px-6 pb-12 pt-4 max-w-6xl mx-auto">
-        {/* Табы-пилюли */}
-        <div className="flex gap-1 mb-8 border-b border-[rgba(255,255,255,0.08)] overflow-x-auto">
-          <button
-            onClick={() => setTab('app')}
-            className={`px-2 sm:px-4 py-3 -mb-px text-[13px] font-medium flex items-center gap-2 border-b-2 whitespace-nowrap transition-colors cursor-pointer ${tab === 'app' ? 'border-[#F26522] text-white' : 'border-transparent text-[#888888] hover:text-white'}`}
-          >
-            <Map className="w-4 h-4" /> Программа
+      <main className="px-4 sm:px-6 pb-14 pt-3 max-w-6xl mx-auto">
+        <nav aria-label="Разделы кабинета" className="flex gap-1 mb-8 border-b border-white/[0.08] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <button onClick={() => setTab('app')} className={tabCls(tab === 'app')}>
+            <Map className="w-4 h-4 shrink-0" /> Программа
           </button>
-          {demoEnabled && <button onClick={() => setTab('demo')} className={`px-2 sm:px-4 py-3 -mb-px text-[13px] font-medium flex items-center gap-2 border-b-2 whitespace-nowrap ${tab === 'demo' ? 'border-[#F26522] text-white' : 'border-transparent text-[#888] hover:text-white'}`}><Search className="w-4 h-4" aria-hidden="true" /> Демопоиск</button>}
-          <button
-            onClick={() => setTab('base')}
-            className={`px-2 sm:px-4 py-3 -mb-px text-[13px] font-medium flex items-center gap-2 border-b-2 whitespace-nowrap transition-colors cursor-pointer ${tab === 'base' ? 'border-[#F26522] text-white' : 'border-transparent text-[#888888] hover:text-white'}`}
-          >
-            <Database className="w-4 h-4" /> База
+          {demoEnabled && (
+            <button onClick={() => setTab('demo')} className={tabCls(tab === 'demo')}>
+              <Search className="w-4 h-4 shrink-0" aria-hidden="true" /> Демопоиск
+            </button>
+          )}
+          <button onClick={() => setTab('base')} className={tabCls(tab === 'base')}>
+            <Database className="w-4 h-4 shrink-0" /> База
           </button>
-          <button
-            onClick={() => setTab('bonus')}
-            className={`px-2 sm:px-4 py-3 -mb-px text-[13px] font-medium flex items-center gap-2 border-b-2 whitespace-nowrap transition-colors cursor-pointer ${tab === 'bonus' ? 'border-[#F26522] text-white' : 'border-transparent text-[#888888] hover:text-white'}`}
-          >
-            <Gift className="w-4 h-4" /> Бонусы
+          <button onClick={() => setTab('bonus')} className={tabCls(tab === 'bonus')}>
+            <Gift className="w-4 h-4 shrink-0" /> Бонусы
           </button>
-          <button onClick={() => setTab('tasks')} className={`px-2 sm:px-4 py-3 -mb-px text-[13px] font-medium flex items-center gap-2 border-b-2 whitespace-nowrap transition-colors cursor-pointer ${tab === 'tasks' ? 'border-[#F26522] text-white' : 'border-transparent text-[#888888] hover:text-white'}`}><ClipboardList className="w-4 h-4" /> Задания</button>
-          {me.admin && <button onClick={() => setTab('market')} className={`px-2 sm:px-4 py-3 -mb-px text-[13px] font-medium flex items-center gap-2 border-b-2 whitespace-nowrap transition-colors cursor-pointer ${tab === 'market' ? 'border-[#F26522] text-white' : 'border-transparent text-[#888888] hover:text-white'}`}><ShoppingBag className="w-4 h-4" /> API <span className="rounded-full bg-[#ff6b00]/20 text-[#ff6b00] px-1.5 py-0.5 text-[10px] font-bold uppercase">New</span></button>}
-          {me.admin && <button onClick={() => setTab('publication')} className={`px-2 sm:px-4 py-3 -mb-px text-[13px] font-medium flex items-center gap-2 border-b-2 whitespace-nowrap transition-colors cursor-pointer ${tab === 'publication' ? 'border-[#F26522] text-white' : 'border-transparent text-[#888888] hover:text-white'}`}><UploadCloud className="w-4 h-4" /> Публикация <span className="rounded-full bg-[#F26522]/20 text-[#ff9b65] px-1.5 py-0.5 text-[10px] font-bold uppercase">New</span></button>}
-          <button onClick={() => setTab('training')} className={`px-2 sm:px-4 py-3 -mb-px text-[13px] font-medium flex items-center gap-2 border-b-2 whitespace-nowrap transition-colors cursor-pointer ${tab === 'training' ? 'border-[#F26522] text-white' : 'border-transparent text-[#888888] hover:text-white'}`}><GraduationCap className="w-4 h-4" /> Обучение</button>
-        </div>
+          <button onClick={() => setTab('tasks')} className={tabCls(tab === 'tasks')}>
+            <ClipboardList className="w-4 h-4 shrink-0" /> Задания
+          </button>
+          <button onClick={() => setTab('market')} className={tabCls(tab === 'market')}>
+            <ShoppingBag className="w-4 h-4 shrink-0" /> API
+          </button>
+          <button onClick={() => setTab('publication')} className={tabCls(tab === 'publication')}>
+            <UploadCloud className="w-4 h-4 shrink-0" /> Публикация
+          </button>
+          <button onClick={() => setTab('training')} className={tabCls(tab === 'training')}>
+            <GraduationCap className="w-4 h-4 shrink-0" /> Обучение
+          </button>
+        </nav>
 
-        {/* Главная карточка */}
         <div>
           {paidBanner && (
-            <p className="mb-4 text-[13px] text-[#cccccc] border-l-2 border-[#F26522] pl-4 py-2 flex items-center gap-2">
-              <Loader2 className="w-4 h-4 animate-spin text-[#F26522]" /> Ждём подтверждения оплаты…
+            <p className="mb-5 rounded-xl border border-[#F26522]/30 bg-[#F26522]/[.06] px-4 py-3 text-[13.5px] text-[#e5e5e5] flex items-center gap-2.5">
+              <Loader2 className="w-4 h-4 animate-spin text-[#F26522] shrink-0" /> Ждём подтверждения оплаты…
             </p>
           )}
-          {tab === 'market' && me.admin ? <Market config={config} /> : tab === 'publication' && me.admin ? <Publication config={config} /> : tab === 'demo' ? <DemoMaps /> : tab === 'training' ? <Potok userId={me.user.id} identity={me.user.username ? '@'+me.user.username : me.user.firstName || me.user.id} /> : tab === 'tasks' ? <Tasks /> : tab === 'bonus' ? (
+          {sectionPaidNotice && (
+            <div className="mb-5 flex items-center justify-between gap-3 rounded-xl border border-[#F26522]/30 bg-[#F26522]/[.06] px-4 py-3 text-[13.5px] text-[#e5e5e5]">
+              <span>{sectionPaidNotice}</span>
+              <button type="button" onClick={() => setSectionPaidNotice('')} className="shrink-0 text-[13px] text-[#a3a3a3] hover:text-white underline underline-offset-4 cursor-pointer whitespace-nowrap">
+                Скрыть
+              </button>
+            </div>
+          )}
+          {tab === 'market' ? <Market config={config} /> : tab === 'publication' ? <Publication config={config} /> : tab === 'demo' ? <DemoMaps /> : tab === 'training' ? <Potok userId={me.user.id} identity={me.user.username ? '@'+me.user.username : me.user.firstName || me.user.id} /> : tab === 'tasks' ? <Tasks /> : tab === 'bonus' ? (
             <Roulette
               onSubscriptionChanged={() => { refresh().catch(() => {}); }}
               onUsePromo={(code) => { setPlansPromo(code); setPlansOpen(true); }}
@@ -470,20 +511,24 @@ export default function Cabinet() {
           ) : subscribed ? (
             tab === 'base' ? <BasePanel /> : <AppPanel />
           ) : (
-            <div className="text-center py-10">
-              <h2 className="font-heading text-2xl font-medium tracking-[-0.02em] text-[#ffffff] sm:text-3xl">Программа Fracs Parser</h2>
-              <p className="mt-2 max-w-2xl mx-auto text-[14px] text-[#cccccc]">Программа и ключ лицензии открываются после оформления подписки.</p>
-              <button onClick={openPlans} className="mt-5 inline-flex items-center gap-2 px-6 py-3 rounded-full bg-[#F26522] hover:bg-[#e05a1a] text-white text-[14px] font-medium transition-colors cursor-pointer">Оформить подписку</button>
+            <div className="max-w-xl rounded-xl border border-white/[0.08] bg-[#121212] p-6 sm:p-8">
+              <h1 className="font-heading text-2xl sm:text-3xl font-medium tracking-[-0.02em] text-white">Программа Fracs Parser</h1>
+              <p className="mt-2.5 text-[14px] leading-relaxed text-[#a3a3a3]">
+                Скачивание программы для Windows, macOS и Linux, ключ лицензии и раздел «База» открываются после оформления подписки.
+              </p>
+              <button onClick={openPlans} className="mt-5 inline-flex min-h-11 items-center gap-2 px-5 rounded-lg bg-[#F26522] hover:bg-[#e05a1a] text-white text-[14px] font-medium transition-colors cursor-pointer whitespace-nowrap">
+                Оформить подписку
+              </button>
             </div>
           )}
         </div>
 
-        <footer className="mt-6 flex flex-wrap items-center justify-between gap-3 text-[12px] text-[#888888] px-1">
-          <a href="https://t.me/HelpManage" target="_blank" rel="noreferrer" className="hover:text-[#ffffff] underline underline-offset-4">Поддержка: @HelpManage</a>
-          <div className="flex flex-wrap items-center gap-4">
-            <a href="/privacy" className="hover:text-[#ffffff] underline underline-offset-4">Политика</a>
-            <a href="/terms" className="hover:text-[#ffffff] underline underline-offset-4">Соглашение</a>
-            <a href="/offer" className="hover:text-[#ffffff] underline underline-offset-4">Оферта</a>
+        <footer className="mt-12 border-t border-white/[0.08] pt-6 flex flex-wrap items-center justify-between gap-3 text-[12.5px] text-[#a3a3a3]">
+          <a href="https://t.me/HelpManage" target="_blank" rel="noreferrer" className="hover:text-white transition-colors">Поддержка: @HelpManage</a>
+          <div className="flex flex-wrap items-center gap-5">
+            <a href="/privacy" className="hover:text-white transition-colors">Политика</a>
+            <a href="/terms" className="hover:text-white transition-colors">Соглашение</a>
+            <a href="/offer" className="hover:text-white transition-colors">Оферта</a>
           </div>
         </footer>
       </main>

@@ -2,8 +2,8 @@ import { config } from './config.ts';
 import { sb, useSupabase } from './db.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-// Private beta: access remains restricted to the configured owner.
-export const marketFinanceReady = () => useSupabase && Number.isSafeInteger(config.adminTgId) && config.adminTgId > 0;
+// Available for all authenticated users once Supabase is configured.
+export const marketFinanceReady = () => useSupabase;
 
 export type MarketRecipient = { id: string; username: string | null; firstName: string; tgId: number | null };
 export async function resolveMarketRecipient(input: string): Promise<MarketRecipient | null> {

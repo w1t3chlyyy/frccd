@@ -1,11 +1,21 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowUpRight, Check, FileArchive, Globe2, Loader2, ShieldCheck, UploadCloud } from 'lucide-react';
+import { ArrowUpRight, Check, Copy, ExternalLink, FileArchive, Globe2, Loader2, ShieldCheck, UploadCloud } from 'lucide-react';
+import { api } from './api';
 import { publishFox } from './mascots';
 import type { AppConfig } from './types';
 
-type Status = { enabled: boolean; freeUltra: boolean; credits: number; sites: { slug: string; expiresAt: string }[] };
+type SiteRow = { slug: string; url?: string; expiresAt: string };
+type Status = { enabled: boolean; freeUltra: boolean; credits: number; sites: SiteRow[] };
+type PublishedSite = { slug: string; url: string; expiresAt?: string; files?: number };
 
-export default function Publication({ config: _config }: { config: AppConfig }) {
+const isSafeHttps = (url: string) => /^https:\/\//i.test(url);
+const siteUrlOf = (site: SiteRow) => {
+  const candidate = site.url && isSafeHttps(site.url) ? site.url : `https://${site.slug}.fracs.pro/`;
+  return isSafeHttps(candidate) ? candidate : `https://${encodeURIComponent(site.slug)}.fracs.pro/`;
+};
+
+export default function Publication({ config }: { config: AppConfig }) {
+  const supportUser = (config.supportUsername || 'HelpManage').replace(/^@/, '');
   const [status, setStatus] = useState<Status | null>(null);
   const [slug, setSlug] = useState('');
   const [fileName, setFileName] = useState('');
@@ -13,23 +23,44 @@ export default function Publication({ config: _config }: { config: AppConfig }) 
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [archive, setArchive] = useState('');
+  const [fileCount, setFileCount] = useState<number | null>(null);
+  const [publishedSite, setPublishedSite] = useState<PublishedSite | null>(null);
+  const [copiedUrl, setCopiedUrl] = useState('');
 
   const load = useCallback(async () => {
     try {
       const r = await fetch('/api/publication/status', { credentials: 'same-origin' });
       if (!r.ok) throw new Error();
       setStatus(await r.json());
-    } catch { setError('Не удалось загрузить данные. Обновите страницу.'); }
+    } catch {
+      setError('Не удалось загрузить данные. Обновите страницу.');
+    }
   }, []);
   useEffect(() => { void load(); }, [load]);
 
+  async function copyUrl(url: string) {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedUrl(url);
+      setTimeout(() => setCopiedUrl((cur) => (cur === url ? '' : cur)), 2000);
+    } catch {
+      setError('Не удалось скопировать ссылку. Выделите адрес вручную.');
+    }
+  }
+
   async function checkArchive(file?: File) {
-    setError(''); setMessage(''); setFileName(''); setArchive('');
+    setError('');
+    setMessage('');
+    setFileName('');
+    setArchive('');
+    setFileCount(null);
     if (!file) return;
     if (!file.name.toLowerCase().endsWith('.zip') || file.size > 2 * 1024 * 1024) {
-      setError('Выберите ZIP размером до 2 МБ.'); return;
+      setError('Выберите ZIP размером до 2 МБ.');
+      return;
     }
-    setBusy(true); setFileName(file.name);
+    setBusy(true);
+    setFileName(file.name);
     try {
       const encoded = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
@@ -37,61 +68,305 @@ export default function Publication({ config: _config }: { config: AppConfig }) 
         reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
         reader.readAsDataURL(file);
       });
-      const r = await fetch('/api/publication/archive-check', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ archive: encoded }) });
+      const r = await fetch('/api/publication/archive-check', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ archive: encoded }),
+      });
       const data = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(data.message || 'Не удалось проверить архив.');
       setArchive(encoded);
+      setFileCount(typeof data.files === 'number' ? data.files : null);
       setMessage(`Архив принят · ${data.files} файлов. Можно публиковать.`);
-    } catch (e: any) { setFileName(''); setError(e.message || 'Не удалось проверить архив.'); }
-    finally { setBusy(false); }
+    } catch (e: any) {
+      setFileName('');
+      setError(e.message || 'Не удалось проверить архив.');
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function publishSite() {
-    setError(''); setBusy(true);
+    setError('');
+    setMessage('');
+    setBusy(true);
     try {
-      const r = await fetch('/api/publication/sites', { method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json'}, body:JSON.stringify({slug, archive}) });
+      const r = await fetch('/api/publication/sites', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ slug, archive }),
+      });
       const data = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(data.message || 'Не удалось опубликовать сайт.');
-      setMessage(`Сайт опубликован: ${data.url}`); setArchive(''); await load();
-    } catch (e:any) { setError(e.message || 'Не удалось опубликовать сайт.'); }
-    finally { setBusy(false); }
+      const resolvedSlug = String(data.slug || slug);
+      const rawUrl = String(data.url || `https://${resolvedSlug}.fracs.pro/`);
+      const safeUrl = isSafeHttps(rawUrl) ? rawUrl : `https://${encodeURIComponent(resolvedSlug)}.fracs.pro/`;
+      setPublishedSite({
+        slug: resolvedSlug,
+        url: safeUrl,
+        expiresAt: data.expiresAt,
+        files: typeof data.files === 'number' ? data.files : fileCount ?? undefined,
+      });
+      setArchive('');
+      setFileName('');
+      setFileCount(null);
+      setSlug('');
+      await load();
+    } catch (e: any) {
+      setError(e.message || 'Не удалось опубликовать сайт.');
+    } finally {
+      setBusy(false);
+    }
   }
 
-  return <div className="mx-auto max-w-6xl pb-12 text-white">
-    <header className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-6">
-      <div><p className="text-[11px] font-semibold uppercase tracking-[.16em] text-[#ff751a]">Fracs / Публикация</p><h1 className="mt-2 text-[30px] font-semibold leading-tight tracking-[-.045em] sm:text-4xl">Ваш сайт в сети</h1><p className="mt-2 text-sm leading-6 text-[#aaa]">Загрузите архив и выберите адрес для сайта.</p></div>
-    </header>
+  return (
+    <div className="mx-auto max-w-6xl pb-6 text-white">
+      <header className="mb-6 border-b border-white/[0.08] pb-6">
+        <h1 className="font-heading text-[28px] font-medium leading-tight tracking-[-0.02em] sm:text-4xl">Публикация сайтов</h1>
+        <p className="mt-2 text-[14px] leading-relaxed text-[#a3a3a3]">
+          Загрузите архив со статическим сайтом и выберите адрес на .fracs.pro.
+        </p>
+      </header>
 
-    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_310px]">
-      <div className="min-w-0 space-y-5">
-        <section className="rounded-xl border border-white/10 bg-[#141414] p-5 sm:p-6" aria-labelledby="new-site-heading">
-          <div className="flex items-start justify-between gap-4"><div><p className="text-xs font-medium text-[#ff751a]">НОВЫЙ САЙТ</p><h2 id="new-site-heading" className="mt-2 text-xl font-semibold tracking-tight">Создать публикацию</h2><p className="mt-1 text-sm leading-6 text-[#aaa]">Подготовьте адрес и загрузите файлы сайта.</p></div><Globe2 className="mt-1 hidden text-[#ff751a] sm:block" size={22}/></div>
-          <div className="mt-6 border-t border-white/10 pt-5">
-            <label htmlFor="site-slug" className="text-sm font-semibold">Адрес сайта</label>
-            <div className="mt-2 flex min-h-12 overflow-hidden rounded-lg border border-white/15 bg-[#0b0b0b] focus-within:border-[#ff751a]"><input id="site-slug" value={slug} onChange={e => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0,48))} placeholder="my-site" autoComplete="off" spellCheck={false} className="min-w-0 flex-1 bg-transparent px-3.5 text-sm text-white outline-none placeholder:text-[#777]"/><span className="flex shrink-0 items-center border-l border-white/10 px-3 text-sm text-[#aaa]">.fracs.pro</span></div>
-            <p className="mt-2 text-xs leading-5 text-[#999]">Латинские буквы, цифры и дефисы.</p>
-          </div>
-          <div className="mt-6 border-t border-white/10 pt-5">
-            <h3 className="text-sm font-semibold">Файлы сайта</h3>
-            <label className={`mt-2 flex min-h-36 cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed border-white/20 bg-[#101010] px-4 py-5 text-center transition hover:border-[#ff751a]/70 focus-within:outline focus-within:outline-2 focus-within:outline-[#ff751a] ${busy ? 'pointer-events-none opacity-60' : ''}`} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!busy)void checkArchive(e.dataTransfer.files?.[0]);}}>
-              <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-white/[.06] text-[#ff751a]">{busy ? <Loader2 size={19} className="animate-spin"/> : <UploadCloud size={20}/>}</span>
-              <span className="mt-3 break-all text-sm font-medium">{busy ? 'Проверяем архив…' : fileName || 'Выберите ZIP или перетащите сюда'}</span>
-              <span className="mt-1 text-xs text-[#999]">Готовый статический сайт · ZIP до 2 МБ</span>
-              <input className="sr-only" type="file" accept=".zip,application/zip" disabled={busy} onChange={e=>{void checkArchive(e.target.files?.[0]);e.target.value='';}}/>
-            </label>
-            <p className="mt-2 text-xs leading-5 text-[#999]">В архиве должен быть готовый статический сайт с файлом index.html в корне или в одной общей папке.</p>
-            {error && <p role="alert" className="mt-3 text-sm leading-6 text-[#ff985c]">{error}</p>}
-            {message && <p role="status" className="mt-3 flex items-start gap-2 text-sm leading-6 text-[#ddd]"><Check size={16} className="mt-1 shrink-0 text-[#ff751a]"/>{message}</p>}
-          </div>
-          <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-white/10 pt-5"><button disabled={busy || !slug || !archive} onClick={() => void publishSite()} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#ff751a] px-5 text-sm font-semibold text-black hover:bg-[#ff985c] disabled:bg-[#383838] disabled:text-[#aaa]">Опубликовать сайт <ArrowUpRight size={16}/></button></div>
-        </section>
-        <section className="rounded-xl border border-white/10 bg-[#141414] p-5 sm:p-6"><div className="flex items-center justify-between gap-3"><div><h2 className="text-base font-semibold">Мои сайты</h2><p className="mt-1 text-sm text-[#999]">Здесь появятся ваши публикации.</p></div><FileArchive size={20} className="text-[#777]"/></div>{status?.sites?.length ? <div className="mt-4 divide-y divide-white/10 border-t border-white/10">{status.sites.map(site=><div key={site.slug} className="flex flex-wrap justify-between gap-2 py-3 text-sm"><a className="text-[#ff985c] underline underline-offset-4" href={`https://${site.slug}.fracs.pro/`} target="_blank" rel="noreferrer">{site.slug}.fracs.pro</a><span className="text-[#aaa]">до {new Date(site.expiresAt).toLocaleDateString('ru-RU')}</span></div>)}</div> : null}</section>
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_316px]">
+        <div className="min-w-0 space-y-5">
+          {publishedSite && (
+            <section role="status" className="rounded-xl border border-[#F26522]/40 bg-[#F26522]/[.07] p-5 sm:p-6">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="min-w-0">
+                  <p className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#ff9b65]">
+                    <Check size={15} /> Сайт опубликован
+                  </p>
+                  <h2 className="mt-1.5 break-all text-[20px] font-semibold tracking-tight text-white">
+                    {publishedSite.slug}.fracs.pro
+                  </h2>
+                  <p className="mt-1 text-[13px] tabular-nums text-[#d4d4d4]">
+                    {typeof publishedSite.files === 'number' ? `${publishedSite.files} файлов загружено` : 'Файлы загружены'}
+                    {publishedSite.expiresAt ? ` · активен до ${new Date(publishedSite.expiresAt).toLocaleDateString('ru-RU')}` : ''}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <a
+                    href={publishedSite.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#F26522] px-4 text-[13.5px] font-medium text-white hover:bg-[#e05a1a] whitespace-nowrap"
+                  >
+                    Открыть сайт <ExternalLink size={15} />
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => void copyUrl(publishedSite.url)}
+                    className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-white/[0.16] bg-[#0a0a0a] px-4 text-[13.5px] font-medium text-white hover:bg-white/[0.06] cursor-pointer whitespace-nowrap"
+                  >
+                    {copiedUrl === publishedSite.url ? (
+                      <>
+                        <Check size={15} className="text-[#F26522]" /> Скопировано
+                      </>
+                    ) : (
+                      <>
+                        <Copy size={15} /> Копировать ссылку
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            </section>
+          )}
+
+          <section className="rounded-xl border border-white/[0.08] bg-[#121212] p-5 sm:p-6" aria-labelledby="new-site-heading">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2 id="new-site-heading" className="text-[18px] font-semibold tracking-tight text-white">Новая публикация</h2>
+                <p className="mt-1 text-[13.5px] text-[#a3a3a3]">Укажите адрес и загрузите ZIP-архив с index.html.</p>
+              </div>
+              <Globe2 className="mt-1 hidden text-[#a3a3a3] sm:block" size={20} />
+            </div>
+
+            <div className="mt-5 border-t border-white/[0.08] pt-5">
+              <label htmlFor="site-slug" className="text-[13.5px] font-medium text-[#f0f0f0]">Адрес сайта</label>
+              <div className="mt-2 flex min-h-11 overflow-hidden rounded-lg border border-white/[0.12] bg-[#0a0a0a] focus-within:border-[#F26522]">
+                <input
+                  id="site-slug"
+                  value={slug}
+                  onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 48))}
+                  placeholder="my-site"
+                  autoComplete="off"
+                  spellCheck={false}
+                  className="min-w-0 flex-1 bg-transparent px-3.5 text-[14px] text-white outline-none placeholder:text-[#6e6e6e]"
+                />
+                <span className="flex shrink-0 items-center border-l border-white/[0.08] px-3 text-[13.5px] text-[#a3a3a3]">.fracs.pro</span>
+              </div>
+              <p className="mt-1.5 text-[12.5px] text-[#a3a3a3]">Только латинские буквы, цифры и дефисы.</p>
+            </div>
+
+            <div className="mt-5 border-t border-white/[0.08] pt-5">
+              <h3 className="text-[13.5px] font-medium text-[#f0f0f0]">Файлы сайта</h3>
+              <label
+                className={`mt-2 flex min-h-34 cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed border-white/[0.18] bg-[#0a0a0a] px-4 py-5 text-center transition hover:border-[#F26522]/60 focus-within:outline focus-within:outline-2 focus-within:outline-[#F26522] ${busy ? 'pointer-events-none opacity-60' : ''}`}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  if (!busy) void checkArchive(e.dataTransfer.files?.[0]);
+                }}
+              >
+                <span className="text-[#F26522]">
+                  {busy ? <Loader2 size={20} className="animate-spin" /> : <UploadCloud size={22} />}
+                </span>
+                <span className="mt-2.5 break-all text-[14px] font-medium text-white">
+                  {busy ? 'Проверяем архив…' : fileName || 'Выберите ZIP или перетащите сюда'}
+                </span>
+                <span className="mt-1 text-[12.5px] text-[#a3a3a3]">Статический сайт · ZIP до 2 МБ</span>
+                <input
+                  className="sr-only"
+                  type="file"
+                  accept=".zip,application/zip"
+                  disabled={busy}
+                  onChange={(e) => {
+                    void checkArchive(e.target.files?.[0]);
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+              <p className="mt-2 text-[12.5px] text-[#a3a3a3]">
+                Файл <code className="font-mono text-[#e5e5e5]">index.html</code> должен быть в корне архива или внутри одной общей папки.
+              </p>
+              {error && <p role="alert" className="mt-3 text-[13.5px] text-[#f08a80]">{error}</p>}
+              {message && (
+                <p role="status" className="mt-3 flex items-start gap-2 text-[13.5px] text-[#e5e5e5]">
+                  <Check size={16} className="mt-0.5 shrink-0 text-[#F26522]" />
+                  {message}
+                </p>
+              )}
+            </div>
+
+            <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-white/[0.08] pt-5">
+              <button
+                type="button"
+                disabled={busy || !slug || !archive}
+                onClick={() => void publishSite()}
+                className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#F26522] px-5 text-[13.5px] font-medium text-white hover:bg-[#e05a1a] disabled:bg-[#2a2a2a] disabled:text-[#8f8f8f] cursor-pointer whitespace-nowrap"
+              >
+                Опубликовать сайт <ArrowUpRight size={15} />
+              </button>
+            </div>
+          </section>
+
+          <section className="rounded-xl border border-white/[0.08] bg-[#121212] p-5 sm:p-6">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-[16px] font-semibold text-white">Мои сайты</h2>
+                <p className="mt-1 text-[13px] text-[#a3a3a3]">
+                  {status?.sites?.length ? `Активных сайтов: ${status.sites.length}` : 'Здесь появятся опубликованные сайты.'}
+                </p>
+              </div>
+              <FileArchive size={18} className="text-[#a3a3a3]" />
+            </div>
+            {status?.sites?.length ? (
+              <div className="mt-4 divide-y divide-white/[0.08] border-t border-white/[0.08]">
+                {status.sites.map((site) => {
+                  const url = siteUrlOf(site);
+                  return (
+                    <div key={site.slug} className="flex flex-wrap items-center justify-between gap-3 py-3 text-[14px]">
+                      <div className="min-w-0">
+                        <div className="truncate font-medium text-white">{site.slug}.fracs.pro</div>
+                        <div className="mt-0.5 text-[12.5px] tabular-nums text-[#a3a3a3]">
+                          до {new Date(site.expiresAt).toLocaleDateString('ru-RU')}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => void copyUrl(url)}
+                          aria-label={`Скопировать ссылку ${site.slug}.fracs.pro`}
+                          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-white/[0.14] px-3 text-[12.5px] text-[#e5e5e5] hover:bg-white/[0.05] cursor-pointer whitespace-nowrap"
+                        >
+                          {copiedUrl === url ? (
+                            <>
+                              <Check size={14} className="text-[#F26522]" /> Скопировано
+                            </>
+                          ) : (
+                            <>
+                              <Copy size={14} /> Копировать
+                            </>
+                          )}
+                        </button>
+                        <a
+                          href={url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#F26522] px-3 text-[12.5px] font-medium text-white hover:bg-[#e05a1a] whitespace-nowrap"
+                        >
+                          Открыть <ExternalLink size={14} />
+                        </a>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : null}
+          </section>
+        </div>
+
+        <aside className="space-y-4">
+          <section className="rounded-xl border border-white/[0.08] bg-[#121212] p-5">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-[13px] text-[#a3a3a3]">Стоимость сайта</p>
+                <div className="mt-2 whitespace-nowrap text-[34px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-white">300 ₽</div>
+                <p className="mt-1.5 text-[13px] text-[#a3a3a3]">за первый месяц</p>
+              </div>
+              <img src={publishFox} alt="" className="h-18 w-18 shrink-0 object-contain" />
+            </div>
+            <dl className="mt-5 divide-y divide-white/[0.07] border-t border-white/[0.08] text-[13.5px]">
+              <div className="flex items-center justify-between gap-3 py-2.5">
+                <dt className="text-[#a3a3a3]">Продление / 30 дней</dt>
+                <dd className="font-medium tabular-nums text-white">179 ₽</dd>
+              </div>
+              <div className="flex items-center justify-between gap-3 py-2.5">
+                <dt className="text-[#a3a3a3]">Доступно публикаций</dt>
+                <dd className="font-medium tabular-nums text-white">{status?.freeUltra ? 'Ultra' : status?.credits ?? 0}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-3 py-2.5">
+                <dt className="text-[#a3a3a3]">Домен</dt>
+                <dd className="font-medium text-white">.fracs.pro</dd>
+              </div>
+            </dl>
+            {!status?.freeUltra && (
+              <a
+                href={`https://t.me/${encodeURIComponent(supportUser)}?text=${encodeURIComponent('Здравствуйте! Хочу оплатить публикацию сайта Fracs на 30 дней по реквизитам (300 ₽).')}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => { api.requestPlan('publication_30d').catch(() => {}); }}
+                className="mt-4 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#F26522] px-4 text-[13.5px] font-medium text-white hover:bg-[#e05a1a] whitespace-nowrap"
+              >
+                Оплатить по реквизитам <ExternalLink size={15} />
+              </a>
+            )}
+          </section>
+
+          <section className="rounded-xl border border-[#F26522]/30 bg-[#F26522]/[.06] p-5">
+            <p className="text-[13px] font-medium text-[#ff9b65]">С тарифом Ultra</p>
+            <p className="mt-1.5 text-[19px] font-semibold tracking-tight text-white tabular-nums">10 сайтов в месяц</p>
+            <p className="mt-1 text-[13px] leading-relaxed text-[#d4d4d4]">Бесплатная публикация в рамках тарифа.</p>
+            {status?.freeUltra && (
+              <p className="mt-3 inline-flex items-center gap-1.5 text-[13px] font-medium text-[#ff9b65]">
+                <Check size={14} /> Ultra активен
+              </p>
+            )}
+          </section>
+
+          <section className="rounded-xl border border-white/[0.08] bg-[#121212] p-5">
+            <ShieldCheck size={18} className="text-[#a3a3a3]" />
+            <h2 className="mt-2.5 text-[14px] font-semibold text-white">После окончания срока</h2>
+            <p className="mt-1.5 text-[13px] leading-relaxed text-[#a3a3a3]">
+              Если не продлить сайт, он остановится. Бот будет напоминать неделю, затем файлы удалятся.
+            </p>
+          </section>
+        </aside>
       </div>
-      <aside className="space-y-4">
-        <section className="overflow-hidden rounded-xl border border-white/10 bg-[#191919] p-5"><div className="flex items-center justify-between gap-3"><div><p className="text-xs font-medium uppercase tracking-[.1em] text-[#aaa]">Стоимость сайта</p><div className="mt-3 whitespace-nowrap text-4xl font-semibold tracking-[-.05em]">300 ₽</div><p className="mt-1 text-sm text-[#aaa]">за первый месяц</p></div><img src={publishFox} alt="" className="h-20 w-20 shrink-0 object-contain"/></div><div className="mt-5 space-y-3 border-t border-white/10 pt-4 text-sm"><div className="flex items-center justify-between gap-3"><span className="text-[#aaa]">Продление / 30 дней</span><span className="font-semibold">179 ₽</span></div><div className="flex items-center justify-between gap-3"><span className="text-[#aaa]">Адрес</span><span className="font-medium">.fracs.pro</span></div></div></section>
-        <section className="rounded-xl border border-[#ff751a]/30 bg-[#ff751a]/[.06] p-5"><p className="text-xs font-semibold uppercase tracking-[.1em] text-[#ff985c]">С тарифом Ultra</p><p className="mt-2 text-xl font-semibold tracking-tight">10 сайтов в месяц</p><p className="mt-1 text-sm leading-6 text-[#bbb]">Бесплатная публикация в рамках тарифа.</p>{status?.freeUltra && <p className="mt-3 inline-flex items-center gap-1.5 text-xs text-[#ff985c]"><Check size={14}/> Ultra активен</p>}</section>
-        <section className="rounded-xl border border-white/10 bg-[#141414] p-5"><ShieldCheck size={19} className="text-[#aaa]"/><h2 className="mt-3 text-sm font-semibold">После окончания срока</h2><p className="mt-2 text-sm leading-6 text-[#aaa]">Если не продлить сайт, он остановится. Бот будет напоминать неделю, затем файлы удалятся.</p></section>
-      </aside>
     </div>
-  </div>;
+  );
 }
