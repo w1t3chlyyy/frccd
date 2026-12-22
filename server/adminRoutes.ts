@@ -3,10 +3,11 @@ import { config, loadTokenPacks, type Plan, type PromoCode } from './config.ts';
 import { isAdminInitData } from './webapp.ts';
 import { sendBotText, resolveChannel, ensureInviteLink, tg } from './bot.ts';
 import { botTextsList, saveBotText, BOT_TEXTS } from './botTexts.ts';
+import { marketFinanceReady, resolveMarketRecipient, creditMarketWallet } from './marketAdmin.ts';
 import { adminTopUpStars, giftInfo, giftEligible, maybeSendGift } from './gifts.ts';
 import {
   listPotokAccess, setPotokAccess, extendSubscription, findUser, getUser, getPlans, getPromocodes, savePromoCode, deletePromoCode, togglePromoCode,
-  getTraining, addLesson, updateLesson, deleteLesson, aiTokensGet, aiTokensAdd, refundBudgetWindow,
+  getTraining, addLesson, updateLesson, deleteLesson, aiTokensGet, aiTokensAdd, refundBudgetWindow, sb, useSupabase,
   listRecentUsers, resetPlans, setSubscription, adminGrantAtomic, updatePlan, getRequiredChannels, setRequiredChannels, parseChannelInput, broadcastAudienceCount, broadcastSummary, listAdminTasks, createTask, setTaskActive, type User,
 } from './db.ts';
 
@@ -97,6 +98,42 @@ async function locateUser(body: any): Promise<User | null> {
   if (email) return await findUser(email);
   return null;
 }
+
+// Separate wallet from Fracs AI token quotas. Never accept a browser-supplied actor ID.
+adminRouter.get('/market/topups', h(async (_req, res) => {
+  if (!marketFinanceReady() || !useSupabase) return void res.status(503).json({error:'unavailable',message:'Заявки API ещё не подключены.'});
+  const r=await sb().from('market_manual_topups').select('id,amount_kopecks,created_at,users(first_name,username,tg_id)').eq('status','pending').order('created_at',{ascending:true}).limit(100);
+  if(r.error) throw new Error('topup requests unavailable');
+  res.json({requests:r.data||[]});
+}));
+adminRouter.post('/market/topups/approve', h(async (req, res) => {
+  if (!marketFinanceReady() || !useSupabase || !config.adminTgId) return void res.status(503).json({error:'unavailable',message:'Заявки API ещё не подключены.'});
+  const id=typeof req.body?.requestId==='string' ? req.body.requestId : '';
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return void res.status(400).json({error:'bad_request'});
+  const result=await sb().rpc('fracs_market_manual_approve',{p_request_id:id,p_actor_tg_id:config.adminTgId});
+  if(result.error||!result.data) throw new Error('approval failed');
+  res.json({ok:true,credited:result.data.credited===true});
+}));
+adminRouter.post('/market/lookup', h(async (req, res) => {
+  if (!marketFinanceReady()) return void res.status(503).json({error:'unavailable',message:'Баланс API ещё не подключён.'});
+  try {
+    const recipient=await resolveMarketRecipient(typeof req.body?.identifier==='string' ? req.body.identifier : '');
+    if (!recipient) return void res.status(404).json({error:'user_not_found',message:'Пользователь не найден.'});
+    res.json({recipient});
+  } catch { res.status(400).json({error:'invalid_recipient',message:'Не удалось однозначно определить пользователя. Укажите Telegram ID или email.'}); }
+}));
+adminRouter.post('/market/topup', h(async (req, res) => {
+  if (!marketFinanceReady()) return void res.status(503).json({error:'unavailable',message:'Баланс API ещё не подключён.'});
+  const id=typeof req.body?.id==='string' ? req.body.id : '';
+  const requestId=typeof req.body?.requestId==='string' ? req.body.requestId : '';
+  const amountKopecks=req.body?.amountKopecks;
+  const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if(!uuid.test(id)||!uuid.test(requestId)||!Number.isSafeInteger(amountKopecks)||amountKopecks<100||amountKopecks>100_000_000) return void res.status(400).json({error:'bad_credit',message:'Проверьте получателя и сумму от 1 до 1 000 000 ₽.'});
+  const user=await getUser(id);
+  if(!user) return void res.status(404).json({error:'user_not_found',message:'Пользователь не найден.'});
+  const result=await creditMarketWallet(id,amountKopecks,requestId);
+  res.json({ok:true,recipient:{id:user.id,username:user.username,firstName:user.firstName,tgId:user.tgId},amountKopecks,balanceKopecks:result.balance_kopecks,credited:result.credited});
+}));
 
 adminRouter.post('/potok/access', h(async (req, res) => {
   if (typeof req.body?.enabled !== 'boolean') return void res.status(400).json({error:'bad_access'});
@@ -378,7 +415,7 @@ adminRouter.get('/emoji-pack', h(async (_req, res) => {
 export async function invokeConfirmedAdminOperation(method:'get'|'post', route:string, body:Record<string,unknown> = {}):Promise<{status:number;data:any}> {
   const allowed:Record<string,string[]> = {
     get:['/tasks','/users','/token-packs','/plans','/training','/channels','/promocodes','/stars','/texts','/emoji-pack','/broadcast/audience'],
-    post:['/tasks/create','/tasks/active','/grant','/revoke','/tokens/grant','/plan','/plans/reset','/training/save','/training/delete','/channels','/channels/check','/promocodes/save','/promocodes/delete','/promocodes/toggle','/stars/topup','/texts/save'],
+    post:['/market/topup','/tasks/create','/tasks/active','/grant','/revoke','/tokens/grant','/plan','/plans/reset','/training/save','/training/delete','/channels','/channels/check','/promocodes/save','/promocodes/delete','/promocodes/toggle','/stars/topup','/texts/save'],
   };
   if (!allowed[method]?.includes(route)) throw new Error('Недопустимая операция');
   const layer=(adminRouter as any).stack.find((x:any)=>x.route?.path===route && x.route.methods[method]);

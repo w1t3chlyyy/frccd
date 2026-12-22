@@ -144,6 +144,15 @@
         <p style="font-size:12px;color:var(--muted);margin:8px 0 0">Выберите пакет или введите точное количество токенов. Дневные лимиты (сложность и фразы) также сбросятся. При оплате через CryptoBot или xRocket токены начисляются автоматически.</p>
       </div>
       <div class="card">
+        <h3>Заявки на пополнение API</h3>
+        <button class="btn" id="market-requests-load">Обновить заявки</button><div id="market-requests" style="margin-top:10px"></div>
+      </div>
+      <div class="card">
+        <h3>Пополнить баланс API</h3>
+        <div class="row"><input id="market-credit-who" type="text" placeholder="@username, Telegram ID или email"><input id="market-credit-amount" type="text" inputmode="decimal" placeholder="Сумма, ₽"><button class="btn primary" id="market-credit-go">Найти и начислить</button></div>
+        <p style="font-size:12px;color:var(--muted);margin:8px 0 0">Начисляйте после проверки оплаты. Получатель и сумма будут показаны перед подтверждением. Баланс API не связан с лимитами Fracs AI.</p>
+      </div>
+      <div class="card">
         <h3>Пользователи</h3>
         <input id="u-search" placeholder="Поиск по имени, @username, ID или эл. почте…" style="margin-bottom:10px">
         <div id="u-list"></div>
