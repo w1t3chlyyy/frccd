@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { Router, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
 import { config, loadTokenPacks } from './config.ts';
+import { parseCooldownMessage } from './parseCooldown.ts';
 import { getUser, isAdminTg, getActiveFeatures, getTraining, isSubscribed, rateLimit, consumeBudgetWindow, getBudgetWindow, refundBudgetWindow, aiUsageToday, aiUsageAdd, aiTokensGet, aiTokensSpend, demoCreate, demoGet, demoCounts, cardSave, cardList, cardGet, cardDelete, cardSetPostcard, getBusinessConnection, resolveBusinessChat, claimParseSlot, finishParseSlot, sb, useSupabase } from './db.ts';
 import { requireAuth } from './auth.ts';
 import { searchTg } from './providers.ts';
@@ -186,7 +187,7 @@ appRouter.post('/training', h(async (req, res) => {
   res.json({ ok: true, lessons: await getTraining() });
 }));
 
-/** Парсер карт может запускаться подписчиком не чаще одного раза за 6 часов. */
+/** Интервал между запусками парсера определяется действующим тарифом. */
 appRouter.post('/parse-start', h(async (req, res) => {
   if (!(await rateLimit(`app-parse-ip:${req.ip}`, 60, 10 * 60_000))) {
     return void res.status(429).json({ ok: false, error: 'rate_limited', message: 'Слишком часто. Подождите.' });
@@ -200,8 +201,8 @@ appRouter.post('/parse-start', h(async (req, res) => {
   if (!feats.includes('cards')) return void res.status(403).json({ ok: false, error: 'plan', message: 'Парсинг карт доступен с тарифа Start.' });
   // A per-run ID prevents an old completion from releasing a newer reservation.
   const runId = isAdminTg(user.tgId) ? null : crypto.randomUUID();
-  if (runId && !(await claimParseSlot(user.id, runId))) {
-    return void res.status(429).json({ ok:false, error:'cooldown', message:'Следующий парсинг будет доступен через 6 часов после предыдущего запуска.' });
+  if (runId && !(await claimParseSlot(user.id, runId, user.planId))) {
+    return void res.status(429).json({ ok:false, error:'cooldown', message:parseCooldownMessage(user.planId) });
   }
   res.json({ ok:true, runId });
 }));
