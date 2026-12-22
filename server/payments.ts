@@ -329,13 +329,13 @@ export async function handleCryptoBotWebhook(body: any, rawBody?: Buffer, signat
   if (checkJson?.ok !== true || !Array.isArray(checkJson?.result?.items)) throw new Error('cryptobot invoice verification invalid');
   const real = checkJson.result.items.find((item: any) => String(item?.invoice_id ?? '') === String(invoiceId));
   if (!real) throw new Error('cryptobot invoice verification missing');
-  if (real.status === 'paid' && String(real.payload || '') === rec.id) {
+  if (real.status === 'paid') {
     if (rec.planId.startsWith('market_topup_') && !matchesCryptoMarketInvoice(real, {invoiceId:String(invoiceId),paymentId:rec.id,amountRub:rec.amountRub})) {
       await review(rec.id,'cryptobot','invoice_mismatch');
       console.error('[cryptobot] market invoice mismatch; manual reconciliation required', {paymentId:rec.id});
       return;
     }
-    await activate(rec);
+    if (String(real.payload || '') === rec.id) await activate(rec);
   }
 }
 
@@ -409,7 +409,7 @@ export async function handleXRocketWebhook(
     if (!chk.ok) throw new Error('xrocket invoice verification unavailable');
     const inv: any = await chk.json().catch(() => null);
     if (!inv || typeof inv.status !== 'string') throw new Error('xrocket invoice verification invalid');
-    if (inv?.status === 'paid' && String(inv?.clientInvoiceId || '') === rec.id) {
+    if (inv?.status === 'paid') {
       if (rec.planId.startsWith('market_topup_')) {
         const quote=await getMarketQuote(rec.id);
         if (!quote || quote.mode!=='pay' || !matchesXrocketMarketInvoice(inv,{invoiceId:String(invoiceId),paymentId:rec.id,mode:'pay',amountMinor:quote.amountMinor})) {
@@ -417,7 +417,7 @@ export async function handleXRocketWebhook(
           console.error('[xrocket] market invoice mismatch; manual reconciliation required', {paymentId:rec.id});return;
         }
       }
-      await activate(rec);
+      if (String(inv?.clientInvoiceId || '') === rec.id) await activate(rec);
     }
     return;
   }
@@ -430,7 +430,7 @@ export async function handleXRocketWebhook(
   const checkJson: any = await checkResp.json().catch(() => null);
   const real = checkJson?.data;
   if (!real || typeof real.status !== 'string') throw new Error('xrocket invoice verification invalid');
-  if (real?.status === 'paid' && String(real.payload || '') === rec.id) {
+  if (real?.status === 'paid') {
     if (rec.planId.startsWith('market_topup_')) {
       const quote=await getMarketQuote(rec.id);
       if (!quote || quote.mode!=='legacy' || !matchesXrocketMarketInvoice(real,{invoiceId:String(invoiceId),paymentId:rec.id,mode:'legacy',amountMinor:quote.amountMinor})) {
@@ -438,6 +438,6 @@ export async function handleXRocketWebhook(
         console.error('[xrocket] market invoice mismatch; manual reconciliation required', {paymentId:rec.id});return;
       }
     }
-    await activate(rec);
+    if (String(real.payload || '') === rec.id) await activate(rec);
   }
 }

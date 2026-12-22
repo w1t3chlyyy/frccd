@@ -22,6 +22,10 @@ test('market webhook retries provider failures and refuses mismatched invoices',
   const reviews:any[]=[];
   await handleCryptoBotWebhook(body,raw,signature,async (...args)=>{reviews.push(args)});
   assert.deepEqual(reviews,[[payment.id,'cryptobot','invoice_mismatch']]);
+  globalThis.fetch=(async()=>Response.json({ok:true,result:{items:[{...invoice,payload:'wrong'}]}})) as typeof fetch;
+  await handleCryptoBotWebhook(body,raw,signature,async (...args)=>{reviews.push(args)});
+  assert.deepEqual(reviews.at(-1),[payment.id,'cryptobot','invoice_mismatch']);
+  assert.equal(reviews.length,2);
   assert.equal((await findPaymentByProviderId('987'))?.status,'pending');
   globalThis.fetch=(async()=>Response.json({ok:true,result:{items:[invoice]}})) as typeof fetch;
   await assert.rejects(()=>handleCryptoBotWebhook(body,raw,signature),/market storage unavailable/);
