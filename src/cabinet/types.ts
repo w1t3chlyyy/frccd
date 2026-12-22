@@ -4,6 +4,7 @@ export interface AppConfig {
   payment: 'cryptobot' | 'xrocket';
   paymentMethods?: { cryptobot: boolean; xrocket: boolean; requisites: boolean };
   supportUsername?: string;
+  botUsername?: string;
   plans: Plan[];
   /** Пакеты токенов Fracs AI: разовая покупка поверх подписки Ultra, баланс не истекает. */
   tokenPacks?: TokenPack[];

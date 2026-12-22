@@ -267,13 +267,18 @@ function LoginScreen({ onDone }: { onDone: () => void }) {
   );
 }
 
-function ChannelsRequired({ onRetry }: { onRetry: () => void }) {
+function ChannelsRequired({ onRetry, botUsername }: { onRetry: () => void; botUsername?: string }) {
+  const botUrl = botUsername && /^[A-Za-z0-9_]{5,32}$/.test(botUsername) ? `https://t.me/${botUsername}?start=ref_channels` : '';
   return (
     <div className="max-w-md mx-auto p-8 text-center">
       <img src="/assets/aistudio/image_a4a02fc4.png" alt="Fracs" className="w-14 h-14 rounded-2xl mx-auto mb-4 object-cover shadow-sm" />
       <h1 className="font-heading text-2xl font-medium text-[#ffffff]">Подпишитесь на каналы</h1>
       <p className="text-[14px] text-[#cccccc] mt-2">Доступ к кабинету открыт только при подписке на обязательные каналы Fracs. Откройте бота, подпишитесь на все каналы и вернитесь сюда.</p>
-      <button onClick={onRetry} className="mt-6 inline-flex items-center gap-2 px-6 py-3 rounded-full bg-[#F26522] hover:bg-[#e05a1a] text-white text-[14px] font-medium transition-colors cursor-pointer">Проверить подписки</button>
+      {botUrl ? <a href={botUrl} target="_blank" rel="noopener noreferrer" onClick={(event) => {
+        const openTelegramLink = (window as any).Telegram?.WebApp?.openTelegramLink;
+        if (typeof openTelegramLink === 'function') { event.preventDefault(); openTelegramLink.call((window as any).Telegram.WebApp, botUrl); }
+      }} className="mt-6 inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-[#F26522] hover:bg-[#e05a1a] text-white text-[14px] font-medium transition-colors">Подписаться</a> : <p className="mt-6 text-sm text-[#cccccc]">Ссылка на бота временно недоступна. Попробуйте позже.</p>}
+      <div><button onClick={onRetry} className="mt-3 inline-flex items-center gap-2 px-6 py-3 rounded-full border border-white/20 hover:border-white/50 text-white text-[14px] font-medium transition-colors cursor-pointer">Проверить подписки</button></div>
     </div>
   );
 }
@@ -387,7 +392,7 @@ export default function Cabinet() {
   if (me.channelsRequired) {
     return (
       <div className="ember-cabinet min-h-screen text-[#ffffff] font-sans antialiased flex items-center justify-center px-4 py-10">
-        <ChannelsRequired onRetry={refresh} />
+        <ChannelsRequired onRetry={refresh} botUsername={config.botUsername} />
       </div>
     );
   }
