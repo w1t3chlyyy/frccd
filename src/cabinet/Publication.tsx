@@ -12,6 +12,7 @@ export default function Publication({ config: _config }: { config: AppConfig }) 
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [archive, setArchive] = useState('');
 
   const load = useCallback(async () => {
     try {
@@ -23,7 +24,7 @@ export default function Publication({ config: _config }: { config: AppConfig }) 
   useEffect(() => { void load(); }, [load]);
 
   async function checkArchive(file?: File) {
-    setError(''); setMessage(''); setFileName('');
+    setError(''); setMessage(''); setFileName(''); setArchive('');
     if (!file) return;
     if (!file.name.toLowerCase().endsWith('.zip') || file.size > 2 * 1024 * 1024) {
       setError('Выберите ZIP размером до 2 МБ.'); return;
@@ -39,8 +40,20 @@ export default function Publication({ config: _config }: { config: AppConfig }) 
       const r = await fetch('/api/publication/archive-check', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ archive: encoded }) });
       const data = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(data.message || 'Не удалось проверить архив.');
-      setMessage(`Архив проверен по требованиям публикации · ${data.files} файлов.`);
+      setArchive(encoded);
+      setMessage(`Архив принят · ${data.files} файлов. Можно публиковать.`);
     } catch (e: any) { setFileName(''); setError(e.message || 'Не удалось проверить архив.'); }
+    finally { setBusy(false); }
+  }
+
+  async function publishSite() {
+    setError(''); setBusy(true);
+    try {
+      const r = await fetch('/api/publication/sites', { method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json'}, body:JSON.stringify({slug, archive}) });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.message || 'Не удалось опубликовать сайт.');
+      setMessage(`Сайт опубликован: ${data.url}`); setArchive(''); await load();
+    } catch (e:any) { setError(e.message || 'Не удалось опубликовать сайт.'); }
     finally { setBusy(false); }
   }
 
@@ -70,7 +83,7 @@ export default function Publication({ config: _config }: { config: AppConfig }) 
             {error && <p role="alert" className="mt-3 text-sm leading-6 text-[#ff985c]">{error}</p>}
             {message && <p role="status" className="mt-3 flex items-start gap-2 text-sm leading-6 text-[#ddd]"><Check size={16} className="mt-1 shrink-0 text-[#ff751a]"/>{message}</p>}
           </div>
-          <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-white/10 pt-5"><button disabled={busy || !slug || !message} onClick={() => setError('Размещение пока недоступно: сайт не был опубликован, оплата не списана.')} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#ff751a] px-5 text-sm font-semibold text-black hover:bg-[#ff985c] disabled:bg-[#383838] disabled:text-[#aaa]">Опубликовать сайт <ArrowUpRight size={16}/></button></div>
+          <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-white/10 pt-5"><button disabled={busy || !slug || !archive} onClick={() => void publishSite()} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#ff751a] px-5 text-sm font-semibold text-black hover:bg-[#ff985c] disabled:bg-[#383838] disabled:text-[#aaa]">Опубликовать сайт <ArrowUpRight size={16}/></button></div>
         </section>
         <section className="rounded-xl border border-white/10 bg-[#141414] p-5 sm:p-6"><div className="flex items-center justify-between gap-3"><div><h2 className="text-base font-semibold">Мои сайты</h2><p className="mt-1 text-sm text-[#999]">Здесь появятся ваши публикации.</p></div><FileArchive size={20} className="text-[#777]"/></div>{status?.sites?.length ? <div className="mt-4 divide-y divide-white/10 border-t border-white/10">{status.sites.map(site=><div key={site.slug} className="flex flex-wrap justify-between gap-2 py-3 text-sm"><a className="text-[#ff985c] underline underline-offset-4" href={`https://${site.slug}.fracs.pro/`} target="_blank" rel="noreferrer">{site.slug}.fracs.pro</a><span className="text-[#aaa]">до {new Date(site.expiresAt).toLocaleDateString('ru-RU')}</span></div>)}</div> : null}</section>
       </div>
