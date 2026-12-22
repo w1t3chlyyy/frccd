@@ -31,6 +31,8 @@ type GatewayDeps={
   authorize:(hash:string)=>Promise<Identity|null>;models:()=>Promise<MarketModel[]>;
   allowed:(userId:string)=>Promise<boolean>;begin:(id:Identity,model:string)=>Promise<string>;
   finish:(runId:string,status:ResultStatus,usage:any)=>Promise<void>;
+  reserve?:(id:Identity,runId:string,model:string,body:any)=>Promise<{ok:boolean;reservationId:string}>;
+  settle?:(reservationId:string,runId:string,status:ResultStatus,usage:any)=>Promise<void>;
   baseUrl:string;upstreamKey:string;upstreamFetch:typeof fetch;
 };
 function wrap(fn:(req:Request,res:Response,next:NextFunction)=>Promise<void>) { return (req:Request,res:Response,next:NextFunction)=>{void fn(req,res,next).catch(next)}; }
@@ -45,8 +47,12 @@ export function createPrivateGateway(d:GatewayDeps) {
    if(invalid){res.status(400).json({error:{message:invalid,type:'invalid_request_error'}});return}
    if(!d.upstreamKey){res.status(503).json({error:{message:'API временно недоступен.',type:'server_error'}});return}
    if(!await d.allowed(id.userId)){res.status(429).json({error:{message:'Достигнут лимит закрытого теста. Повторите позже.',type:'rate_limit_error'}});return}
-   const run=await d.begin(id,body.model);let done=false;let usage:any=null;
-   const finish=async(s:ResultStatus)=>{if(done)return;done=true;try{await d.finish(run,s,usage)}catch(e){console.error('[market gateway] unable to finalize test run')}};
+   const run=await d.begin(id,body.model);let done=false;let usage:any=null;let reservationId:string|null=null;
+   const finish=async(s:ResultStatus)=>{if(done)return;done=true;try{await d.finish(run,s,usage)}catch(e){console.error('[market gateway] unable to finalize test run')}finally{if(reservationId&&d.settle){try{await d.settle(reservationId,run,s,usage)}catch(e){console.error('[market gateway] unable to settle usage')}}}};
+   if(d.reserve){
+     try{const reserved=await d.reserve(id,run,body.model,body);if(!reserved.ok){await finish('failed');res.status(402).json({error:{message:'Недостаточно средств на балансе API.',type:'insufficient_balance',code:'insufficient_balance'}});return}reservationId=reserved.reservationId}
+     catch(e){await finish('failed');res.status(503).json({error:{message:'Биллинг API временно недоступен. Запрос не отправлен.',type:'billing_unavailable'}});return}
+   }
    const abort=new AbortController();let timer=setTimeout(()=>abort.abort(),250_000);
    res.on('close',()=>{if(!res.writableFinished)abort.abort()});
    try{
@@ -73,6 +79,9 @@ export function createPrivateGateway(d:GatewayDeps) {
  return router;
 }
 function safeTokens(value:any):number|null {return Number.isSafeInteger(value)&&value>=0&&value<=100_000_000?value:null}
+function clampOutput(value:any):number {return Number.isSafeInteger(value)&&value>=1?Math.min(value,4096):4096}
+function estimatePromptTokens(body:any):number {const bytes=Buffer.byteLength(JSON.stringify(body.messages),'utf8');return Math.min(100_000_000,Math.max(1,Math.ceil(bytes/2)))}
+function microrubToKopecks(value:number|null):number {if(value===null||!Number.isSafeInteger(value)||value<0)throw new Error('usage estimate unavailable');return Math.max(1,Math.ceil(value/10_000))}
 export const privateGateway = createPrivateGateway({
  baseUrl:config.rusapixUrl, upstreamKey:config.rusapixApiKey,upstreamFetch:fetch, models:loadMarketCatalog,
  authorize:async(hash)=>{if(!useSupabase||!config.adminTgId)return null;const r=await sb().from('market_api_keys').select('id,user_id').eq('key_hash',hash).is('revoked_at',null).maybeSingle();if(r.error)throw new Error('key lookup unavailable');if(!r.data)return null;const u=await getUser(r.data.user_id);return isPrivatePreviewOwner(config.adminTgId,u?.tgId)?{userId:r.data.user_id,keyId:r.data.id}:null},
@@ -86,5 +95,29 @@ export const privateGateway = createPrivateGateway({
   const estimate=status==='completed'?estimateRetailMicrorub(usage,rates):null;
   const r=await sb().from('market_test_runs').update({status,input_tokens:safeTokens(usage?.prompt_tokens??usage?.input_tokens),output_tokens:safeTokens(usage?.completion_tokens??usage?.output_tokens),estimated_retail_microrub:estimate,finished_at:new Date().toISOString()}).eq('id',id);
   if(r.error)throw new Error('test tracking unavailable');
+ },
+ reserve:async(id,runId,model,body)=>{
+  const rates=await loadMarketRates(model);if(!rates)throw new Error('billing rates unavailable');
+  const reserveKopecks=microrubToKopecks(estimateRetailMicrorub({prompt_tokens:estimatePromptTokens(body),completion_tokens:clampOutput(body.max_completion_tokens??body.max_tokens)},rates));
+  const reservationId=crypto.randomUUID();
+  const r=await sb().rpc('fracs_market_reserve_usage',{p_reservation_id:reservationId,p_user_id:id.userId,p_run_id:runId,p_amount_kopecks:reserveKopecks});
+  if(r.error)throw new Error('usage reservation unavailable');
+  return {ok:r.data?.ok===true,reservationId};
+ },
+ settle:async(reservationId,runId,status,usage)=>{
+  const row=await sb().from('market_usage_reservations').select('reserved_kopecks').eq('id',reservationId).single();
+  if(row.error||!row.data)throw new Error('usage reservation lookup unavailable');
+  let actual=0;
+  if(status==='completed'){
+   const run=await sb().from('market_test_runs').select('input_rate_microrub,output_rate_microrub').eq('id',runId).single();
+   if(run.error||!run.data)throw new Error('test tracking unavailable');
+   const a=run.data.input_rate_microrub,b=run.data.output_rate_microrub;
+   const rates=Number.isSafeInteger(a)&&Number.isSafeInteger(b)?{inputMicrorubPerMillion:a,outputMicrorubPerMillion:b}:null;
+   const estimate=estimateRetailMicrorub(usage,rates);
+   actual=estimate===null?row.data.reserved_kopecks:microrubToKopecks(estimate);
+   actual=Math.min(actual,row.data.reserved_kopecks);
+  }
+  const r=await sb().rpc('fracs_market_settle_usage',{p_reservation_id:reservationId,p_actual_kopecks:actual,p_refund_request_id:crypto.randomUUID()});
+  if(r.error)throw new Error('usage settlement unavailable');
  },
 });
