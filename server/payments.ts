@@ -12,6 +12,7 @@ import { safeEqual } from './util.ts';
 import { pingCrm } from './crm.ts';
 import { marketFinanceReady } from './marketAdmin.ts';
 import { isMarketTopupAmount } from '../shared/marketTopup.ts';
+import { matchesCryptoMarketInvoice } from './marketInvoice.ts';
 
 export type PaymentMethod = 'cryptobot' | 'xrocket';
 
@@ -303,7 +304,7 @@ export async function handleCryptoBotWebhook(body: any, rawBody?: Buffer, signat
   if (invoiceId == null) return;
 
   const rec = await findPaymentByProviderId(String(invoiceId));
-  if (!rec || rec.status !== 'pending') return;
+  if (!rec || rec.status !== 'pending' || rec.provider !== 'cryptobot') return;
 
   // Перепроверяем статус счёта напрямую через CryptoBot API
   const checkResp = await fetch(`${CRYPTOBOT_API}/getInvoices`, {
@@ -312,10 +313,17 @@ export async function handleCryptoBotWebhook(body: any, rawBody?: Buffer, signat
     body: JSON.stringify({ invoice_ids: String(invoiceId) }),
     signal: AbortSignal.timeout(15_000),
   });
-  if (!checkResp.ok) return;
-  const checkJson: any = await checkResp.json().catch(() => ({}));
-  const real = checkJson?.result?.items?.[0];
-  if (real?.status === 'paid' && String(real.payload || '') === rec.id) {
+  // Non-2xx requests trigger webhook retries instead of silently losing payment.
+  if (!checkResp.ok) throw new Error('cryptobot invoice verification unavailable');
+  const checkJson: any = await checkResp.json().catch(() => null);
+  if (checkJson?.ok !== true || !Array.isArray(checkJson?.result?.items)) throw new Error('cryptobot invoice verification invalid');
+  const real = checkJson.result.items.find((item: any) => String(item?.invoice_id ?? '') === String(invoiceId));
+  if (!real) throw new Error('cryptobot invoice verification missing');
+  if (real.status === 'paid' && String(real.payload || '') === rec.id) {
+    if (rec.planId.startsWith('market_topup_') && !matchesCryptoMarketInvoice(real, {invoiceId:String(invoiceId),paymentId:rec.id,amountRub:rec.amountRub})) {
+      console.error('[cryptobot] market invoice mismatch; manual reconciliation required', {paymentId:rec.id});
+      return;
+    }
     await activate(rec);
   }
 }
@@ -374,7 +382,7 @@ export async function handleXRocketWebhook(
   if (invoiceId == null) return;
 
   const rec = await findPaymentByProviderId(String(invoiceId));
-  if (!rec || rec.status !== 'pending') return;
+  if (!rec || rec.status !== 'pending' || rec.provider !== 'xrocket') return;
 
   if (isPayApi) {
     // Не доверяем телу вебхука: перепроверяем счёт через API.
@@ -382,8 +390,9 @@ export async function handleXRocketWebhook(
       headers: { Authorization: `Bearer ${config.xrocketKey.replace(/^bearer\s+/i, '')}`, Accept: 'application/json' },
       signal: AbortSignal.timeout(15_000),
     });
-    if (!chk.ok) return void console.error('[xrocket] invoice check failed', chk.status);
-    const inv: any = await chk.json().catch(() => ({}));
+    if (!chk.ok) throw new Error('xrocket invoice verification unavailable');
+    const inv: any = await chk.json().catch(() => null);
+    if (!inv || typeof inv.status !== 'string') throw new Error('xrocket invoice verification invalid');
     if (inv?.status === 'paid' && String(inv?.clientInvoiceId || '') === rec.id) await activate(rec);
     return;
   }
@@ -392,9 +401,10 @@ export async function handleXRocketWebhook(
     headers: { 'Rocket-Pay-Key': config.xrocketKey },
     signal: AbortSignal.timeout(15_000),
   });
-  if (!checkResp.ok) return;
-  const checkJson: any = await checkResp.json().catch(() => ({}));
+  if (!checkResp.ok) throw new Error('xrocket invoice verification unavailable');
+  const checkJson: any = await checkResp.json().catch(() => null);
   const real = checkJson?.data;
+  if (!real || typeof real.status !== 'string') throw new Error('xrocket invoice verification invalid');
   if (real?.status === 'paid' && String(real.payload || '') === rec.id) {
     await activate(rec);
   }
