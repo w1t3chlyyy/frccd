@@ -11,6 +11,7 @@ import { giftEligible, maybeSendGift } from './gifts.ts';
 import { safeEqual } from './util.ts';
 import { pingCrm } from './crm.ts';
 import { marketFinanceReady } from './marketAdmin.ts';
+import { isMarketTopupAmount } from '../shared/marketTopup.ts';
 
 export type PaymentMethod = 'cryptobot' | 'xrocket';
 
@@ -120,6 +121,7 @@ export async function createPayment(
   const topup = planId.match(/^market_topup_([1-9][0-9]{0,5}|1000000)$/);
   const isMarketTopup=Boolean(topup);
   if ((isPublication || isMarketTopup) && !isAdminTg(user.tgId)) throw Object.assign(new Error('Не найдено.'), { status: 404 });
+  if (topup && !isMarketTopupAmount(Number(topup[1]) * 100)) throw Object.assign(new Error('Минимальное пополнение API — 300 ₽.'), { status: 400 });
   // Do not take money until the associated product and billing are complete.
   if (isPublication) throw Object.assign(new Error('Публикация временно недоступна.'), { status: 503 });
   if (isMarketTopup && (!useSupabase || !marketFinanceReady())) throw Object.assign(new Error('Пополнение API временно недоступно.'), { status: 503 });
@@ -201,7 +203,6 @@ export async function createPayment(
     return { paymentId: rec.id, confirmationUrl };
   }
 
-  if (isMarketTopup && amountRub < 100) throw Object.assign(new Error('Для xRocket минимальная сумма пополнения — 100 ₽.'), { status: 400 });
   if (!config.xrocketKey) {
     throw Object.assign(new Error('Оплата через xRocket не настроена. Выберите «Реквизиты» для оплаты через @HelpManage.'), { status: 503 });
   }
