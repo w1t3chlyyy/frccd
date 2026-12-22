@@ -1,0 +1,26 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { inspectStaticArchive } from '../server/publicationArchive.ts';
+const html='<!doctype html><html><body><h1>Website</h1></body></html>';
+async function archive(files: Record<string,string>) {
+ const script = `import sys,json,zipfile,io
+b=io.BytesIO()
+with zipfile.ZipFile(b,'w',compression=zipfile.ZIP_DEFLATED) as z:
+ for k,v in json.load(sys.stdin).items(): z.writestr(k,v)
+sys.stdout.buffer.write(b.getvalue())`;
+ const r=spawnSync('python3',['-c',script],{input:JSON.stringify(files),maxBuffer:4*1024*1024}); if(r.status!==0) throw new Error(String(r.stderr)); return r.stdout;
+}
+
+test('preflight reads a valid multi-file site without publishing it', async()=>{
+ const result=await inspectStaticArchive(await archive({'index.html':html,'assets/site.css':'body{}','assets/app.js':'console.log(1)'}));
+ assert.equal(result.files,3); assert.ok(result.expandedBytes>html.length);
+});
+test('rejects non-sites, invalid ZIPs, server code, paths, duplicates, and malformed index',async()=>{
+ for(const input of [Buffer.from('not a zip'),await archive({'readme.txt':'hello'}),await archive({'index.html':'plain text not a website plain text'}),await archive({'index.html':html,'server.php':'<?php die();'}),await archive({'index.html':html,'../bad.js':'bad'}),await archive({'index.html':html,'a.js':'1','A.js':'2'}),await archive({'index.html':html,'.env':'secret'})]) await assert.rejects(()=>inspectStaticArchive(input));
+});
+test('rejects a zip bomb and too many entries',async()=>{
+ await assert.rejects(inspectStaticArchive(await archive({'index.html':html,'big.txt':'a'.repeat(300000)}))); 
+ const files:Record<string,string>={'index.html':html}; for(let i=0;i<201;i++)files[`f${i}.txt`]='x';
+ const bigArchive=await archive(files); await assert.rejects(()=>inspectStaticArchive(bigArchive));
+});
