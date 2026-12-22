@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { inspectStaticArchive, inspectScannedArchive } from '../server/publicationArchive.ts';
+import { inspectStaticArchive, inspectScannedArchive, collectScannedArchive } from '../server/publicationArchive.ts';
 const html='<!doctype html><html><body><h1>Website</h1></body></html>';
 async function archive(files: Record<string,string>) {
  const script = `import sys,json,zipfile,io
@@ -25,6 +25,7 @@ test('rejects a zip bomb and too many entries',async()=>{
  const bigArchive=await archive(files); await assert.rejects(()=>inspectStaticArchive(bigArchive));
 });
 
+
 test('publication scan gate checks each decompressed file and fails closed',async()=>{
  const zip=await archive({'index.html':html,'assets/site.css':'body{}','assets/app.js':'console.log(1)'});
  const seen:string[]=[];
@@ -42,4 +43,18 @@ test('a hung scanner times out and fails closed',async t=>{
  const result=inspectScannedArchive(zip,{scan:async(_name,_content,signal)=>{seenSignal=signal;enteredResolve();return new Promise<void>(()=>{})}});
  await entered;t.mock.timers.tick(15_000);
  await assert.rejects(result,/недоступна/);assert.equal(seenSignal?.aborted,true);
+});
+
+
+test('collects complete static files only after every scan succeeds', async()=>{
+ const zip=await archive({'index.html':html,'assets/site.css':'body{}','assets/app.js':'console.log(1)'});
+ const scanned:string[]=[];
+ const result=await collectScannedArchive(zip,{scan:async(name,bytes)=>{scanned.push(name); assert.ok(bytes.length>0)}});
+ assert.deepEqual(scanned,['index.html','assets/site.css','assets/app.js']);
+ assert.equal(result.report.files,3);
+ assert.deepEqual(result.files.map(f=>f.path),scanned);
+ assert.equal(result.files[0].content.toString('utf8'),html);
+ assert.equal(result.files[1].content.toString('utf8'),'body{}');
+ await assert.rejects(()=>collectScannedArchive(zip,{scan:async name=>{if(name.endsWith('.js'))throw new Error('malware')}}),/отклонён/);
+ await assert.rejects(()=>collectScannedArchive(zip,null as any),/недоступна/);
 });
