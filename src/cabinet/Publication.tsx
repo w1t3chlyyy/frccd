@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ExternalLink, FileCode2, Loader2, UploadCloud } from 'lucide-react';
+import { ExternalLink, FileCode2, Loader2 } from 'lucide-react';
 import { api } from './api';
+import { publishFox } from './mascots';
 import type { AppConfig } from './types';
 
 type Status = { enabled: boolean; freeUltra: boolean; credits: number; sites: { slug: string; expiresAt: string }[] };
@@ -42,14 +43,13 @@ export default function Publication({ config }: { config: AppConfig }) {
     } catch (e:any) { setError(e.message || 'Не удалось опубликовать сайт.'); }
     finally { setBusy(''); }
   };
-  return <div className="max-w-4xl mx-auto">
-    <div className="rounded-3xl border border-[#f26522]/20 bg-[#17100c] p-6 sm:p-9">
-      <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[.16em] text-[#ff9b65]"><UploadCloud size={15} /> Fracs</span>
-      <h1 className="mt-4 text-3xl sm:text-5xl font-semibold tracking-tight">Публикация сайтов</h1>
-      <p className="mt-4 text-sm sm:text-base text-[#bdb7b3] leading-relaxed max-w-xl">Один сайт по адресу вида site.fracs.pro: первые 30 дней — 300 ₽, продление — 179 ₽ за следующие 30 дней.</p>
-      <div className="mt-6 flex flex-wrap gap-3"><span className="rounded-full bg-[#f26522] px-4 py-2 text-sm font-semibold">300 ₽ за первые 30 дней</span><span className="rounded-full border border-white/15 px-4 py-2 text-sm text-[#ddd]">Бесплатно на Ultra</span></div>
-    </div>
-    {!status ? <div className="py-10 flex justify-center"><Loader2 className="animate-spin text-[#f26522]" /></div> : !status.enabled ? <div className="mt-5 rounded-2xl border border-white/10 bg-[#111] p-6"><h2 className="font-semibold">Раздел готовится</h2><p className="mt-2 text-sm text-[#aaa]">Публикация и оплата пока недоступны: проверка файлов и приватный доступ к сайтам ещё не готовы.</p></div> : <>
+  return <div className="mx-auto max-w-6xl pb-10 text-[#eee]">
+    <div className="mb-7 flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-6"><div><div className="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-[.14em] text-[#e48a59]">Fracs <span className="h-1 w-1 rounded-full bg-[#6c554a]"/> Закрытый доступ</div><h1 className="text-[30px] font-semibold tracking-[-.04em] sm:text-4xl">Публикация сайтов</h1><p className="mt-2 max-w-xl text-sm leading-6 text-[#a9a6a3]">Сайт на собственном поддомене fracs.pro. Управление и срок размещения — в одном месте.</p></div><span className="rounded-md border border-[#785039] bg-[#2b1c14] px-3 py-1.5 text-xs text-[#efb28d]">Тестовая версия</span></div>
+    {!status ? <div className="py-10 flex justify-center"><Loader2 className="animate-spin text-[#f26522]" /></div> : !status.enabled ? <div className="mt-5 space-y-4">
+      <div className="flex items-center justify-between gap-5 rounded-xl border border-white/10 bg-[#151515] p-6"><div><span className="text-xs font-medium uppercase tracking-[.12em] text-[#df9369]">Закрытая версия</span><h2 className="mt-2 text-lg font-semibold">Публикация готовится</h2><p className="mt-2 max-w-xl text-sm leading-6 text-[#aaa]">Загрузка ZIP, проверка проекта и размещение ещё недоступны. Когда они будут готовы, здесь можно будет загрузить архив и получить адрес сайта.</p></div><img src={publishFox} alt="" className="hidden h-28 w-28 rounded-lg object-cover sm:block"/></div>
+      <div className="grid gap-4 sm:grid-cols-3"><div className="rounded-xl border border-white/10 bg-[#151515] p-5"><p className="text-sm text-[#aaa]">Первый месяц</p><p className="mt-2 text-2xl font-semibold">300 ₽</p><p className="mt-2 text-xs leading-5 text-[#858585]">За один сайт на 30 дней</p></div><div className="rounded-xl border border-white/10 bg-[#151515] p-5"><p className="text-sm text-[#aaa]">Продление</p><p className="mt-2 text-2xl font-semibold">179 ₽</p><p className="mt-2 text-xs leading-5 text-[#858585]">За каждые следующие 30 дней</p></div><div className="rounded-xl border border-white/10 bg-[#151515] p-5"><p className="text-sm text-[#aaa]">С тарифом Ultra</p><p className="mt-2 text-2xl font-semibold">10 сайтов</p><p className="mt-2 text-xs leading-5 text-[#858585]">Бесплатно за месяц</p></div></div>
+      <div className="rounded-xl border border-white/10 bg-[#151515] p-6"><h2 className="text-sm font-semibold">Если продление не оплачено</h2><p className="mt-2 text-sm leading-6 text-[#aaa]">Планируемый порядок: сайт приостанавливается, в течение недели приходят уведомления в боте. Если оплата так и не поступит, файлы будут удалены. Автоматическое продление и уведомления ещё не подключены.</p></div>
+      </div> : <>
       <div className="mt-5 rounded-2xl border border-white/10 bg-[#111] p-6">
         <h2 className="font-semibold text-lg">Доступ к публикации</h2>
         <p className="mt-2 text-sm text-[#aaa]">{status.freeUltra ? 'У вас активен Ultra: публикация бесплатна.' : `Доступно оплаченных публикаций: ${status.credits}.`}</p>
