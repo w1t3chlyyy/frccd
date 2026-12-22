@@ -3,6 +3,8 @@ import { config } from './config.ts';
 import { settingsGet, settingsSet, settingsInsertIfAbsent, findUser, getUser, getPlans } from './db.ts';
 import { invokeConfirmedAdminOperation } from './adminRoutes.ts';
 import { notify, tg } from './bot.ts';
+import { parseMarketCreditCommand } from './marketCommand.ts';
+import { marketFinanceReady, resolveMarketRecipient } from './marketAdmin.ts';
 type Operation={method:'get'|'post';route:string;body:Record<string,unknown>};
 type Draft={id:string;op:Operation;expires:number};
 const names:Record<string,string>={
@@ -72,6 +74,23 @@ function renderUsers(data:any):string {
 export async function handleAdminAi(chatId:number,text:string):Promise<boolean> {
   if (chatId!==config.adminTgId || !config.adminTgId || text.startsWith('/')) return false;
   if (text.length>3000) {await notify(chatId,'Напишите запрос до 3000 символов.');return true;}
+  // The assistant never decides amounts or recipients: accept this explicit form only.
+  const marketCredit=parseMarketCreditCommand(text);
+  if (marketCredit || (/^\s*\+/.test(text) && /\bapi\b/i.test(text))) {
+    if (!marketCredit) { await notify(chatId,'Укажите команду точно: +300р API @username'); return true; }
+    if (!marketFinanceReady()) { await notify(chatId,'Пополнение баланса API ещё не подключено.'); return true; }
+    try {
+      const recipient=await resolveMarketRecipient(marketCredit.username);
+      if (!recipient) { await notify(chatId,`Пользователь ${marketCredit.username} не найден.`); return true; }
+      const operation:Operation={method:'post',route:'/market/topup',body:{id:recipient.id,amountKopecks:marketCredit.amountKopecks,requestId:randomUUID()}};
+      const draft:Draft={id:randomUUID(),op:operation,expires:Date.now()+15*60_000};
+      await settingsSet(`admin-ai:${draft.id}`,draft);
+      if (!(await settingsGet<Draft>(`admin-ai:${draft.id}`))) throw new Error('Draft not saved');
+      const amount=(marketCredit.amountKopecks/100).toLocaleString('ru-RU',{minimumFractionDigits:2});
+      await notify(chatId,`Проверьте начисление на баланс API:\n${recipient.firstName} ${recipient.username?'@'+recipient.username:''}${recipient.tgId?' · Telegram ID '+recipient.tgId:''}\nСумма: ${amount} ₽\n\nПодтвердите только после проверки оплаты.`,{reply_markup:{inline_keyboard:[[{text:'✅ Подтвердить',callback_data:`aic:yes:${draft.id}`},{text:'Отмена',callback_data:`aic:no:${draft.id}`}]]}});
+    } catch { await notify(chatId,'Не удалось однозначно найти пользователя. Уточните данные.'); }
+    return true;
+  }
   const ids=userIdentifiers(text);
   if (soleIdentifier(text,ids) || subscriptionQuestion(text)) {
     try {
