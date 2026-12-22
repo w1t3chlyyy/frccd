@@ -106,6 +106,13 @@ adminRouter.get('/market/topups', h(async (_req, res) => {
   if(r.error) throw new Error('topup requests unavailable');
   res.json({requests:r.data||[]});
 }));
+// Read-only queue: never credit a disputed invoice automatically.
+adminRouter.get('/market/payment-reviews', h(async (_req,res) => {
+  if(!marketFinanceReady() || !useSupabase) return void res.status(503).json({error:'unavailable'});
+  const r=await sb().from('market_payment_reviews').select('payment_id,provider,reason,created_at,payments(amount_rub,user_id,status)').is('resolved_at',null).order('created_at',{ascending:true}).limit(100);
+  if(r.error) throw new Error('payment reviews unavailable');
+  res.json({reviews:r.data||[]});
+}));
 adminRouter.post('/market/topups/approve', h(async (req, res) => {
   if (!marketFinanceReady() || !useSupabase || !config.adminTgId) return void res.status(503).json({error:'unavailable',message:'Заявки API ещё не подключены.'});
   const id=typeof req.body?.requestId==='string' ? req.body.requestId : '';
