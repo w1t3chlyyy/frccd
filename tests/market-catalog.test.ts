@@ -17,3 +17,14 @@ test('catalog exposes approximate request price at four times upstream', () => {
   ]);
 });
 test('unexpected unit fails closed', () => assert.throws(() => marketModels({ unit:'$', data:[] })));
+
+test('private token rates stay out of the public catalogue', async () => {
+  const {loadMarketCatalog,loadMarketRates}=await import('../server/marketCatalog.ts');
+  const old=globalThis.fetch;
+  try {
+    globalThis.fetch=(async()=>Response.json({unit:'₽ за 1 млн токенов',data:[{id:'model/private',title:'Example',available:true,approx_msg:0.01,price_in:1.25,price_out:3.5}]})) as typeof fetch;
+    const list=await loadMarketCatalog();
+    assert.equal(JSON.stringify(list).includes('price_in'),false);
+    assert.deepEqual(await loadMarketRates('model/private'),{inputMicrorubPerMillion:1250000,outputMicrorubPerMillion:3500000});
+  } finally {globalThis.fetch=old;}
+});

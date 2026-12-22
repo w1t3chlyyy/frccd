@@ -3,7 +3,8 @@ import { Router, type Request, type Response, type NextFunction } from 'express'
 import { config } from './config.ts';
 import { sb, useSupabase, getUser, rateLimit } from './db.ts';
 import { isPrivatePreviewOwner } from './privatePreview.ts';
-import { loadMarketCatalog, type MarketModel } from './marketCatalog.ts';
+import { loadMarketCatalog, loadMarketRates, type MarketModel } from './marketCatalog.ts';
+import { estimateRetailMicrorub } from './marketEstimate.ts';
 
 export const createBetaKey = () => 'fracs_live_' + crypto.randomBytes(32).toString('base64url');
 export const hashBetaKey = (raw:string) => crypto.createHash('sha256').update(raw, 'utf8').digest('hex');
@@ -76,6 +77,14 @@ export const privateGateway = createPrivateGateway({
  baseUrl:config.rusapixUrl, upstreamKey:config.rusapixApiKey,upstreamFetch:fetch, models:loadMarketCatalog,
  authorize:async(hash)=>{if(!useSupabase||!config.adminTgId)return null;const r=await sb().from('market_api_keys').select('id,user_id').eq('key_hash',hash).is('revoked_at',null).maybeSingle();if(r.error)throw new Error('key lookup unavailable');if(!r.data)return null;const u=await getUser(r.data.user_id);return isPrivatePreviewOwner(config.adminTgId,u?.tgId)?{userId:r.data.user_id,keyId:r.data.id}:null},
  allowed:async(uid)=>await rateLimit(`market-beta-minute:${uid}`,2,60_000,true)&&await rateLimit(`market-beta-day:${uid}`,10,86400_000,true),
- begin:async(id,model)=>{const r=await sb().from('market_test_runs').insert({user_id:id.userId,api_key_id:id.keyId,model}).select('id').single();if(r.error||!r.data)throw new Error('test tracking unavailable');return r.data.id},
- finish:async(id,status,usage)=>{const r=await sb().from('market_test_runs').update({status,input_tokens:safeTokens(usage?.prompt_tokens??usage?.input_tokens),output_tokens:safeTokens(usage?.completion_tokens??usage?.output_tokens),finished_at:new Date().toISOString()}).eq('id',id);if(r.error)throw new Error('test tracking unavailable')},
+ begin:async(id,model)=>{const rates=await loadMarketRates(model);const r=await sb().from('market_test_runs').insert({user_id:id.userId,api_key_id:id.keyId,model,input_rate_microrub:rates?.inputMicrorubPerMillion??null,output_rate_microrub:rates?.outputMicrorubPerMillion??null}).select('id').single();if(r.error||!r.data)throw new Error('test tracking unavailable');return r.data.id},
+ finish:async(id,status,usage)=>{
+  const run=await sb().from('market_test_runs').select('input_rate_microrub,output_rate_microrub').eq('id',id).single();
+  if(run.error || !run.data)throw new Error('test tracking unavailable');
+  const a=run.data.input_rate_microrub,b=run.data.output_rate_microrub;
+  const rates=Number.isSafeInteger(a)&&Number.isSafeInteger(b)?{inputMicrorubPerMillion:a,outputMicrorubPerMillion:b}:null;
+  const estimate=status==='completed'?estimateRetailMicrorub(usage,rates):null;
+  const r=await sb().from('market_test_runs').update({status,input_tokens:safeTokens(usage?.prompt_tokens??usage?.input_tokens),output_tokens:safeTokens(usage?.completion_tokens??usage?.output_tokens),estimated_retail_microrub:estimate,finished_at:new Date().toISOString()}).eq('id',id);
+  if(r.error)throw new Error('test tracking unavailable');
+ },
 });

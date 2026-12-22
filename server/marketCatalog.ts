@@ -1,3 +1,4 @@
+import { parseTokenRates, type TokenRates } from './marketEstimate.ts';
 /** Only the approximate retail price per request is exposed to the cabinet. */
 export type MarketModel = { id: string; title: string; averageRub: number; lessThan: boolean; vision: boolean };
 export function marketModels(body: unknown): MarketModel[] {
@@ -10,13 +11,27 @@ export function marketModels(body: unknown): MarketModel[] {
     return [{ id:m.id, title:m.title.trim(), averageRub, lessThan, vision:m.vision === true }];
   });
 }
-let cache: { expires: number; models: MarketModel[] } | null = null;
+let cache: { expires: number; models: MarketModel[]; rates: Map<string,TokenRates> } | null = null;
 export async function loadMarketCatalog(): Promise<MarketModel[]> {
   if (cache && cache.expires > Date.now()) return cache.models;
   const response = await fetch('https://rusapix.ru/api/models', { signal: AbortSignal.timeout(5000) });
   if (!response.ok) throw new Error('catalog unavailable');
-  const models = marketModels(await response.json());
+  const body:any = await response.json();
+  const models = marketModels(body);
   if (!models.length) throw new Error('empty catalog');
-  cache = { expires: Date.now() + 5 * 60_000, models };
+  const allowed = new Set(models.map(m=>m.id));
+  const rates = new Map<string,TokenRates>();
+  for (const item of body.data) {
+    if (!allowed.has(item?.id)) continue;
+    const price = parseTokenRates(item.price_in, item.price_out);
+    if (price) rates.set(item.id,price);
+  }
+  cache = { expires: Date.now() + 5 * 60_000, models, rates };
   return models;
+}
+
+/** Price data remains server-side and is never included in the public catalogue. */
+export async function loadMarketRates(model:string):Promise<TokenRates|null> {
+  await loadMarketCatalog();
+  return cache?.rates.get(model) ?? null;
 }
