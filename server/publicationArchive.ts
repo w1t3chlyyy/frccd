@@ -102,7 +102,7 @@ async function inspectArchive(input: Buffer, scanner:ArchiveScanner|undefined, c
             if (actual < 30 || !/<(?:html|body|main)[\s>]/i.test(html)) return fail('В корне архива нужен непустой index.html с HTML-разметкой.');
             hasIndex = true;
           }
-          if (!scanner) { zip.readEntry(); return; }
+          if (!scanner) { if (collect) scannedFiles.push({path:logicalName,content}); zip.readEntry(); return; }
           // Each bounded decompressed file is scanned before reading the next one.
           const abort=new AbortController(); scanAbort=abort;
           const timer=setTimeout(()=>{abort.abort();fail('Антивирусная проверка недоступна.');}, 15_000);
