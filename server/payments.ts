@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { config, loadTokenPacks } from './config.ts';
 import {
   activatePaidSubscription, isAdminTg, useSupabase, claimPayment, extendSubscription, findActivePromoCode, findPaymentByProviderId, getPlans, getUser, incrementPromoUse, insertPayment,
-  newId, aiTokensAdd, revertPayment, setPaymentProviderId, consumeBudgetWindow, type PaymentRecord, type User,
+  newId, aiTokensAdd, revertPayment, setPaymentProviderId, consumeBudgetWindow, sb, type PaymentRecord, type User,
 } from './db.ts';
 import { isRouletteNote } from './promoSecurity.ts';
 import { type PromoCode } from './config.ts';
@@ -10,6 +10,7 @@ import { sendBotText } from './bot.ts';
 import { giftEligible, maybeSendGift } from './gifts.ts';
 import { safeEqual } from './util.ts';
 import { pingCrm } from './crm.ts';
+import { marketFinanceReady } from './marketAdmin.ts';
 
 export type PaymentMethod = 'cryptobot' | 'xrocket';
 
@@ -37,7 +38,20 @@ function keyInfo() {
 }
 
 async function activate(p: PaymentRecord) {
+  if (/^market_topup_([1-9][0-9]{0,5}|1000000)$/.test(p.planId)) {
+    if (!useSupabase) throw new Error('market storage unavailable');
+    const result=await sb().rpc('fracs_market_activate_payment',{p_payment_id:p.id});
+    if(result.error || !result.data) throw new Error('market payment activation failed');
+    return;
+  }
   const [user, plans] = await Promise.all([getUser(p.userId), getPlans()]);
+  // Начисление права и подтверждение платежа выполняются одной транзакцией.
+  if (p.planId === 'publication_30d') {
+    if (!useSupabase) throw new Error('publication storage unavailable');
+    const result = await sb().rpc('fracs_activate_publication_payment', { p_payment_id: p.id });
+    if (result.error || result.data !== true) throw new Error('publication payment activation failed');
+    return;
+  }
   // Пакет токенов Fracs AI — разовая покупка, баланс не истекает вместе с подпиской.
   const pack = loadTokenPacks().find((t) => t.id === p.planId);
   // Ранее выставленные счета прежнего каталога должны успешно завершиться.
@@ -102,14 +116,22 @@ export async function createPayment(
   method?: PaymentMethod,
   promoCode?: string,
 ): Promise<{ paymentId: string; confirmationUrl?: string; activated?: boolean }> {
-  const pack = loadTokenPacks().find((t) => t.id === planId);
-  const plans = pack ? [] : await getPlans();
-  const plan = pack ? undefined : plans.find((p) => p.id === planId);
-  if (!pack && !plan) throw Object.assign(new Error('Неизвестный тариф'), { status: 400 });
+  const isPublication = planId === 'publication_30d';
+  const topup = planId.match(/^market_topup_([1-9][0-9]{0,5}|1000000)$/);
+  const isMarketTopup=Boolean(topup);
+  if ((isPublication || isMarketTopup) && !isAdminTg(user.tgId)) throw Object.assign(new Error('Не найдено.'), { status: 404 });
+  // Do not take money until the associated product and billing are complete.
+  if (isPublication) throw Object.assign(new Error('Публикация временно недоступна.'), { status: 503 });
+  if (isMarketTopup && (!useSupabase || !marketFinanceReady())) throw Object.assign(new Error('Пополнение API временно недоступно.'), { status: 503 });
+  if ((isPublication || isMarketTopup) && promoCode) throw Object.assign(new Error('Промокоды здесь не применяются.'), { status: 400 });
+  const pack = isPublication || isMarketTopup ? undefined : loadTokenPacks().find((t) => t.id === planId);
+  const plans = pack || isPublication || isMarketTopup ? [] : await getPlans();
+  const plan = pack || isPublication || isMarketTopup ? undefined : plans.find((p) => p.id === planId);
+  if (!pack && !plan && !isPublication && !isMarketTopup) throw Object.assign(new Error('Неизвестный тариф'), { status: 400 });
 
   const chosen: PaymentMethod =
     method === 'cryptobot' || method === 'xrocket' ? method : config.paymentProvider;
-  let amountRub = pack ? pack.priceRub : plan!.priceRub;
+  let amountRub = isMarketTopup ? Number(topup![1]) : isPublication ? 300 : pack ? pack.priceRub : plan!.priceRub;
   // Промокод: валидируем и применяем скидку до создания счёта.
   let promo: PromoCode | null = null;
   if (promoCode) {
@@ -122,12 +144,12 @@ export async function createPayment(
     }
     amountRub = Math.max(1, Math.round(amountRub * (1 - promo.discountPercent / 100)));
   }
-  const title = pack ? `Токены Fracs AI: ${pack.title}` : `Подписка Fracs: ${plan!.title}`;
+  const title = isMarketTopup ? 'Пополнение баланса API' : isPublication ? 'Публикация одного сайта на 30 дней' : pack ? `Токены Fracs AI: ${pack.title}` : `Подписка Fracs: ${plan!.title}`;
 
   const rec: PaymentRecord = {
     id: newId(),
     userId: user.id,
-    planId: (pack ?? plan!).id,
+    planId: isMarketTopup ? planId : isPublication ? 'publication_30d' : (pack ?? plan!).id,
     amountRub,
     status: 'pending',
     provider: chosen,
@@ -139,7 +161,7 @@ export async function createPayment(
   // Счёт создан — фиксируем использование промокода (лимит использований).
   if (promo) await incrementPromoUse(promo.id);
 
-  const returnUrl = config.appUrl.startsWith('https://') ? `${config.appUrl}/app?paid=1` : undefined;
+  const returnUrl = config.appUrl.startsWith('https://') ? `${config.appUrl}/app?${isMarketTopup ? 'tab=market&market_paid=1' : isPublication ? 'tab=publication&publication_paid=1' : 'paid=1'}` : undefined;
 
   if (chosen === 'cryptobot') {
     if (!config.cryptobotToken) {
@@ -179,6 +201,7 @@ export async function createPayment(
     return { paymentId: rec.id, confirmationUrl };
   }
 
+  if (isMarketTopup && amountRub < 100) throw Object.assign(new Error('Для xRocket минимальная сумма пополнения — 100 ₽.'), { status: 400 });
   if (!config.xrocketKey) {
     throw Object.assign(new Error('Оплата через xRocket не настроена. Выберите «Реквизиты» для оплаты через @HelpManage.'), { status: 503 });
   }
