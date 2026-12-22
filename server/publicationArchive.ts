@@ -32,6 +32,11 @@ export async function collectScannedArchive(input:Buffer, scanner:ArchiveScanner
 export async function inspectStaticArchive(input: Buffer): Promise<ArchiveReport> {
   return (await inspectArchive(input, undefined, false)).report;
 }
+
+/** Collect a structurally valid static site for publication. This is not a malware verdict. */
+export async function collectStaticArchive(input: Buffer): Promise<ArchiveResult> {
+  return inspectArchive(input, undefined, true);
+}
 async function inspectArchive(input: Buffer, scanner:ArchiveScanner|undefined, collect:boolean): Promise<ArchiveResult> {
   if (!Buffer.isBuffer(input) || input.length < 22 || input.length > MAX_ARCHIVE_BYTES) throw invalid('Нужен ZIP размером до 2 МБ.');
   const zip = await new Promise<any>((resolve, reject) => {
@@ -102,7 +107,7 @@ async function inspectArchive(input: Buffer, scanner:ArchiveScanner|undefined, c
           const abort=new AbortController(); scanAbort=abort;
           const timer=setTimeout(()=>{abort.abort();fail('Антивирусная проверка недоступна.');}, 15_000);
           Promise.resolve().then(()=>scanner.scan(name,content,abort.signal)).then(()=>{
-            clearTimeout(timer);scanAbort=null;if(!settled) { if (collect) scannedFiles.push({path:name,content}); zip.readEntry(); }
+            clearTimeout(timer);scanAbort=null;if(!settled) { if (collect) scannedFiles.push({path:logicalName,content}); zip.readEntry(); }
           },()=>{clearTimeout(timer);scanAbort=null;fail('Архив отклонён: файл не прошёл антивирусную проверку.');});
         });
       });
