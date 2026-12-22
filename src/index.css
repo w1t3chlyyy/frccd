@@ -343,3 +343,9 @@ html { scroll-behavior: smooth; }
   .fx-section .hfh-form { margin-top: clamp(14px, 3vh, 32px); }
   .fx-section .hfh-proof { margin-top: clamp(10px, 2vh, 22px); }
 }
+
+/* Compact API catalog: keep the scroll control visible inside the list. */
+.market-models { scrollbar-color: #ff6b00 #202020; scrollbar-width: auto; scrollbar-gutter: stable; }
+.market-models::-webkit-scrollbar { width: 9px; }
+.market-models::-webkit-scrollbar-track { background: #202020; }
+.market-models::-webkit-scrollbar-thumb { background: #ff6b00; border: 2px solid #202020; border-radius: 8px; }
