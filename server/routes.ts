@@ -160,6 +160,21 @@ api.post('/market/keys', requireAuth, requirePrivatePreviewOwner, h(async (req, 
   if(r.error||!r.data) throw new Error('market key create unavailable');
   res.json({key,record:r.data});
 }));
+api.post('/market/keys/:id/rotate', requireAuth, requirePrivatePreviewOwner, h(async (req, res) => {
+  if (!useSupabase || !config.rusapixApiKey) return void res.status(503).json({message:'Тест API временно недоступен.'});
+  const id=req.params.id;
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return void res.status(400).json({message:'Некорректный ключ.'});
+  if (!(await rateLimit(`market-key-rotate:${req.user!.id}`,5,86400_000,true))) return void res.status(429).json({message:'Слишком много перевыпусков ключей. Попробуйте позже.'});
+  const key=createBetaKey();
+  const created=await sb().from('market_api_keys').insert({user_id:req.user!.id,key_hash:hashBetaKey(key),label:'Ключ для парсера'}).select('id,label,created_at').single();
+  if(created.error||!created.data) throw new Error('market key rotate unavailable');
+  const revoked=await sb().from('market_api_keys').update({revoked_at:new Date().toISOString()}).eq('id',id).eq('user_id',req.user!.id).is('revoked_at',null).select('id').maybeSingle();
+  if(revoked.error||!revoked.data){
+    await sb().from('market_api_keys').update({revoked_at:new Date().toISOString()}).eq('id',created.data.id).eq('user_id',req.user!.id).is('revoked_at',null);
+    return void res.status(revoked.error?500:404).json({message:revoked.error?'Не удалось перевыпустить ключ.':'Ключ уже отключён.'});
+  }
+  res.json({key,record:created.data});
+}));
 api.post('/market/keys/:id/revoke', requireAuth, requirePrivatePreviewOwner, h(async (req, res) => {
   if (!useSupabase) return void res.status(503).json({message:'Тест API временно недоступен.'});
   const id=req.params.id;
