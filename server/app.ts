@@ -5,6 +5,7 @@ import { ensureOwnerHeartInvoiceOnce } from './gifts.ts';
 import { appRouter, demoPage } from './appRoutes.ts';
 import { adminRouter } from './adminRoutes.ts';
 import { api } from './routes.ts';
+import { privateGateway } from './marketGateway.ts';
 import { csrfGuard, limit, noStoreApi, securityHeaders } from './security.ts';
 
 export function buildApp() {
@@ -36,6 +37,7 @@ export function buildApp() {
   app.use(/^\/api\/app\/cards\/[^/]+\/postcard$/, express.json({ limit: '2100kb' }));
   app.use('/api/app/publish-site', express.json({ limit: '2mb' }));
   app.use('/api/publication/sites', express.json({ limit: '2mb' }));
+  app.use('/api/market/v1', express.json({ limit: '3mb' }));
   // /api/app/demo принимает страницу видеообзора (до 1,2 МБ) — свой лимит тела, до общего парсера.
   app.use('/api/app/demo', express.json({ limit: '1500kb' }));
   // /api/app/ai принимает правки HTML (до 34К+ символов в UTF-8) и до 3 картинок base64.
@@ -58,6 +60,7 @@ export function buildApp() {
   app.use('/api/config', limit('config', 60, 60_000));
   // Админ-панель Telegram Mini App (/admin.html): валидация по initData в самом роутере.
   app.use('/api/admin', adminRouter);
+  app.use('/api/market/v1', privateGateway);
   // Программа Fracs Parser: ключ, скачивание, проверка лицензии.
   app.use('/api/app', attachUser, appRouter);
   app.use('/api', attachUser, api);

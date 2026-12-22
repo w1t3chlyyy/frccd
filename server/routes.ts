@@ -21,6 +21,7 @@ import { hasPotokAccess } from './db.ts';
 import { POTOK_LESSONS } from './potokCourse.ts';
 import { cabinetDemo } from './cabinetDemo.ts';
 import { loadMarketCatalog } from './marketCatalog.ts';
+import { createBetaKey, hashBetaKey } from './marketGateway.ts';
 import { requirePrivatePreviewOwner } from './privatePreview.ts';
 import { marketFinanceReady } from './marketAdmin.ts';
 import { getSiteReview, listSiteReviews } from './reviews.ts';
@@ -129,6 +130,32 @@ api.post('/market/manual-topups', requireAuth, requirePrivatePreviewOwner, h(asy
   try { await notify(config.adminTgId,`Заявка на пополнение API по реквизитам\nСумма: ${(amount/100).toLocaleString('ru-RU')} ₽\nКлиент: ${req.user!.username?'@'+req.user!.username:req.user!.firstName}\nКод перевода: ${id}\nПодтвердите только после сверки суммы и кода в переводе.`); }
   catch(e) { console.error('[market] topup notification failed'); }
   res.json({requestId:id,supportUsername:config.supportUsername || null});
+}));
+
+api.get('/market/keys', requireAuth, requirePrivatePreviewOwner, h(async (req, res) => {
+  if (!useSupabase || !config.rusapixApiKey) return void res.json({available:false,keys:[],runs:[]});
+  const [keys,runs]=await Promise.all([
+    sb().from('market_api_keys').select('id,label,created_at').eq('user_id',req.user!.id).is('revoked_at',null).order('created_at',{ascending:false}).limit(20),
+    sb().from('market_test_runs').select('id,model,status,input_tokens,output_tokens,created_at').eq('user_id',req.user!.id).order('created_at',{ascending:false}).limit(20),
+  ]);
+  if(keys.error||runs.error) throw new Error('market key data unavailable');
+  res.json({available:true,keys:keys.data||[],runs:runs.data||[]});
+}));
+api.post('/market/keys', requireAuth, requirePrivatePreviewOwner, h(async (req, res) => {
+  if (!useSupabase || !config.rusapixApiKey) return void res.status(503).json({message:'Тест API временно недоступен.'});
+  if (!(await rateLimit(`market-key-create:${req.user!.id}`,5,86400_000,true))) return void res.status(429).json({message:'Слишком много новых ключей. Повторите позже.'});
+  const key=createBetaKey();
+  const r=await sb().from('market_api_keys').insert({user_id:req.user!.id,key_hash:hashBetaKey(key),label:'Ключ для парсера'}).select('id,label,created_at').single();
+  if(r.error||!r.data) throw new Error('market key create unavailable');
+  res.json({key,record:r.data});
+}));
+api.post('/market/keys/:id/revoke', requireAuth, requirePrivatePreviewOwner, h(async (req, res) => {
+  if (!useSupabase) return void res.status(503).json({message:'Тест API временно недоступен.'});
+  const id=req.params.id;
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return void res.status(400).json({message:'Некорректный ключ.'});
+  const r=await sb().from('market_api_keys').update({revoked_at:new Date().toISOString()}).eq('id',id).eq('user_id',req.user!.id).is('revoked_at',null);
+  if(r.error) throw new Error('market key revoke unavailable');
+  res.json({ok:true});
 }));
 
 api.get('/market/catalog', requireAuth, requirePrivatePreviewOwner, h(async (req, res) => {
