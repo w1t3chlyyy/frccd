@@ -58,12 +58,12 @@ function Card({ task, onSent }: { task: Task; onSent: () => Promise<void> }) {
           : null;
 
   return (
-    <article className="border-b border-white/[0.08] py-5 first:border-t">
+    <article className="border-b border-white/[0.1] py-5 first:border-t">
       <div className="flex items-center justify-between gap-4">
         <div className="min-w-0 flex-1">
           <h2 className="break-words text-[16px] font-semibold text-white">{task.title}</h2>
           <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] tabular-nums text-[#a3a3a3]">
-            <span>+{task.rewardDays} дн. · {task.rewardPlan}</span>
+            <span className="font-medium text-[#ff6b00]">+{task.rewardDays} дн. · {task.rewardPlan}</span>
             {statusMeta && (
               <>
                 <span aria-hidden="true">·</span>
@@ -77,7 +77,11 @@ function Card({ task, onSent }: { task: Task; onSent: () => Promise<void> }) {
           aria-expanded={expanded}
           aria-controls={detailsId}
           onClick={() => setExpanded((v) => !v)}
-          className="inline-flex min-h-10 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-white/[0.14] px-4 text-[13.5px] font-medium text-[#f5f5f5] transition-colors hover:border-white/30 hover:bg-white/[0.05] whitespace-nowrap"
+          className={`inline-flex min-h-10 shrink-0 cursor-pointer items-center justify-center rounded-lg px-4 text-[13.5px] font-semibold transition-colors whitespace-nowrap ${
+            expanded || status === 'pending' || status === 'approved'
+              ? 'border border-white/[0.14] text-white hover:border-[#ff6b00]'
+              : 'bg-[#F26522] text-white hover:bg-[#ff6b00]'
+          }`}
         >
           {expanded ? 'Свернуть' : status === 'pending' || status === 'approved' ? 'Подробнее' : 'Выполнить'}
         </button>
@@ -90,7 +94,7 @@ function Card({ task, onSent }: { task: Task; onSent: () => Promise<void> }) {
         {task.url && (
           <div>
             <a
-              className="inline-flex items-center gap-1.5 text-[13.5px] font-medium text-[#ff9b65] underline underline-offset-4 hover:text-white"
+              className="inline-flex items-center gap-1.5 text-[13.5px] font-medium text-[#ff6b00] underline underline-offset-4 hover:text-white"
               href={task.url}
               target="_blank"
               rel="noopener noreferrer"
@@ -107,13 +111,13 @@ function Card({ task, onSent }: { task: Task; onSent: () => Promise<void> }) {
             <CheckCircle2 size={16} /> Награда одобрена.
           </p>
         ) : (
-          <form onSubmit={submit} className="space-y-3 rounded-xl border border-white/[0.08] bg-[#121212] p-4 sm:p-5">
+          <form onSubmit={submit} className="space-y-3 rounded-xl border border-white/[0.1] bg-black p-4 sm:p-5">
             {status === 'rejected' && (
               <p className="text-[13px] text-[#f08a80]">
                 Отклонено{task.submission?.reason ? `: ${task.submission.reason}` : ''}. Можно отправить повторно.
               </p>
             )}
-            <label className="block text-[13px] text-[#d4d4d4]">
+            <label className="block text-[13px] text-[#e5e5e5]">
               Подпись к скриншоту
               <textarea
                 value={caption}
@@ -121,12 +125,12 @@ function Card({ task, onSent }: { task: Task; onSent: () => Promise<void> }) {
                 maxLength={1000}
                 rows={2}
                 required
-                className="mt-2 block w-full resize-y rounded-lg border border-white/[0.14] bg-[#0a0a0a] p-3 text-[14px] text-white placeholder:text-[#6e6e6e] outline-none focus:border-[#F26522]"
+                className="mt-2 block w-full resize-y rounded-lg border border-white/[0.14] bg-black p-3 text-[14px] text-white placeholder:text-[#6e6e6e] outline-none focus:border-[#ff6b00]"
                 placeholder="Коротко опишите, как выполнили задание"
               />
             </label>
-            <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-white/[0.12] px-3.5 text-[13px] text-[#e5e5e5] transition-colors hover:border-white/30">
-              <UploadCloud size={16} className="text-[#F26522]" />
+            <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-white/[0.14] px-3.5 text-[13px] text-white transition-colors hover:border-[#ff6b00]">
+              <UploadCloud size={16} className="text-[#ff6b00]" />
               <span className="truncate max-w-[260px]">{file ? file.name : 'Прикрепить скриншот (до 2 МБ)'}</span>
               <input
                 className="sr-only"
@@ -140,7 +144,7 @@ function Card({ task, onSent }: { task: Task; onSent: () => Promise<void> }) {
             <div>
               <button
                 disabled={sending}
-                className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-lg bg-[#F26522] px-5 text-[13.5px] font-medium text-white transition-colors hover:bg-[#e05a1a] disabled:opacity-50"
+                className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-lg bg-[#F26522] px-5 text-[13.5px] font-semibold text-white transition-colors hover:bg-[#ff6b00] disabled:opacity-50"
               >
                 {sending ? 'Отправляем…' : 'Отправить на проверку'}
               </button>
@@ -168,16 +172,16 @@ export default function Tasks() {
   useEffect(() => { void load(); }, [load]);
 
   return (
-    <section className="max-w-3xl">
-      <header className="mb-6">
+    <section className="max-w-6xl">
+      <header className="mb-6 border-b border-white/[0.1] pb-5">
         <h1 className="font-heading text-[28px] font-medium tracking-[-0.02em] text-white sm:text-4xl">Задания</h1>
-        <p className="mt-2 text-[14px] leading-relaxed text-[#a3a3a3]">
+        <p className="mt-2 max-w-2xl text-[14px] leading-relaxed text-[#a3a3a3]">
           Выполняйте задания, прикрепляйте скриншот и получайте дни подписки после проверки. Новая подписка начнётся после окончания текущей.
         </p>
       </header>
 
       {error ? (
-        <div role="alert" className="rounded-xl border border-white/[0.08] bg-[#121212] p-5 text-[14px] text-[#f08a80]">
+        <div role="alert" className="rounded-xl border border-[#f08a80]/40 bg-black p-5 text-[14px] text-[#f08a80]">
           {error}{' '}
           <button onClick={() => void load()} className="ml-2 text-white underline underline-offset-4 cursor-pointer">
             Повторить
@@ -185,14 +189,14 @@ export default function Tasks() {
         </div>
       ) : !tasks ? (
         <p className="flex items-center gap-2 py-8 text-[14px] text-[#a3a3a3]">
-          <Loader2 className="h-4 w-4 animate-spin" /> Загружаем задания…
+          <Loader2 className="h-4 w-4 animate-spin text-[#ff6b00]" /> Загружаем задания…
         </p>
       ) : !tasks.length ? (
-        <div className="rounded-xl border border-white/[0.08] bg-[#121212] p-6 text-[14px] text-[#a3a3a3]">
+        <div className="rounded-xl border border-white/[0.1] bg-black p-6 text-[14px] text-[#a3a3a3]">
           Пока нет доступных заданий. Загляните позже.
         </div>
       ) : (
-        <div>
+        <div className="max-w-3xl">
           {tasks.map((task) => <Card key={task.id} task={task} onSent={load} />)}
         </div>
       )}

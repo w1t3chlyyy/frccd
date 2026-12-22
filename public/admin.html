@@ -83,7 +83,9 @@
       background: transparent; color: var(--text); font: inherit; font-size: 15px; font-weight: 500;
       text-align: left; cursor: pointer; transition: background .12s; }
     .u-row:hover { background: var(--surface-hover); }
-    .u-row-id { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .u-row-main { display: flex; align-items: baseline; gap: 10px; min-width: 0; overflow: hidden; }
+    .u-row-id { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .u-row-name { color: var(--muted); font-size: 13.5px; font-weight: 400; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .u-row-arrow { color: var(--muted); font-size: 18px; line-height: 1; flex-shrink: 0; }
 
     /* Свёрнутые вспомогательные секции */
@@ -376,6 +378,6 @@
 
   <div id="toast"></div>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <script src="/admin.js?v=5"></script>
+  <script src="/admin.js?v=6"></script>
 </body>
 </html>

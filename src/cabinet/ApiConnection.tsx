@@ -141,17 +141,17 @@ export default function ApiConnection({ onUsageChange }: { onUsageChange?: () =>
       type="button"
       onClick={() => void copy(v, n)}
       aria-label={`Скопировать ${n}`}
-      className="shrink-0 rounded-lg p-2 text-[#a3a3a3] hover:bg-white/[0.08] hover:text-white cursor-pointer transition-colors"
+      className="shrink-0 rounded-lg p-2 text-[#ff6b00] hover:text-white cursor-pointer transition-colors"
     >
-      {copied === n ? <Check size={16} className="text-[#F26522]" /> : <Copy size={16} />}
+      {copied === n ? <Check size={16} /> : <Copy size={16} />}
     </button>
   );
 
   return (
-    <section className="rounded-xl border border-white/[0.08] bg-[#121212] p-5 sm:p-6">
+    <section className="rounded-xl border border-white/[0.1] bg-black p-5 sm:p-6">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h2 className="text-[18px] font-semibold tracking-tight text-white">Подключение API</h2>
+          <h2 className="font-heading text-[18px] font-medium text-white">Подключение API</h2>
           <p className="mt-1.5 max-w-xl text-[13.5px] leading-relaxed text-[#a3a3a3]">
             OpenAI-совместимый адрес: подключайте ключ к парсеру, своему коду, IDE или любому сервису с поддержкой Custom API.
           </p>
@@ -162,27 +162,27 @@ export default function ApiConnection({ onUsageChange }: { onUsageChange?: () =>
       <div className="mt-5 grid gap-3 sm:grid-cols-2">
         <div>
           <div className="mb-1.5 text-[12.5px] text-[#a3a3a3]">Base URL</div>
-          <div className="flex items-center gap-2 rounded-lg border border-white/[0.1] bg-[#0a0a0a] pl-3">
-            <code className="min-w-0 flex-1 break-all py-2 font-mono text-[12.5px] text-[#e5e5e5]">{base}</code>
+          <div className="flex items-center gap-2 rounded-lg border border-white/[0.14] bg-black pl-3">
+            <code className="min-w-0 flex-1 break-all py-2 font-mono text-[12.5px] text-white">{base}</code>
             {copyButton(base, 'адрес')}
           </div>
         </div>
         <div>
           <div className="mb-1.5 text-[12.5px] text-[#a3a3a3]">Авторизация</div>
-          <div className="flex min-h-10 items-center rounded-lg border border-white/[0.1] bg-[#0a0a0a] px-3">
-            <code className="font-mono text-[12.5px] text-[#e5e5e5]">Authorization: Bearer &lt;ключ&gt;</code>
+          <div className="flex min-h-10 items-center rounded-lg border border-white/[0.14] bg-black px-3">
+            <code className="font-mono text-[12.5px] text-white">Authorization: Bearer &lt;ключ&gt;</code>
           </div>
         </div>
       </div>
 
-      <div className="mt-5 border-t border-white/[0.08] pt-5">
+      <div className="mt-5 border-t border-white/[0.1] pt-5">
         <div className="flex items-center gap-2 text-[14px] font-semibold text-white">
-          <Terminal size={15} className="text-[#F26522]" /> Быстрый старт
+          <Terminal size={15} className="text-[#ff6b00]" /> Быстрый старт
         </div>
         <ol className="mt-2.5 list-decimal space-y-1 pl-5 text-[13px] leading-relaxed text-[#a3a3a3]">
           <li>Создайте ключ и сразу скопируйте его — он показывается один раз.</li>
-          <li>Укажите Base URL и выберите модель из <code className="font-mono text-[#e5e5e5]">/models</code>.</li>
-          <li>Отправляйте запросы в формате <code className="font-mono text-[#e5e5e5]">/chat/completions</code>.</li>
+          <li>Укажите Base URL и выберите модель из <code className="font-mono text-white">/models</code>.</li>
+          <li>Отправляйте запросы в формате <code className="font-mono text-white">/chat/completions</code>.</li>
         </ol>
       </div>
 
@@ -191,7 +191,7 @@ export default function ApiConnection({ onUsageChange }: { onUsageChange?: () =>
           type="button"
           disabled={busy || !data?.available}
           onClick={() => void create()}
-          className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#F26522] px-4 text-[13.5px] font-medium text-white hover:bg-[#e05a1a] disabled:opacity-50 cursor-pointer whitespace-nowrap"
+          className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#F26522] px-4 text-[13.5px] font-semibold text-white hover:bg-[#ff6b00] disabled:opacity-50 cursor-pointer whitespace-nowrap"
         >
           {busy ? <Loader2 size={16} className="animate-spin" /> : <KeyRound size={16} />} Создать ключ
         </button>
@@ -199,11 +199,11 @@ export default function ApiConnection({ onUsageChange }: { onUsageChange?: () =>
       </div>
 
       {freshKey && (
-        <div className="mt-4 rounded-lg border border-[#F26522]/40 bg-[#0a0a0a] p-3.5">
+        <div className="mt-4 rounded-lg border border-[#ff6b00]/55 bg-[#ff6b00]/[.04] p-3.5">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[12.5px] text-[#ff9b65]">Скопируйте ключ сейчас — он больше не отобразится.</p>
+            <p className="text-[12.5px] font-medium text-[#ff6b00]">Скопируйте ключ сейчас — он больше не отобразится.</p>
             <div className="flex shrink-0 items-center gap-3">
-              <button type="button" onClick={() => setShowKey((v) => !v)} className="text-[12.5px] text-[#e5e5e5] underline underline-offset-4 cursor-pointer">
+              <button type="button" onClick={() => setShowKey((v) => !v)} className="text-[12.5px] text-white underline underline-offset-4 cursor-pointer">
                 {showKey ? 'Скрыть' : 'Показать'}
               </button>
               <button type="button" onClick={() => setFreshKey('')} className="text-[12.5px] text-[#a3a3a3] hover:text-white cursor-pointer">
@@ -219,7 +219,7 @@ export default function ApiConnection({ onUsageChange }: { onUsageChange?: () =>
       )}
 
       {confirmAction && (
-        <div role="alert" className="mt-4 rounded-lg border border-[#F26522]/40 bg-[#0a0a0a] p-3.5 text-[13px] leading-relaxed text-[#e5e5e5]">
+        <div role="alert" className="mt-4 rounded-lg border border-[#ff6b00]/55 bg-[#ff6b00]/[.04] p-3.5 text-[13px] leading-relaxed text-white">
           <p>
             {confirmAction.type === 'rotate'
               ? `Перевыпустить ключ «${confirmAction.label}»? Старый ключ сразу перестанет работать.`
@@ -230,7 +230,7 @@ export default function ApiConnection({ onUsageChange }: { onUsageChange?: () =>
               type="button"
               disabled={busy}
               onClick={() => void executeConfirmed()}
-              className="min-h-9 rounded-lg bg-[#F26522] px-3.5 font-medium text-white hover:bg-[#e05a1a] disabled:opacity-50 cursor-pointer"
+              className="min-h-9 rounded-lg bg-[#F26522] px-3.5 font-semibold text-white hover:bg-[#ff6b00] disabled:opacity-50 cursor-pointer"
             >
               {confirmAction.type === 'rotate' ? 'Перевыпустить' : 'Отключить'}
             </button>
@@ -238,7 +238,7 @@ export default function ApiConnection({ onUsageChange }: { onUsageChange?: () =>
               type="button"
               disabled={busy}
               onClick={() => setConfirmAction(null)}
-              className="min-h-9 rounded-lg border border-white/[0.14] px-3.5 text-[#d4d4d4] hover:bg-white/[0.05] cursor-pointer"
+              className="min-h-9 rounded-lg border border-white/[0.14] px-3.5 text-[#e5e5e5] hover:border-white/30 cursor-pointer"
             >
               Отмена
             </button>
@@ -249,9 +249,9 @@ export default function ApiConnection({ onUsageChange }: { onUsageChange?: () =>
       {error && <p role="alert" className="mt-3 text-[13px] text-[#f08a80]">{error}</p>}
 
       {Boolean(data?.keys?.length) && (
-        <div className="mt-5 border-t border-white/[0.08] pt-4">
-          <div className="mb-2 text-[13px] font-medium text-[#d4d4d4]">Активные ключи</div>
-          <div className="divide-y divide-white/[0.06]">
+        <div className="mt-5 border-t border-white/[0.1] pt-4">
+          <div className="mb-2 text-[13px] font-semibold text-white">Активные ключи</div>
+          <div className="divide-y divide-white/[0.07]">
             {data?.keys.map((k) => (
               <div key={k.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5 text-[13px]">
                 <div className="min-w-0">
@@ -265,7 +265,7 @@ export default function ApiConnection({ onUsageChange }: { onUsageChange?: () =>
                     type="button"
                     disabled={busy}
                     onClick={() => setConfirmAction({ type: 'rotate', id: k.id, label: k.label })}
-                    className="text-[#ff9b65] hover:text-white disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                    className="font-medium text-[#ff6b00] hover:text-white disabled:opacity-50 cursor-pointer whitespace-nowrap"
                   >
                     Перевыпустить
                   </button>
@@ -285,32 +285,32 @@ export default function ApiConnection({ onUsageChange }: { onUsageChange?: () =>
       )}
 
       {Boolean(data?.runs?.length) && (
-        <div className="mt-4 border-t border-white/[0.08] pt-4">
+        <div className="mt-4 border-t border-white/[0.1] pt-4">
           <div className="mb-2 flex items-center justify-between text-[13px]">
-            <span className="font-medium text-[#d4d4d4]">Последние запросы</span>
+            <span className="font-semibold text-white">Последние запросы</span>
             <button
               type="button"
               onClick={() => { void load(); onUsageChange?.(); }}
-              className="text-[#a3a3a3] hover:text-white cursor-pointer"
+              className="text-[#ff6b00] hover:text-white cursor-pointer"
             >
               Обновить
             </button>
           </div>
-          <div className="divide-y divide-white/[0.06]">
+          <div className="divide-y divide-white/[0.07]">
             {data?.runs.slice(0, 10).map((run) => {
               const cost = runCostLabel(run);
               const hasTokens = run.input_tokens !== null || run.output_tokens !== null;
               return (
                 <div key={run.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-[13px]">
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-[#f0f0f0]">{run.model}</div>
+                    <div className="truncate text-white">{run.model}</div>
                     <div className="mt-0.5 text-[12px] tabular-nums text-[#a3a3a3]">
                       {run.status === 'completed' ? 'Выполнен' : run.status === 'started' ? 'В работе' : 'Ошибка'}
                       {hasTokens && <> · {run.input_tokens ?? 0} / {run.output_tokens ?? 0} ток.</>} ·{' '}
                       {new Date(run.created_at).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
                     </div>
                   </div>
-                  {cost && <span className="shrink-0 whitespace-nowrap font-medium tabular-nums text-white">{cost}</span>}
+                  {cost && <span className="shrink-0 whitespace-nowrap font-semibold tabular-nums text-white">{cost}</span>}
                 </div>
               );
             })}

@@ -193,8 +193,14 @@
       return;
     }
     box.innerHTML = list.map(function (u) {
+      var ident = primaryIdent(u);
+      var nick = (u.firstName || '').trim();
+      var showNick = nick && nick.toLowerCase() !== ident.toLowerCase() && nick.toLowerCase() !== (u.username || '').toLowerCase();
       return '<button type="button" class="u-row" data-open-uid="' + esc(u.id) + '">' +
-        '<span class="u-row-id">' + esc(primaryIdent(u)) + '</span>' +
+        '<span class="u-row-main">' +
+        '<span class="u-row-id">' + esc(ident) + '</span>' +
+        (showNick ? '<span class="u-row-name">' + esc(nick) + '</span>' : '') +
+        '</span>' +
         '<span class="u-row-arrow" aria-hidden="true">›</span>' +
         '</button>';
     }).join('');

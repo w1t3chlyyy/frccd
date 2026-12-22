@@ -139,14 +139,14 @@ function LoginScreen({ onDone }: { onDone: () => void }) {
                 href={link.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center justify-center gap-3 w-full h-12 rounded-2xl bg-[#F26522] hover:bg-[#e05a1a] text-white text-[15px] font-medium transition-colors"
+                className="flex items-center justify-center gap-3 w-full h-12 rounded-lg bg-[#F26522] hover:bg-[#ff6b00] text-white text-[15px] font-semibold transition-colors"
               >
                 <Send className="w-5 h-5" /> Открыть бота в Telegram
               </a>
               <button
                 type="button"
                 onClick={copyTgUrl}
-                className="flex items-center justify-center w-full h-10 rounded-xl border border-[rgba(255,255,255,0.14)] bg-[#111111] hover:bg-[#1a1a1a] text-[13px] text-[#cccccc] transition-colors cursor-pointer"
+                className="flex items-center justify-center w-full h-10 rounded-lg border border-white/[0.14] bg-black hover:border-[#ff6b00] text-[13px] text-[#e5e5e5] hover:text-white transition-colors cursor-pointer"
               >
                 {copiedLink ? 'Ссылка скопирована' : 'Скопировать ссылку для входа'}
               </button>
@@ -167,7 +167,7 @@ function LoginScreen({ onDone }: { onDone: () => void }) {
                 type="button"
                 onClick={startTg}
                 disabled={busy}
-                className="mt-8 flex items-center justify-center gap-3 w-full h-12 rounded-2xl bg-[#F26522] hover:bg-[#e05a1a] disabled:opacity-60 text-white text-[15px] font-medium transition-colors cursor-pointer"
+                className="mt-8 flex items-center justify-center gap-3 w-full h-12 rounded-lg bg-[#F26522] hover:bg-[#ff6b00] disabled:opacity-60 text-white text-[15px] font-semibold transition-colors cursor-pointer"
               >
                 {busy ? <Loader2 className="w-5 h-5 animate-spin" /> : <Send className="w-5 h-5" />} Войти через Telegram
               </button>
@@ -186,7 +186,7 @@ function LoginScreen({ onDone }: { onDone: () => void }) {
                     onChange={(e) => setEmail(e.target.value)}
                     onKeyDown={(e) => { if (e.key === 'Enter' && email) sendCode(); }}
                     placeholder="Адрес эл. почты"
-                    className="w-full h-12 rounded-2xl bg-[#0b0b0b] border border-[rgba(255,255,255,0.16)] focus:border-[rgba(255,255,255,0.4)] outline-none px-5 text-[15px] text-[#ffffff] placeholder:text-[#888888] transition-colors"
+                    className="w-full h-12 rounded-lg bg-black border border-white/[0.14] focus:border-[#ff6b00] outline-none px-4 text-[15px] text-white placeholder:text-[#737373] transition-colors"
                   />
                   <button
                     type="button"
@@ -195,7 +195,7 @@ function LoginScreen({ onDone }: { onDone: () => void }) {
                       sendCode();
                     }}
                     disabled={busy}
-                    className="mt-4 flex items-center justify-center w-full h-12 rounded-2xl bg-[#ffffff] hover:bg-[#f0f0f0] disabled:opacity-60 text-[#0a0a0a] text-[15px] font-semibold transition-colors cursor-pointer"
+                    className="mt-4 flex items-center justify-center w-full h-12 rounded-lg bg-white hover:bg-[#ececec] disabled:opacity-60 text-black text-[15px] font-semibold transition-colors cursor-pointer"
                   >
                     {busy ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Продолжить с почтой'}
                   </button>
@@ -218,13 +218,13 @@ function LoginScreen({ onDone }: { onDone: () => void }) {
                     onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 8))}
                     onKeyDown={(e) => { if (e.key === 'Enter' && code.length >= 6) verify(); }}
                     placeholder="000000"
-                    className="mt-4 w-full h-12 rounded-2xl bg-[#0b0b0b] border border-[rgba(255,255,255,0.16)] focus:border-[rgba(255,255,255,0.4)] outline-none px-5 text-[18px] tracking-[0.35em] text-[#ffffff] placeholder:text-[#444444] transition-colors"
+                    className="mt-4 w-full h-12 rounded-lg bg-black border border-white/[0.14] focus:border-[#ff6b00] outline-none px-4 text-[18px] tracking-[0.35em] text-white placeholder:text-[#444444] transition-colors tabular-nums"
                   />
                   <button
                     type="button"
                     onClick={verify}
                     disabled={busy || code.length < 6}
-                    className="mt-4 flex items-center justify-center gap-3 w-full h-12 rounded-2xl bg-[#ffffff] hover:bg-[#f0f0f0] disabled:opacity-60 text-[#0a0a0a] text-[15px] font-semibold transition-colors cursor-pointer"
+                    className="mt-4 flex items-center justify-center gap-3 w-full h-12 rounded-lg bg-white hover:bg-[#ececec] disabled:opacity-60 text-black text-[15px] font-semibold transition-colors cursor-pointer"
                   >
                     {busy ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Подтвердить'}
                   </button>
@@ -279,8 +279,8 @@ function ChannelsRequired({ onRetry, botUsername }: { onRetry: () => void; botUs
       {botUrl ? <a href={botUrl} target="_blank" rel="noopener noreferrer" onClick={(event) => {
         const openTelegramLink = (window as any).Telegram?.WebApp?.openTelegramLink;
         if (typeof openTelegramLink === 'function') { event.preventDefault(); openTelegramLink.call((window as any).Telegram.WebApp, botUrl); }
-      }} className="mt-6 inline-flex min-h-11 items-center justify-center gap-2 px-6 rounded-lg bg-[#F26522] hover:bg-[#e05a1a] text-white text-[14px] font-medium transition-colors whitespace-nowrap">Подписаться</a> : <p className="mt-6 text-sm text-[#b3b3b3]">Ссылка на бота временно недоступна. Попробуйте позже.</p>}
-      <div><button onClick={onRetry} className="mt-3 inline-flex min-h-11 items-center gap-2 px-6 rounded-lg border border-white/15 hover:border-white/35 text-[#f0f0f0] text-[14px] font-medium transition-colors cursor-pointer whitespace-nowrap">Проверить подписки</button></div>
+      }} className="mt-6 inline-flex min-h-11 items-center justify-center gap-2 px-6 rounded-lg bg-[#F26522] hover:bg-[#ff6b00] text-white text-[14px] font-semibold transition-colors whitespace-nowrap">Подписаться</a> : <p className="mt-6 text-sm text-[#b3b3b3]">Ссылка на бота временно недоступна. Попробуйте позже.</p>}
+      <div><button onClick={onRetry} className="mt-3 inline-flex min-h-11 items-center gap-2 px-6 rounded-lg border border-white/[0.14] hover:border-[#ff6b00] text-[#f0f0f0] hover:text-white text-[14px] font-medium transition-colors cursor-pointer whitespace-nowrap">Проверить подписки</button></div>
     </div>
   );
 }
@@ -417,15 +417,15 @@ export default function Cabinet() {
     );
   }
 
-  // Залогинен — кабинет: тёмная минималистичная оболочка без лишнего шума.
+  // Единая тема кабинета: чистый чёрный, тонкие обводки, сочный оранжевый акцент #ff6b00 / #F26522.
   const tabCls = (active: boolean) =>
     `min-h-11 px-3 sm:px-3.5 py-2.5 -mb-px text-[13.5px] font-medium flex items-center gap-2 border-b-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-      active ? 'border-[#F26522] text-white' : 'border-transparent text-[#a3a3a3] hover:text-white'
+      active ? 'border-[#ff6b00] text-white [&_svg]:text-[#ff6b00]' : 'border-transparent text-[#a3a3a3] hover:text-white'
     }`;
 
   return (
-    <div className="ember-cabinet min-h-screen text-[#f5f5f5] font-sans antialiased">
-      <header className="sticky top-0 z-10 bg-[#090909]/90 backdrop-blur-md border-b border-white/[0.08]">
+    <div className="ember-cabinet min-h-screen bg-black text-[#f5f5f5] font-sans antialiased">
+      <header className="sticky top-0 z-10 bg-black/95 backdrop-blur-md border-b border-white/[0.1]">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-15 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <img src="/assets/aistudio/image_a4a02fc4.png" alt="Fracs" className="w-8 h-8 rounded-lg object-cover shrink-0" />
@@ -439,11 +439,11 @@ export default function Cabinet() {
               {me.user.username ? `@${me.user.username}` : me.user.firstName}
             </span>
             {subscribed ? (
-              <span className="text-[13px] font-medium text-[#ff9b65] tabular-nums whitespace-nowrap shrink-0">
+              <span className="text-[13px] font-semibold text-[#ff6b00] tabular-nums whitespace-nowrap shrink-0">
                 до {me.subscription?.until ? new Date(me.subscription.until).toLocaleDateString('ru-RU') : '—'}
               </span>
             ) : (
-              <button onClick={openPlans} className="min-h-9 text-[13px] font-medium text-white bg-[#F26522] hover:bg-[#e05a1a] rounded-lg px-4 transition-colors cursor-pointer whitespace-nowrap shrink-0">
+              <button onClick={openPlans} className="min-h-9 text-[13px] font-semibold text-white bg-[#F26522] hover:bg-[#ff6b00] rounded-lg px-4 transition-colors cursor-pointer whitespace-nowrap shrink-0">
                 Подписка
               </button>
             )}
@@ -451,7 +451,7 @@ export default function Cabinet() {
               onClick={logout}
               title="Выйти"
               aria-label="Выйти"
-              className="w-9 h-9 rounded-lg border border-white/[0.1] hover:bg-white/[0.06] flex items-center justify-center text-[#a3a3a3] hover:text-white transition-colors cursor-pointer shrink-0"
+              className="w-9 h-9 rounded-lg border border-white/[0.12] hover:border-[#ff6b00]/60 bg-transparent flex items-center justify-center text-[#a3a3a3] hover:text-white transition-colors cursor-pointer shrink-0"
             >
               <LogOut className="w-4 h-4" />
             </button>
@@ -460,7 +460,7 @@ export default function Cabinet() {
       </header>
 
       <main className="px-4 sm:px-6 pb-14 pt-3 max-w-6xl mx-auto">
-        <nav aria-label="Разделы кабинета" className="flex gap-1 mb-8 border-b border-white/[0.08] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <nav aria-label="Разделы кабинета" className="flex gap-1 mb-8 border-b border-white/[0.1] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <button onClick={() => setTab('app')} className={tabCls(tab === 'app')}>
             <Map className="w-4 h-4 shrink-0" /> Программа
           </button>
@@ -491,14 +491,14 @@ export default function Cabinet() {
 
         <div>
           {paidBanner && (
-            <p className="mb-5 rounded-xl border border-[#F26522]/30 bg-[#F26522]/[.06] px-4 py-3 text-[13.5px] text-[#e5e5e5] flex items-center gap-2.5">
-              <Loader2 className="w-4 h-4 animate-spin text-[#F26522] shrink-0" /> Ждём подтверждения оплаты…
+            <p className="mb-5 rounded-xl border border-[#ff6b00]/45 bg-[#ff6b00]/[.04] px-4 py-3 text-[13.5px] text-white flex items-center gap-2.5">
+              <Loader2 className="w-4 h-4 animate-spin text-[#ff6b00] shrink-0" /> Ждём подтверждения оплаты…
             </p>
           )}
           {sectionPaidNotice && (
-            <div className="mb-5 flex items-center justify-between gap-3 rounded-xl border border-[#F26522]/30 bg-[#F26522]/[.06] px-4 py-3 text-[13.5px] text-[#e5e5e5]">
+            <div className="mb-5 flex items-center justify-between gap-3 rounded-xl border border-[#ff6b00]/45 bg-[#ff6b00]/[.04] px-4 py-3 text-[13.5px] text-white">
               <span>{sectionPaidNotice}</span>
-              <button type="button" onClick={() => setSectionPaidNotice('')} className="shrink-0 text-[13px] text-[#a3a3a3] hover:text-white underline underline-offset-4 cursor-pointer whitespace-nowrap">
+              <button type="button" onClick={() => setSectionPaidNotice('')} className="shrink-0 text-[13px] text-[#ff6b00] hover:text-white underline underline-offset-4 cursor-pointer whitespace-nowrap">
                 Скрыть
               </button>
             </div>
@@ -511,20 +511,20 @@ export default function Cabinet() {
           ) : subscribed ? (
             tab === 'base' ? <BasePanel /> : <AppPanel />
           ) : (
-            <div className="max-w-xl rounded-xl border border-white/[0.08] bg-[#121212] p-6 sm:p-8">
+            <div className="max-w-xl rounded-xl border border-white/[0.1] bg-black p-6 sm:p-8">
               <h1 className="font-heading text-2xl sm:text-3xl font-medium tracking-[-0.02em] text-white">Программа Fracs Parser</h1>
               <p className="mt-2.5 text-[14px] leading-relaxed text-[#a3a3a3]">
                 Скачивание программы для Windows, macOS и Linux, ключ лицензии и раздел «База» открываются после оформления подписки.
               </p>
-              <button onClick={openPlans} className="mt-5 inline-flex min-h-11 items-center gap-2 px-5 rounded-lg bg-[#F26522] hover:bg-[#e05a1a] text-white text-[14px] font-medium transition-colors cursor-pointer whitespace-nowrap">
+              <button onClick={openPlans} className="mt-5 inline-flex min-h-11 items-center gap-2 px-5 rounded-lg bg-[#F26522] hover:bg-[#ff6b00] text-white text-[14px] font-semibold transition-colors cursor-pointer whitespace-nowrap">
                 Оформить подписку
               </button>
             </div>
           )}
         </div>
 
-        <footer className="mt-12 border-t border-white/[0.08] pt-6 flex flex-wrap items-center justify-between gap-3 text-[12.5px] text-[#a3a3a3]">
-          <a href="https://t.me/HelpManage" target="_blank" rel="noreferrer" className="hover:text-white transition-colors">Поддержка: @HelpManage</a>
+        <footer className="mt-12 border-t border-white/[0.1] pt-6 flex flex-wrap items-center justify-between gap-3 text-[12.5px] text-[#a3a3a3]">
+          <a href="https://t.me/HelpManage" target="_blank" rel="noreferrer" className="hover:text-[#ff6b00] transition-colors">Поддержка: @HelpManage</a>
           <div className="flex flex-wrap items-center gap-5">
             <a href="/privacy" className="hover:text-white transition-colors">Политика</a>
             <a href="/terms" className="hover:text-white transition-colors">Соглашение</a>

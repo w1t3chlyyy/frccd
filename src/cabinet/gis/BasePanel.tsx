@@ -53,22 +53,22 @@ function OwnerModal({ card, onClose }: { card: CardRecord; onClose: () => void }
   if (ow.email) rows.push(['E-mail', ow.email]);
   if (ow.source) rows.push(['Источник', ow.source]);
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
-        className="w-full max-w-md rounded-xl border border-white/[0.12] bg-[#121212] p-5 sm:p-6"
+        className="w-full max-w-md rounded-xl border border-white/[0.14] bg-[#070707] p-5 sm:p-6"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-3 border-b border-white/[0.08] pb-3">
+        <div className="flex items-start justify-between gap-3 border-b border-white/[0.1] pb-3">
           <h3 className="flex items-center gap-2 font-heading text-[17px] font-medium text-white">
-            <User className="h-4 w-4 shrink-0 text-[#F26522]" />
+            <User className="h-4 w-4 shrink-0 text-[#ff6b00]" />
             <span>Владелец — {card.data.name || '—'}</span>
           </h3>
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/[0.1] text-[#a3a3a3] transition-colors hover:bg-white/[0.06] hover:text-white cursor-pointer"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/[0.12] text-[#a3a3a3] transition-colors hover:border-[#ff6b00]/60 hover:text-white cursor-pointer"
             aria-label="Закрыть"
           >
             <X className="h-4 w-4" />
@@ -77,14 +77,14 @@ function OwnerModal({ card, onClose }: { card: CardRecord; onClose: () => void }
         <div className="mt-1">
           {rows.length ? (
             rows.map(([k, v]) => (
-              <div key={k} className="flex gap-3 border-b border-white/[0.07] py-2.5 text-[13.5px] last:border-none">
+              <div key={k} className="flex gap-3 border-b border-white/[0.08] py-2.5 text-[13.5px] last:border-none">
                 <span className="w-24 shrink-0 text-[12.5px] text-[#a3a3a3]">{k}</span>
                 {k === 'Телефон' ? (
-                  <a href={`tel:${v.replace(/[^+\d]/g, '')}`} className="break-all tabular-nums text-[#ff9b65] hover:text-white">{v}</a>
+                  <a href={`tel:${v.replace(/[^+\d]/g, '')}`} className="break-all tabular-nums text-[#ff6b00] hover:text-white">{v}</a>
                 ) : k === 'E-mail' && v.includes('@') && v.includes('.') ? (
-                  <a href={`mailto:${v}`} className="break-all text-[#ff9b65] hover:text-white">{v}</a>
+                  <a href={`mailto:${v}`} className="break-all text-[#ff6b00] hover:text-white">{v}</a>
                 ) : (
-                  <span className="break-all text-[#e5e5e5] tabular-nums">{v}</span>
+                  <span className="break-all text-white tabular-nums">{v}</span>
                 )}
               </div>
             ))
@@ -137,14 +137,14 @@ export default function BasePanel() {
   if (cards === null && !error) {
     return (
       <div className="flex items-center gap-2 py-10 text-[14px] text-[#a3a3a3]">
-        <Loader2 className="h-4 w-4 animate-spin" /> Загружаем базу…
+        <Loader2 className="h-4 w-4 animate-spin text-[#ff6b00]" /> Загружаем базу…
       </div>
     );
   }
 
   return (
-    <div className="max-w-5xl">
-      <header className="flex flex-wrap items-end justify-between gap-3 border-b border-white/[0.08] pb-6">
+    <div className="max-w-6xl">
+      <header className="mb-6 flex flex-wrap items-end justify-between gap-3 border-b border-white/[0.1] pb-5">
         <div>
           <h1 className="font-heading text-[28px] font-medium tracking-[-0.02em] text-white sm:text-4xl">База</h1>
           <p className="mt-2 max-w-2xl text-[14px] leading-relaxed text-[#a3a3a3]">
@@ -152,7 +152,7 @@ export default function BasePanel() {
           </p>
         </div>
         {cards !== null && (
-          <span className="text-[13px] tabular-nums text-[#a3a3a3] whitespace-nowrap">
+          <span className="text-[13px] font-medium tabular-nums text-[#ff6b00] whitespace-nowrap">
             {cards.length} {plural(cards.length)}
           </span>
         )}
@@ -162,22 +162,22 @@ export default function BasePanel() {
 
       {cards !== null && (
         cards.length === 0 ? (
-          <div className="mt-6 rounded-xl border border-white/[0.08] bg-[#121212] p-8 text-center text-[14px] leading-relaxed text-[#a3a3a3]">
+          <div className="rounded-xl border border-white/[0.1] bg-black p-8 text-center text-[14px] leading-relaxed text-[#a3a3a3]">
             База пока пуста. Сохраняйте карточки кнопкой «В базу» в программе — они сразу появятся здесь.
           </div>
         ) : (
-          <div className="mt-6 grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-2">
             {cards.map((c) => {
               const d = c.data || {};
               const ow = d.owner || {};
               const ct = d.contacts || {};
               const hasOwner = Boolean(ow.name || ow.phone || ow.email || ow.inn);
               return (
-                <article key={c.id} className="flex flex-col gap-2.5 rounded-xl border border-white/[0.08] bg-[#121212] p-5">
+                <article key={c.id} className="flex flex-col gap-2.5 rounded-xl border border-white/[0.1] bg-black p-5">
                   <div>
-                    <h2 className="text-[15px] font-semibold leading-snug text-white">{d.name || '—'}</h2>
+                    <h2 className="text-[15.5px] font-semibold leading-snug text-white">{d.name || '—'}</h2>
                     {d.rubrics?.length ? (
-                      <p className="mt-1 text-[12.5px] text-[#a3a3a3]">{d.rubrics.join(' · ')}</p>
+                      <p className="mt-1 text-[12.5px] font-medium text-[#ff6b00]">{d.rubrics.join(' · ')}</p>
                     ) : null}
                   </div>
                   {d.address || d.city ? (
@@ -196,9 +196,9 @@ export default function BasePanel() {
                     <button
                       type="button"
                       onClick={() => setOwnerCard(c)}
-                      className="mt-0.5 inline-flex min-h-9 cursor-pointer items-center gap-1.5 self-start rounded-lg border border-white/[0.12] px-3 text-[12.5px] font-medium text-[#f0f0f0] transition-colors hover:border-white/30 hover:bg-white/[0.05] whitespace-nowrap"
+                      className="mt-0.5 inline-flex min-h-9 cursor-pointer items-center gap-1.5 self-start rounded-lg border border-[#ff6b00]/45 px-3 text-[12.5px] font-medium text-[#ff6b00] transition-colors hover:bg-[#ff6b00]/10 hover:text-white whitespace-nowrap"
                     >
-                      <User className="h-3.5 w-3.5 text-[#F26522]" /> Владелец{ow.name ? ` · ${ow.name}` : ''}
+                      <User className="h-3.5 w-3.5" /> Владелец{ow.name ? ` · ${ow.name}` : ''}
                     </button>
                   )}
                   <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-white/[0.08] pt-3">
@@ -207,9 +207,9 @@ export default function BasePanel() {
                         href={safeHref(d.url)}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-white/[0.12] px-3 text-[12.5px] font-medium text-[#e5e5e5] no-underline transition-colors hover:border-[#F26522]/60 hover:text-white whitespace-nowrap"
+                        className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-white/[0.12] px-3 text-[12.5px] font-medium text-white no-underline transition-colors hover:border-[#ff6b00] whitespace-nowrap"
                       >
-                        <Building2 className="h-3.5 w-3.5 text-[#F26522]" /> 2ГИС
+                        <Building2 className="h-3.5 w-3.5 text-[#ff6b00]" /> 2ГИС
                       </a>
                     )}
                     {safeHref(d.ymaps) && (
@@ -217,9 +217,9 @@ export default function BasePanel() {
                         href={safeHref(d.ymaps)}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-white/[0.12] px-3 text-[12.5px] font-medium text-[#e5e5e5] no-underline transition-colors hover:border-[#F26522]/60 hover:text-white whitespace-nowrap"
+                        className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-white/[0.12] px-3 text-[12.5px] font-medium text-white no-underline transition-colors hover:border-[#ff6b00] whitespace-nowrap"
                       >
-                        <ExternalLink className="h-3.5 w-3.5 text-[#F26522]" /> Яндекс
+                        <ExternalLink className="h-3.5 w-3.5 text-[#ff6b00]" /> Яндекс
                       </a>
                     )}
                     {confirmDeleteId === c.id ? (
@@ -227,14 +227,14 @@ export default function BasePanel() {
                         <button
                           type="button"
                           onClick={() => del(c.id)}
-                          className="inline-flex min-h-9 cursor-pointer items-center rounded-lg border border-[#f08a80]/50 bg-[#f08a80]/15 px-3 text-[12.5px] font-medium text-[#ffd4cf] transition-colors hover:bg-[#f08a80]/25 whitespace-nowrap"
+                          className="inline-flex min-h-9 cursor-pointer items-center rounded-lg border border-[#f08a80]/60 bg-[#f08a80]/10 px-3 text-[12.5px] font-medium text-[#ffd4cf] transition-colors hover:bg-[#f08a80]/20 whitespace-nowrap"
                         >
                           Удалить
                         </button>
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteId(null)}
-                          className="inline-flex min-h-9 cursor-pointer items-center rounded-lg border border-white/[0.12] px-3 text-[12.5px] text-[#c4c4c4] transition-colors hover:bg-white/[0.06] whitespace-nowrap"
+                          className="inline-flex min-h-9 cursor-pointer items-center rounded-lg border border-white/[0.12] px-3 text-[12.5px] text-[#c4c4c4] transition-colors hover:border-white/30 whitespace-nowrap"
                         >
                           Отмена
                         </button>
@@ -243,7 +243,7 @@ export default function BasePanel() {
                       <button
                         type="button"
                         onClick={() => setConfirmDeleteId(c.id)}
-                        className="ml-auto inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-[12.5px] text-[#a3a3a3] transition-colors hover:bg-[#f08a80]/10 hover:text-[#f08a80] whitespace-nowrap"
+                        className="ml-auto inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-[12.5px] text-[#a3a3a3] transition-colors hover:text-[#f08a80] whitespace-nowrap"
                       >
                         <Trash2 className="h-3.5 w-3.5" /> Удалить
                       </button>

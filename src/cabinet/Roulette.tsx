@@ -35,7 +35,7 @@ function fmtCountdown(ms: number) {
 const fmtDate = (iso?: string) => (iso ? new Date(iso).toLocaleDateString('ru-RU') : '—');
 
 const STATUS: Record<RoulettePrize['status'], { label: string; cls: string }> = {
-  active: { label: 'Активен', cls: 'text-[#ff9b65]' },
+  active: { label: 'Активен', cls: 'text-[#ff6b00]' },
   queued: { label: 'В очереди', cls: 'text-[#f0bf75]' },
   activated: { label: 'Начислено', cls: 'text-[#8fd1a8]' },
   used: { label: 'Использован', cls: 'text-[#a3a3a3]' },
@@ -109,11 +109,11 @@ export default function Roulette({ onSubscriptionChanged, onUsePromo }: { onSubs
   const prizes = state?.prizes ?? [];
 
   return (
-    <div className="max-w-4xl">
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/[0.08] pb-6">
+    <div className="max-w-6xl">
+      <header className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-white/[0.1] pb-5">
         <div className="min-w-0">
           <h1 className="font-heading text-[28px] sm:text-4xl font-medium tracking-[-0.02em] text-white">Бонусы</h1>
-          <p className="mt-2 max-w-[460px] text-[14px] leading-relaxed text-[#a3a3a3]">
+          <p className="mt-2 max-w-xl text-[14px] leading-relaxed text-[#a3a3a3]">
             Одна попытка раз в 24 часа. Соберите три одинаковых символа — получите бонус к подписке или промокод.
           </p>
         </div>
@@ -121,21 +121,21 @@ export default function Roulette({ onSubscriptionChanged, onUsePromo }: { onSubs
           type="button"
           onClick={spin}
           disabled={spinning || !state || locked}
-          className="inline-flex min-h-11 items-center justify-center gap-2 px-5 rounded-lg bg-[#F26522] hover:bg-[#e05a1a] disabled:opacity-50 disabled:hover:bg-[#F26522] text-white text-[14px] font-medium transition-colors cursor-pointer disabled:cursor-not-allowed tabular-nums whitespace-nowrap max-sm:w-full"
+          className="inline-flex min-h-11 items-center justify-center gap-2 px-5 rounded-lg bg-[#F26522] hover:bg-[#ff6b00] disabled:opacity-50 disabled:hover:bg-[#F26522] text-white text-[14px] font-semibold transition-colors cursor-pointer disabled:cursor-not-allowed tabular-nums whitespace-nowrap max-sm:w-full"
         >
           {spinning || !state ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
           {locked && !spinning ? `Через ${fmtCountdown(leftMs)}` : spinning ? 'Крутим…' : 'Крутить рулетку'}
         </button>
-      </div>
+      </header>
 
-      {/* Барабаны */}
-      <div className="mt-6 grid grid-cols-3 rounded-xl border border-white/[0.08] bg-[#121212] overflow-hidden">
+      {/* Барабаны — чистый чёрный и тонкая обводка */}
+      <div className="grid grid-cols-3 rounded-xl border border-white/[0.1] bg-black overflow-hidden max-w-4xl">
         {reels.map((reel, i) => {
           const n = reel.strip.length;
           return (
             <div
               key={i}
-              className={`relative aspect-square overflow-hidden ${i > 0 ? 'border-l border-white/[0.08]' : ''}`}
+              className={`relative aspect-square overflow-hidden ${i > 0 ? 'border-l border-white/[0.1]' : ''}`}
               style={{ WebkitMaskImage: 'linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent)', maskImage: 'linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent)' }}
             >
               <div
@@ -160,19 +160,19 @@ export default function Roulette({ onSubscriptionChanged, onUsePromo }: { onSubs
       {error && <p role="alert" className="mt-4 text-[13.5px] text-[#f08a80]">{error}</p>}
 
       {result && !spinning && (
-        <div className={`mt-5 rounded-xl border p-4 sm:p-5 ${result.win ? 'border-[#F26522]/40 bg-[#F26522]/[.06]' : 'border-white/[0.08] bg-[#121212]'}`}>
+        <div className={`mt-5 max-w-4xl rounded-xl border p-4 sm:p-5 ${result.win ? 'border-[#ff6b00]/55 bg-[#ff6b00]/[.04]' : 'border-white/[0.1] bg-black'}`}>
           {result.win && result.prize ? (
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="text-[15px] font-semibold text-white">Три в ряд · {result.prize.title}</p>
-                <p className="mt-1 text-[13px] text-[#c4c4c4]">
+                <p className="text-[15px] font-semibold text-white">Три в ряд · <span className="text-[#ff6b00]">{result.prize.title}</span></p>
+                <p className="mt-1 text-[13px] text-[#d4d4d4]">
                   {result.prize.kind === 'tariff'
                     ? 'Дни начислены: при активной подписке они включатся после её окончания.'
                     : <>Промокод <span className="font-mono text-white">{result.prize.code}</span> действует до <span className="tabular-nums">{fmtDate(result.prize.expiresAt)}</span> — один раз при оплате.</>}
                 </p>
               </div>
               {result.prize.kind === 'discount' && result.prize.code && (
-                <button type="button" onClick={() => onUsePromo(result.prize!.code!)} className="min-h-10 px-4 rounded-lg bg-[#F26522] hover:bg-[#e05a1a] text-white text-[13px] font-medium transition-colors cursor-pointer whitespace-nowrap">
+                <button type="button" onClick={() => onUsePromo(result.prize!.code!)} className="min-h-10 px-4 rounded-lg bg-[#F26522] hover:bg-[#ff6b00] text-white text-[13px] font-semibold transition-colors cursor-pointer whitespace-nowrap">
                   Применить к подписке
                 </button>
               )}
@@ -184,7 +184,7 @@ export default function Roulette({ onSubscriptionChanged, onUsePromo }: { onSubs
       )}
 
       {/* Мои бонусы */}
-      <div className="mt-8 border-t border-white/[0.08] pt-6">
+      <div className="mt-8 max-w-4xl border-t border-white/[0.1] pt-6">
         <div className="flex items-baseline justify-between gap-3">
           <div>
             <h2 className="text-[16px] font-semibold text-white">Мои бонусы</h2>
@@ -203,17 +203,17 @@ export default function Roulette({ onSubscriptionChanged, onUsePromo }: { onSubs
                   <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[12.5px] tabular-nums text-[#a3a3a3]">
                     <span>{p.kind === 'discount' ? `до ${fmtDate(p.expiresAt)}` : `получено ${fmtDate(p.createdAt)}`}</span>
                     <span aria-hidden="true">·</span>
-                    <span className={STATUS[p.status].cls}>{STATUS[p.status].label}</span>
+                    <span className={`font-medium ${STATUS[p.status].cls}`}>{STATUS[p.status].label}</span>
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
                   {p.kind === 'discount' && p.code && (
-                    <button type="button" onClick={() => copy(p.code!)} title="Скопировать код" className="inline-flex min-h-9 items-center gap-1.5 px-3 rounded-lg border border-white/[0.14] hover:border-white/35 font-mono text-[12px] text-[#e5e5e5] transition-colors cursor-pointer">
-                      {copied === p.code ? <Check className="w-3.5 h-3.5 text-[#F26522]" /> : <Copy className="w-3.5 h-3.5" />} {p.code}
+                    <button type="button" onClick={() => copy(p.code!)} title="Скопировать код" className="inline-flex min-h-9 items-center gap-1.5 px-3 rounded-lg border border-white/[0.14] hover:border-[#ff6b00] font-mono text-[12px] text-white transition-colors cursor-pointer">
+                      {copied === p.code ? <Check className="w-3.5 h-3.5 text-[#ff6b00]" /> : <Copy className="w-3.5 h-3.5 text-[#ff6b00]" />} {p.code}
                     </button>
                   )}
                   {p.kind === 'discount' && p.status === 'active' && p.code && (
-                    <button type="button" onClick={() => onUsePromo(p.code!)} className="min-h-9 px-3 rounded-lg bg-[#F26522] hover:bg-[#e05a1a] text-white text-[12.5px] font-medium transition-colors cursor-pointer whitespace-nowrap">Применить</button>
+                    <button type="button" onClick={() => onUsePromo(p.code!)} className="min-h-9 px-3 rounded-lg bg-[#F26522] hover:bg-[#ff6b00] text-white text-[12.5px] font-semibold transition-colors cursor-pointer whitespace-nowrap">Применить</button>
                   )}
                 </div>
               </li>

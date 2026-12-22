@@ -106,9 +106,9 @@ export default function PlansModal({ config, onClose, onActivated, initialPromo 
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div onClick={onClose} className="absolute inset-0 bg-black/75" />
-      <div role="dialog" aria-modal="true" aria-label="Подписка" className="relative z-10 bg-[#111111] border border-white/[0.12] rounded-xl w-full max-w-lg sm:max-w-2xl lg:max-w-5xl max-h-[calc(100dvh-2rem)] overflow-y-auto p-6 sm:p-8 shadow-2xl">
-        <button type="button" onClick={onClose} aria-label="Закрыть" className="absolute top-4 right-4 w-9 h-9 rounded-lg border border-white/[0.1] hover:bg-white/[0.06] text-[#a3a3a3] hover:text-white flex items-center justify-center cursor-pointer transition-colors">
+      <div onClick={onClose} className="absolute inset-0 bg-black/80" />
+      <div role="dialog" aria-modal="true" aria-label="Подписка" className="relative z-10 bg-[#070707] border border-white/[0.14] rounded-xl w-full max-w-lg sm:max-w-2xl lg:max-w-5xl max-h-[calc(100dvh-2rem)] overflow-y-auto p-6 sm:p-8 shadow-2xl">
+        <button type="button" onClick={onClose} aria-label="Закрыть" className="absolute top-4 right-4 w-9 h-9 rounded-lg border border-white/[0.12] hover:border-[#ff6b00] text-[#a3a3a3] hover:text-white flex items-center justify-center cursor-pointer transition-colors">
           <X className="w-4 h-4" />
         </button>
 
@@ -121,7 +121,7 @@ export default function PlansModal({ config, onClose, onActivated, initialPromo 
                 'Фильтры, шаблоны Telegram, выгрузка HTML / CSV / XLSX / JSON, Яндекс Карты',
                 'Контакты и выгрузки по Telegram-поискам в кабинете',
               ].map((t) => (
-                <li key={t} className="flex items-start gap-2"><CheckCircle2 className="w-4 h-4 text-[#F26522] shrink-0 mt-0.5" />{t}</li>
+                <li key={t} className="flex items-start gap-2"><CheckCircle2 className="w-4 h-4 text-[#ff6b00] shrink-0 mt-0.5" />{t}</li>
               ))}
             </ul>
 
@@ -133,24 +133,24 @@ export default function PlansModal({ config, onClose, onActivated, initialPromo 
                     type="button"
                     key={p.id}
                     onClick={() => { setSelectedPlanId(p.id); setError(''); setInvoiceUrl(''); }}
-                    className="flex flex-col justify-between gap-4 p-5 rounded-xl border border-white/[0.1] bg-[#161616] hover:border-[#F26522] text-left transition-colors cursor-pointer"
+                    className="flex flex-col justify-between gap-4 p-5 rounded-xl border border-white/[0.12] bg-black hover:border-[#ff6b00] text-left transition-colors cursor-pointer"
                   >
                     <div>
                       <p className="text-[16px] font-semibold text-white">{p.title}</p>
-                      {p.badge && <p className="text-[12.5px] text-[#ff9b65] mt-0.5">{p.badge}</p>}
+                      {p.badge && <p className="text-[12.5px] font-medium text-[#ff6b00] mt-0.5">{p.badge}</p>}
                       {p.description && <p className="text-[13px] text-[#a3a3a3] mt-1.5 leading-relaxed">{p.description}</p>}
                       {['start', 'pro', 'ultra'].includes(p.id) && <p className="text-[12.5px] text-[#d4d4d4] mt-2">{p.id === 'ultra' ? 'Парсинг без интервала' : `Интервал парсинга: ${p.id === 'pro' ? '3 часа' : '6 часов'}`}</p>}
                       {extras.length > 0 && (
                         <ul className="mt-2.5 space-y-1">
                           {extras.map((f) => (
-                            <li key={f} className="flex items-start gap-1.5 text-[12.5px] text-[#d4d4d4]"><CheckCircle2 className="w-3.5 h-3.5 text-[#F26522] shrink-0 mt-0.5" />{FEATURE_LABELS[f]}</li>
+                            <li key={f} className="flex items-start gap-1.5 text-[12.5px] text-[#d4d4d4]"><CheckCircle2 className="w-3.5 h-3.5 text-[#ff6b00] shrink-0 mt-0.5" />{FEATURE_LABELS[f]}</li>
                           ))}
                         </ul>
                       )}
                     </div>
-                    <div className="flex items-center justify-between gap-2 border-t border-white/[0.08] pt-3">
+                    <div className="flex items-center justify-between gap-2 border-t border-white/[0.1] pt-3">
                       <span className="font-heading text-xl font-medium text-white tabular-nums">{p.priceRub.toLocaleString('ru-RU')} ₽</span>
-                      <span className="text-[13px] font-medium text-[#ff9b65]">Выбрать →</span>
+                      <span className="text-[13px] font-semibold text-[#ff6b00]">Выбрать →</span>
                     </div>
                   </button>
                 );
@@ -167,12 +167,12 @@ export default function PlansModal({ config, onClose, onActivated, initialPromo 
               <ArrowLeft className="w-4 h-4" /> К выбору тарифа
             </button>
 
-            <div className="flex flex-wrap items-baseline justify-between gap-3 border-b border-white/[0.08] pb-4">
+            <div className="flex flex-wrap items-baseline justify-between gap-3 border-b border-white/[0.1] pb-4">
               <div>
                 <h3 className="font-heading text-xl font-medium text-white">Оплата тарифа «{selectedPlan.title}»</h3>
                 <p className="text-[13px] text-[#a3a3a3] mt-1 tabular-nums">Доступ на {selectedPlan.days} дн. · выберите способ оплаты</p>
               </div>
-              <span className="font-heading text-2xl font-medium text-[#ff9b65] tabular-nums">
+              <span className="font-heading text-2xl font-medium text-[#ff6b00] tabular-nums">
                 {promoDiscount > 0 ? (
                   <>
                     <span className="line-through text-[#a3a3a3] text-base font-normal mr-2">{selectedPlan.priceRub.toLocaleString('ru-RU')} ₽</span>
@@ -193,25 +193,25 @@ export default function PlansModal({ config, onClose, onActivated, initialPromo 
                     onChange={(e) => { setPromoInput(e.target.value.toUpperCase()); setPromoMsg(''); }}
                     placeholder="Например: PROMO2026"
                     disabled={promoBusy}
-                    className="w-full min-h-10 px-3 rounded-lg bg-[#0a0a0a] border border-white/[0.14] text-[14px] text-white placeholder:text-[#6e6e6e] focus:border-[#F26522] outline-none uppercase tracking-wide"
+                    className="w-full min-h-10 px-3 rounded-lg bg-black border border-white/[0.14] text-[14px] text-white placeholder:text-[#6e6e6e] focus:border-[#ff6b00] outline-none uppercase tracking-wide"
                   />
                 </div>
                 <button
                   type="button"
                   onClick={applyPromo}
                   disabled={promoBusy || !promoInput.trim()}
-                  className="min-h-10 px-4 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-[13.5px] font-medium text-[#f0f0f0] border border-white/[0.14] transition-colors cursor-pointer disabled:opacity-50"
+                  className="min-h-10 px-4 rounded-lg bg-transparent hover:border-[#ff6b00] text-[13.5px] font-medium text-white border border-white/[0.14] transition-colors cursor-pointer disabled:opacity-50"
                 >
                   {promoBusy ? 'Проверка…' : promoDiscount > 0 ? 'Изменить' : 'Применить'}
                 </button>
                 {promoMsg && (
-                  <span className={`text-[12.5px] ${promoDiscount > 0 ? 'text-[#8fd1a8]' : 'text-[#ff9b65]'}`}>{promoMsg}</span>
+                  <span className={`text-[12.5px] ${promoDiscount > 0 ? 'text-[#8fd1a8]' : 'text-[#ff6b00]'}`}>{promoMsg}</span>
                 )}
               </div>
             )}
 
             {invoiceUrl ? (
-              <div className="rounded-xl border border-[#F26522]/40 bg-[#F26522]/[.06] p-5 space-y-4">
+              <div className="rounded-xl border border-[#ff6b00]/55 bg-[#ff6b00]/[.04] p-5 space-y-4">
                 <p className="text-[14px] text-white">
                   Счёт на оплату через <strong>{invoiceProvider}</strong> сформирован. Нажмите кнопку ниже, чтобы завершить оплату:
                 </p>
@@ -219,12 +219,12 @@ export default function PlansModal({ config, onClose, onActivated, initialPromo 
                   href={invoiceUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex min-h-11 items-center justify-center gap-2.5 w-full sm:w-auto px-6 rounded-lg bg-[#F26522] hover:bg-[#e05a1a] text-white text-[14px] font-medium transition-colors"
+                  className="inline-flex min-h-11 items-center justify-center gap-2.5 w-full sm:w-auto px-6 rounded-lg bg-[#F26522] hover:bg-[#ff6b00] text-white text-[14px] font-semibold transition-colors"
                 >
                   Перейти к оплате в {invoiceProvider} <ExternalLink className="w-4 h-4" />
                 </a>
                 <p className="text-[13px] text-[#d4d4d4] flex items-center gap-2">
-                  <Loader2 className="w-4 h-4 animate-spin text-[#F26522]" /> Ждём подтверждения оплаты — подписка активируется автоматически.
+                  <Loader2 className="w-4 h-4 animate-spin text-[#ff6b00]" /> Ждём подтверждения оплаты — подписка активируется автоматически.
                 </p>
               </div>
             ) : (
@@ -233,34 +233,34 @@ export default function PlansModal({ config, onClose, onActivated, initialPromo 
                   type="button"
                   onClick={() => payWith('cryptobot')}
                   disabled={!!busy}
-                  className="flex flex-col justify-between gap-3 p-5 rounded-xl border border-white/[0.1] bg-[#161616] hover:border-[#F26522] text-left transition-colors cursor-pointer disabled:opacity-60"
+                  className="flex flex-col justify-between gap-3 p-5 rounded-xl border border-white/[0.12] bg-black hover:border-[#ff6b00] text-left transition-colors cursor-pointer disabled:opacity-60"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <Send className="w-4.5 h-4.5 text-[#F26522]" />
-                    {busy === 'cryptobot' && <Loader2 className="w-4 h-4 animate-spin text-[#F26522]" />}
+                    <Send className="w-4.5 h-4.5 text-[#ff6b00]" />
+                    {busy === 'cryptobot' && <Loader2 className="w-4 h-4 animate-spin text-[#ff6b00]" />}
                   </div>
                   <div>
                     <p className="font-semibold text-white">CryptoBot</p>
                     <p className="text-[12.5px] leading-relaxed text-[#a3a3a3] mt-1">USDT, TON, BTC, ETH и другие монеты через @CryptoBot</p>
                   </div>
-                  <span className="text-[13px] font-medium text-[#ff9b65]">Оплатить →</span>
+                  <span className="text-[13px] font-semibold text-[#ff6b00]">Оплатить →</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => payWith('xrocket')}
                   disabled={!!busy}
-                  className="flex flex-col justify-between gap-3 p-5 rounded-xl border border-white/[0.1] bg-[#161616] hover:border-[#F26522] text-left transition-colors cursor-pointer disabled:opacity-60"
+                  className="flex flex-col justify-between gap-3 p-5 rounded-xl border border-white/[0.12] bg-black hover:border-[#ff6b00] text-left transition-colors cursor-pointer disabled:opacity-60"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <Rocket className="w-4.5 h-4.5 text-[#F26522]" />
-                    {busy === 'xrocket' && <Loader2 className="w-4 h-4 animate-spin text-[#F26522]" />}
+                    <Rocket className="w-4.5 h-4.5 text-[#ff6b00]" />
+                    {busy === 'xrocket' && <Loader2 className="w-4 h-4 animate-spin text-[#ff6b00]" />}
                   </div>
                   <div>
                     <p className="font-semibold text-white">xRocket</p>
                     <p className="text-[12.5px] leading-relaxed text-[#a3a3a3] mt-1">Мгновенная оплата в USDT через @xRocket</p>
                   </div>
-                  <span className="text-[13px] font-medium text-[#ff9b65]">Оплатить →</span>
+                  <span className="text-[13px] font-semibold text-[#ff6b00]">Оплатить →</span>
                 </button>
 
                 <a
@@ -268,17 +268,17 @@ export default function PlansModal({ config, onClose, onActivated, initialPromo 
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => { api.requestPlan(selectedPlan.id).catch(() => {}); }}
-                  className="flex flex-col justify-between gap-3 p-5 rounded-xl border border-white/[0.1] bg-[#161616] hover:border-[#F26522] text-left transition-colors"
+                  className="flex flex-col justify-between gap-3 p-5 rounded-xl border border-white/[0.12] bg-black hover:border-[#ff6b00] text-left transition-colors"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <CreditCard className="w-4.5 h-4.5 text-[#F26522]" />
+                    <CreditCard className="w-4.5 h-4.5 text-[#ff6b00]" />
                     <ExternalLink className="w-4 h-4 text-[#a3a3a3]" />
                   </div>
                   <div>
                     <p className="font-semibold text-white">Реквизиты</p>
                     <p className="text-[12.5px] leading-relaxed text-[#a3a3a3] mt-1">Оплата переводом через поддержку @{supportUser} в Telegram</p>
                   </div>
-                  <span className="text-[13px] font-medium text-[#ff9b65]">Написать в @{supportUser} →</span>
+                  <span className="text-[13px] font-semibold text-[#ff6b00]">Написать в @{supportUser} →</span>
                 </a>
               </div>
             )}

@@ -123,20 +123,27 @@ export default function Publication({ config }: { config: AppConfig }) {
 
   return (
     <div className="mx-auto max-w-6xl pb-6 text-white">
-      <header className="mb-6 border-b border-white/[0.08] pb-6">
-        <h1 className="font-heading text-[28px] font-medium leading-tight tracking-[-0.02em] sm:text-4xl">Публикация сайтов</h1>
-        <p className="mt-2 text-[14px] leading-relaxed text-[#a3a3a3]">
-          Загрузите архив со статическим сайтом и выберите адрес на .fracs.pro.
-        </p>
+      <header className="mb-6 flex flex-wrap items-end justify-between gap-3 border-b border-white/[0.1] pb-5">
+        <div>
+          <h1 className="font-heading text-[28px] font-medium leading-tight tracking-[-0.02em] sm:text-4xl">Публикация сайтов</h1>
+          <p className="mt-2 text-[14px] leading-relaxed text-[#a3a3a3]">
+            Загрузите архив со статическим сайтом и выберите адрес на .fracs.pro.
+          </p>
+        </div>
+        {status && (
+          <span className="shrink-0 text-[13px] font-medium tabular-nums text-[#ff6b00]">
+            {status.freeUltra ? 'Ultra · безлимит до 10/мес.' : `Доступно: ${status.credits}`}
+          </span>
+        )}
       </header>
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_316px]">
         <div className="min-w-0 space-y-5">
           {publishedSite && (
-            <section role="status" className="rounded-xl border border-[#F26522]/40 bg-[#F26522]/[.07] p-5 sm:p-6">
+            <section role="status" className="rounded-xl border border-[#ff6b00]/55 bg-[#ff6b00]/[.04] p-5 sm:p-6">
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="min-w-0">
-                  <p className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#ff9b65]">
+                  <p className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#ff6b00]">
                     <Check size={15} /> Сайт опубликован
                   </p>
                   <h2 className="mt-1.5 break-all text-[20px] font-semibold tracking-tight text-white">
@@ -152,22 +159,22 @@ export default function Publication({ config }: { config: AppConfig }) {
                     href={publishedSite.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#F26522] px-4 text-[13.5px] font-medium text-white hover:bg-[#e05a1a] whitespace-nowrap"
+                    className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#F26522] px-4 text-[13.5px] font-semibold text-white hover:bg-[#ff6b00] whitespace-nowrap"
                   >
                     Открыть сайт <ExternalLink size={15} />
                   </a>
                   <button
                     type="button"
                     onClick={() => void copyUrl(publishedSite.url)}
-                    className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-white/[0.16] bg-[#0a0a0a] px-4 text-[13.5px] font-medium text-white hover:bg-white/[0.06] cursor-pointer whitespace-nowrap"
+                    className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-white/[0.16] bg-black px-4 text-[13.5px] font-medium text-white hover:border-[#ff6b00] cursor-pointer whitespace-nowrap"
                   >
                     {copiedUrl === publishedSite.url ? (
                       <>
-                        <Check size={15} className="text-[#F26522]" /> Скопировано
+                        <Check size={15} className="text-[#ff6b00]" /> Скопировано
                       </>
                     ) : (
                       <>
-                        <Copy size={15} /> Копировать ссылку
+                        <Copy size={15} className="text-[#ff6b00]" /> Копировать ссылку
                       </>
                     )}
                   </button>
@@ -176,18 +183,18 @@ export default function Publication({ config }: { config: AppConfig }) {
             </section>
           )}
 
-          <section className="rounded-xl border border-white/[0.08] bg-[#121212] p-5 sm:p-6" aria-labelledby="new-site-heading">
+          <section className="rounded-xl border border-white/[0.1] bg-black p-5 sm:p-6" aria-labelledby="new-site-heading">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <h2 id="new-site-heading" className="text-[18px] font-semibold tracking-tight text-white">Новая публикация</h2>
+                <h2 id="new-site-heading" className="font-heading text-[18px] font-medium text-white">Новая публикация</h2>
                 <p className="mt-1 text-[13.5px] text-[#a3a3a3]">Укажите адрес и загрузите ZIP-архив с index.html.</p>
               </div>
-              <Globe2 className="mt-1 hidden text-[#a3a3a3] sm:block" size={20} />
+              <Globe2 className="mt-1 hidden text-[#ff6b00] sm:block" size={20} />
             </div>
 
-            <div className="mt-5 border-t border-white/[0.08] pt-5">
-              <label htmlFor="site-slug" className="text-[13.5px] font-medium text-[#f0f0f0]">Адрес сайта</label>
-              <div className="mt-2 flex min-h-11 overflow-hidden rounded-lg border border-white/[0.12] bg-[#0a0a0a] focus-within:border-[#F26522]">
+            <div className="mt-5 border-t border-white/[0.1] pt-5">
+              <label htmlFor="site-slug" className="text-[13.5px] font-medium text-white">Адрес сайта</label>
+              <div className="mt-2 flex min-h-11 overflow-hidden rounded-lg border border-white/[0.14] bg-black focus-within:border-[#ff6b00]">
                 <input
                   id="site-slug"
                   value={slug}
@@ -197,22 +204,22 @@ export default function Publication({ config }: { config: AppConfig }) {
                   spellCheck={false}
                   className="min-w-0 flex-1 bg-transparent px-3.5 text-[14px] text-white outline-none placeholder:text-[#6e6e6e]"
                 />
-                <span className="flex shrink-0 items-center border-l border-white/[0.08] px-3 text-[13.5px] text-[#a3a3a3]">.fracs.pro</span>
+                <span className="flex shrink-0 items-center border-l border-white/[0.1] px-3 text-[13.5px] text-[#a3a3a3]">.fracs.pro</span>
               </div>
               <p className="mt-1.5 text-[12.5px] text-[#a3a3a3]">Только латинские буквы, цифры и дефисы.</p>
             </div>
 
-            <div className="mt-5 border-t border-white/[0.08] pt-5">
-              <h3 className="text-[13.5px] font-medium text-[#f0f0f0]">Файлы сайта</h3>
+            <div className="mt-5 border-t border-white/[0.1] pt-5">
+              <h3 className="text-[13.5px] font-medium text-white">Файлы сайта</h3>
               <label
-                className={`mt-2 flex min-h-34 cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed border-white/[0.18] bg-[#0a0a0a] px-4 py-5 text-center transition hover:border-[#F26522]/60 focus-within:outline focus-within:outline-2 focus-within:outline-[#F26522] ${busy ? 'pointer-events-none opacity-60' : ''}`}
+                className={`mt-2 flex min-h-34 cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed border-white/[0.2] bg-black px-4 py-5 text-center transition hover:border-[#ff6b00] focus-within:outline focus-within:outline-2 focus-within:outline-[#ff6b00] ${busy ? 'pointer-events-none opacity-60' : ''}`}
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={(e) => {
                   e.preventDefault();
                   if (!busy) void checkArchive(e.dataTransfer.files?.[0]);
                 }}
               >
-                <span className="text-[#F26522]">
+                <span className="text-[#ff6b00]">
                   {busy ? <Loader2 size={20} className="animate-spin" /> : <UploadCloud size={22} />}
                 </span>
                 <span className="mt-2.5 break-all text-[14px] font-medium text-white">
@@ -231,30 +238,30 @@ export default function Publication({ config }: { config: AppConfig }) {
                 />
               </label>
               <p className="mt-2 text-[12.5px] text-[#a3a3a3]">
-                Файл <code className="font-mono text-[#e5e5e5]">index.html</code> должен быть в корне архива или внутри одной общей папки.
+                Файл <code className="font-mono text-white">index.html</code> должен быть в корне архива или внутри одной общей папки.
               </p>
               {error && <p role="alert" className="mt-3 text-[13.5px] text-[#f08a80]">{error}</p>}
               {message && (
-                <p role="status" className="mt-3 flex items-start gap-2 text-[13.5px] text-[#e5e5e5]">
-                  <Check size={16} className="mt-0.5 shrink-0 text-[#F26522]" />
+                <p role="status" className="mt-3 flex items-start gap-2 text-[13.5px] text-white">
+                  <Check size={16} className="mt-0.5 shrink-0 text-[#ff6b00]" />
                   {message}
                 </p>
               )}
             </div>
 
-            <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-white/[0.08] pt-5">
+            <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-white/[0.1] pt-5">
               <button
                 type="button"
                 disabled={busy || !slug || !archive}
                 onClick={() => void publishSite()}
-                className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#F26522] px-5 text-[13.5px] font-medium text-white hover:bg-[#e05a1a] disabled:bg-[#2a2a2a] disabled:text-[#8f8f8f] cursor-pointer whitespace-nowrap"
+                className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#F26522] px-5 text-[13.5px] font-semibold text-white hover:bg-[#ff6b00] disabled:bg-transparent disabled:border disabled:border-white/[0.14] disabled:text-[#7a7a7a] cursor-pointer whitespace-nowrap"
               >
                 Опубликовать сайт <ArrowUpRight size={15} />
               </button>
             </div>
           </section>
 
-          <section className="rounded-xl border border-white/[0.08] bg-[#121212] p-5 sm:p-6">
+          <section className="rounded-xl border border-white/[0.1] bg-black p-5 sm:p-6">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <h2 className="text-[16px] font-semibold text-white">Мои сайты</h2>
@@ -262,10 +269,10 @@ export default function Publication({ config }: { config: AppConfig }) {
                   {status?.sites?.length ? `Активных сайтов: ${status.sites.length}` : 'Здесь появятся опубликованные сайты.'}
                 </p>
               </div>
-              <FileArchive size={18} className="text-[#a3a3a3]" />
+              <FileArchive size={18} className="text-[#ff6b00]" />
             </div>
             {status?.sites?.length ? (
-              <div className="mt-4 divide-y divide-white/[0.08] border-t border-white/[0.08]">
+              <div className="mt-4 divide-y divide-white/[0.08] border-t border-white/[0.1]">
                 {status.sites.map((site) => {
                   const url = siteUrlOf(site);
                   return (
@@ -281,15 +288,15 @@ export default function Publication({ config }: { config: AppConfig }) {
                           type="button"
                           onClick={() => void copyUrl(url)}
                           aria-label={`Скопировать ссылку ${site.slug}.fracs.pro`}
-                          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-white/[0.14] px-3 text-[12.5px] text-[#e5e5e5] hover:bg-white/[0.05] cursor-pointer whitespace-nowrap"
+                          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-white/[0.14] px-3 text-[12.5px] text-white hover:border-[#ff6b00] cursor-pointer whitespace-nowrap"
                         >
                           {copiedUrl === url ? (
                             <>
-                              <Check size={14} className="text-[#F26522]" /> Скопировано
+                              <Check size={14} className="text-[#ff6b00]" /> Скопировано
                             </>
                           ) : (
                             <>
-                              <Copy size={14} /> Копировать
+                              <Copy size={14} className="text-[#ff6b00]" /> Копировать
                             </>
                           )}
                         </button>
@@ -297,7 +304,7 @@ export default function Publication({ config }: { config: AppConfig }) {
                           href={url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#F26522] px-3 text-[12.5px] font-medium text-white hover:bg-[#e05a1a] whitespace-nowrap"
+                          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#F26522] px-3 text-[12.5px] font-semibold text-white hover:bg-[#ff6b00] whitespace-nowrap"
                         >
                           Открыть <ExternalLink size={14} />
                         </a>
@@ -310,24 +317,24 @@ export default function Publication({ config }: { config: AppConfig }) {
           </section>
         </div>
 
-        <aside className="space-y-4">
-          <section className="rounded-xl border border-white/[0.08] bg-[#121212] p-5">
+        <aside className="space-y-5">
+          <section className="rounded-xl border border-white/[0.1] bg-black p-5">
             <div className="flex items-center justify-between gap-3">
               <div>
-                <p className="text-[13px] text-[#a3a3a3]">Стоимость сайта</p>
+                <p className="text-[13px] font-medium text-[#ff6b00]">Стоимость сайта</p>
                 <div className="mt-2 whitespace-nowrap text-[34px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-white">300 ₽</div>
                 <p className="mt-1.5 text-[13px] text-[#a3a3a3]">за первый месяц</p>
               </div>
               <img src={publishFox} alt="" className="h-18 w-18 shrink-0 object-contain" />
             </div>
-            <dl className="mt-5 divide-y divide-white/[0.07] border-t border-white/[0.08] text-[13.5px]">
+            <dl className="mt-5 divide-y divide-white/[0.08] border-t border-white/[0.1] text-[13.5px]">
               <div className="flex items-center justify-between gap-3 py-2.5">
                 <dt className="text-[#a3a3a3]">Продление / 30 дней</dt>
-                <dd className="font-medium tabular-nums text-white">179 ₽</dd>
+                <dd className="font-semibold tabular-nums text-white">179 ₽</dd>
               </div>
               <div className="flex items-center justify-between gap-3 py-2.5">
                 <dt className="text-[#a3a3a3]">Доступно публикаций</dt>
-                <dd className="font-medium tabular-nums text-white">{status?.freeUltra ? 'Ultra' : status?.credits ?? 0}</dd>
+                <dd className="font-semibold tabular-nums text-[#ff6b00]">{status?.freeUltra ? 'Ultra' : status?.credits ?? 0}</dd>
               </div>
               <div className="flex items-center justify-between gap-3 py-2.5">
                 <dt className="text-[#a3a3a3]">Домен</dt>
@@ -340,27 +347,28 @@ export default function Publication({ config }: { config: AppConfig }) {
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={() => { api.requestPlan('publication_30d').catch(() => {}); }}
-                className="mt-4 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#F26522] px-4 text-[13.5px] font-medium text-white hover:bg-[#e05a1a] whitespace-nowrap"
+                className="mt-4 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#F26522] px-4 text-[13.5px] font-semibold text-white hover:bg-[#ff6b00] whitespace-nowrap"
               >
                 Оплатить по реквизитам <ExternalLink size={15} />
               </a>
             )}
           </section>
 
-          <section className="rounded-xl border border-[#F26522]/30 bg-[#F26522]/[.06] p-5">
-            <p className="text-[13px] font-medium text-[#ff9b65]">С тарифом Ultra</p>
+          <section className="rounded-xl border border-[#ff6b00]/45 bg-[#ff6b00]/[.04] p-5">
+            <p className="text-[13px] font-semibold text-[#ff6b00]">С тарифом Ultra</p>
             <p className="mt-1.5 text-[19px] font-semibold tracking-tight text-white tabular-nums">10 сайтов в месяц</p>
             <p className="mt-1 text-[13px] leading-relaxed text-[#d4d4d4]">Бесплатная публикация в рамках тарифа.</p>
             {status?.freeUltra && (
-              <p className="mt-3 inline-flex items-center gap-1.5 text-[13px] font-medium text-[#ff9b65]">
+              <p className="mt-3 inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#ff6b00]">
                 <Check size={14} /> Ultra активен
               </p>
             )}
           </section>
 
-          <section className="rounded-xl border border-white/[0.08] bg-[#121212] p-5">
-            <ShieldCheck size={18} className="text-[#a3a3a3]" />
-            <h2 className="mt-2.5 text-[14px] font-semibold text-white">После окончания срока</h2>
+          <section className="border-t border-white/[0.1] pt-4 px-1">
+            <h2 className="flex items-center gap-2 text-[14px] font-semibold text-white">
+              <ShieldCheck size={16} className="text-[#ff6b00]" /> После окончания срока
+            </h2>
             <p className="mt-1.5 text-[13px] leading-relaxed text-[#a3a3a3]">
               Если не продлить сайт, он остановится. Бот будет напоминать неделю, затем файлы удалятся.
             </p>
