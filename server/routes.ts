@@ -25,7 +25,7 @@ import { createBetaKey, hashBetaKey } from './marketGateway.ts';
 import { isMarketTopupAmount } from '../shared/marketTopup.ts';
 import { requirePrivatePreviewOwner } from './privatePreview.ts';
 import { marketFinanceReady } from './marketAdmin.ts';
-import { ArchiveError, inspectStaticArchive, MAX_ARCHIVE_BYTES } from './publicationArchive.ts';
+import { ArchiveError, collectStaticArchive, inspectStaticArchive, MAX_ARCHIVE_BYTES } from './publicationArchive.ts';
 import { getSiteReview, listSiteReviews } from './reviews.ts';
 
 export const api = Router();
@@ -83,10 +83,10 @@ api.post('/tasks/:id/submissions', requireAuth, h(async (req, res) => {
   res.json({ok:true});
 }));
 
-// Fail closed: file quarantine and malware scanning are not yet implemented.
-const publicationEnabled = () => false;
+// Static-only publication: ZIPs are structurally constrained and never execute on the API origin.
+const publicationEnabled = () => true;
+const contentTypeForSitePath = (path:string) => { const ext=path.toLowerCase().split('.').pop()||''; return ({html:'text/html; charset=utf-8',htm:'text/html; charset=utf-8',css:'text/css; charset=utf-8',js:'text/javascript; charset=utf-8',mjs:'text/javascript; charset=utf-8',json:'application/json; charset=utf-8',txt:'text/plain; charset=utf-8',md:'text/markdown; charset=utf-8',svg:'image/svg+xml',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gif',webp:'image/webp',ico:'image/x-icon',woff:'font/woff',woff2:'font/woff2',ttf:'font/ttf',otf:'font/otf',webmanifest:'application/manifest+json',map:'application/json'} as Record<string,string>)[ext] || 'application/octet-stream'; };
 const blockedSiteSlugs = new Set(['www','api','app','admin','mail','smtp','imap','pop','ftp','cdn','static','assets','support','help','ns1','ns2','autodiscover','webmail']);
-// Owner-only technical preflight: nothing is stored, executed, or published.
 api.post('/publication/archive-check', requireAuth, requirePrivatePreviewOwner, h(async (req, res) => {
   if (!(await rateLimit(`publication-check:${req.user!.id}`, 20, 60*60_000, true))) return void res.status(429).json({message:'Слишком много проверок. Попробуйте позже.'});
   const raw = req.body?.archive;
@@ -108,17 +108,24 @@ api.get('/publication/status', requireAuth, requirePrivatePreviewOwner, h(async 
 api.post('/publication/sites', requireAuth, requirePrivatePreviewOwner, h(async (req, res) => {
   if (!publicationEnabled()) return void res.status(503).json({error:'unavailable',message:'Публикация пока недоступна.'});
   const slug = typeof req.body?.slug === 'string' ? req.body.slug.trim().toLowerCase() : '';
-  const html = req.body?.html;
+  const raw = req.body?.archive;
   if (!/^[a-z0-9][a-z0-9-]{1,46}[a-z0-9]$/.test(slug) || blockedSiteSlugs.has(slug)) return void res.status(400).json({error:'invalid_slug',message:'Введите 3–48 латинских букв, цифр или дефисов.'});
-  if (typeof html !== 'string' || !/<html[\s>]/i.test(html) || Buffer.byteLength(html)>1200000) return void res.status(400).json({error:'invalid_html',message:'Нужен готовый HTML-файл размером до 1,2 МБ.'});
+  if (typeof raw !== 'string' || raw.length > Math.ceil(MAX_ARCHIVE_BYTES / 3) * 4 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(raw)) return void res.status(400).json({error:'invalid_archive',message:'Выберите ZIP размером до 2 МБ.'});
   if (!(await rateLimit(`publication:${req.user!.id}`,20,86400_000,true))) return void res.status(429).json({error:'rate_limited',message:'Достигнут суточный лимит публикаций.'});
-  const result = await sb().rpc('fracs_publish_site_30d',{p_user_id:req.user!.id,p_slug:slug,p_html:html});
+  const archive = Buffer.from(raw, 'base64');
+  let collected;
+  try { collected = await collectStaticArchive(archive); }
+  catch (e) { if (e instanceof ArchiveError) return void res.status(400).json({error:'invalid_archive',message:e.message}); throw e; }
+  const files = collected.files.map(file => ({path:file.path, contentBase64:file.content.toString('base64'), contentType: contentTypeForSitePath(file.path)}));
+  const index = collected.files.find(file => file.path.toLowerCase() === 'index.html');
+  if (!index) return void res.status(400).json({error:'invalid_archive',message:'В архиве нужен index.html.'});
+  const result = await sb().rpc('fracs_publish_site_30d',{p_user_id:req.user!.id,p_slug:slug,p_html:index.content.toString('utf8'),p_files:files});
   if (result.error) throw new Error('publication failed');
   const data = result.data;
   if (data?.status === 'payment_required') return void res.status(402).json({error:'payment_required',message:'Для публикации нужна оплата или активный Ultra.'});
   if (data?.status === 'slug_taken') return void res.status(409).json({error:'slug_taken',message:'Этот адрес уже занят. Выберите другое имя.'});
   if (data?.status !== 'published' || typeof data?.expires_at !== 'string') throw new Error('invalid publication result');
-  res.json({ok:true, url:`https://${slug}.fracs.pro/`, expiresAt:data.expires_at});
+  res.json({ok:true, url:`https://${slug}.fracs.pro/`, expiresAt:data.expires_at, files:collected.report.files});
 }));
 
 api.get('/market/account', requireAuth, requirePrivatePreviewOwner, h(async (req, res) => {
@@ -243,11 +250,16 @@ api.get('/reviews/:id/image', h(async (req, res) => {
 // Public content for the Cloudflare worker. JSON only, never executed on the main origin.
 api.get('/published-site/:slug', h(async (req, res) => {
   const slug=req.params.slug;
-  if(!useSupabase || !/^[a-z0-9][a-z0-9-]{1,46}[a-z0-9]$/.test(slug)) return void res.sendStatus(404);
-  const r=await sb().from('published_sites').select('html,expires_at').eq('slug',slug).gt('expires_at',new Date().toISOString()).maybeSingle();
+  const requested = typeof req.query.path === 'string' ? req.query.path : 'index.html';
+  const path = requested.replace(/^\/+/, '').normalize('NFC');
+  if(!useSupabase || !/^[a-z0-9][a-z0-9-]{1,46}[a-z0-9]$/.test(slug) || !path || path.includes('..') || path.includes('\\') || path.startsWith('.')) return void res.sendStatus(404);
+  const r=await sb().from('published_sites').select('html,files,expires_at').eq('slug',slug).gt('expires_at',new Date().toISOString()).maybeSingle();
   if(r.error)throw r.error;
   if(!r.data)return void res.sendStatus(404);
-  res.set('Cache-Control','no-store'); res.json({html:r.data.html,expiresAt:r.data.expires_at});
+  const files = Array.isArray(r.data.files) ? r.data.files : [];
+  const found = files.find((file:any)=>file?.path===path);
+  if(!found || typeof found.contentBase64!=='string') return void res.sendStatus(404);
+  res.set('Cache-Control','public, max-age=60'); res.json({contentBase64:found.contentBase64,contentType:found.contentType||contentTypeForSitePath(path),expiresAt:r.data.expires_at});
 }));
 
 api.get('/cities', (req, res) => {
