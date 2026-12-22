@@ -6,6 +6,7 @@ import { appRouter, demoPage } from './appRoutes.ts';
 import { adminRouter } from './adminRoutes.ts';
 import { api } from './routes.ts';
 import { privateGateway } from './marketGateway.ts';
+import { blockLegacyPublication } from './legacyPublicationGuard.ts';
 import { csrfGuard, limit, noStoreApi, securityHeaders } from './security.ts';
 
 export function buildApp() {
@@ -62,6 +63,8 @@ export function buildApp() {
   // Админ-панель Telegram Mini App (/admin.html): валидация по initData в самом роутере.
   app.use('/api/admin', adminRouter);
   app.use('/api/market/v1', privateGateway);
+  // Never allow the older unscanned publication route to bypass the new gate.
+  blockLegacyPublication(app);
   // Программа Fracs Parser: ключ, скачивание, проверка лицензии.
   app.use('/api/app', attachUser, appRouter);
   app.use('/api', attachUser, api);
