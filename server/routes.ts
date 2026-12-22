@@ -119,6 +119,12 @@ api.post('/publication/sites', requireAuth, requirePrivatePreviewOwner, h(async 
   const files = collected.files.map(file => ({path:file.path, contentBase64:file.content.toString('base64'), contentType: contentTypeForSitePath(file.path)}));
   const index = collected.files.find(file => file.path.toLowerCase() === 'index.html');
   if (!index) return void res.status(400).json({error:'invalid_archive',message:'В архиве нужен index.html.'});
+  // Mirror the publish RPC constraints so a bad archive gets a precise message here.
+  const emptyFile = files.find(file => file.contentBase64.length === 0);
+  if (emptyFile) return void res.status(400).json({error:'invalid_archive',message:`Файл «${emptyFile.path}» пустой. Уберите пустые файлы из архива.`});
+  const badFile = files.find(file => !/^[A-Za-z0-9][A-Za-z0-9._/-]{0,239}$/.test(file.path) || file.path.includes('..'));
+  if (badFile) return void res.status(400).json({error:'invalid_archive',message:`Имя файла «${badFile.path}» содержит недопустимые символы. Допустимы латиница, цифры, точки, дефисы и слэши.`});
+  if (Buffer.byteLength(JSON.stringify(files), 'utf8') > 11_500_000) return void res.status(400).json({error:'invalid_archive',message:'Суммарный размер файлов сайта слишком большой для публикации.'});
   const result = await sb().rpc('fracs_publish_site_30d',{p_user_id:req.user!.id,p_slug:slug,p_html:index.content.toString('utf8'),p_files:files});
   if (result.error) {
     console.error('[publication] publish RPC failed', { code: result.error.code, message: result.error.message, details: result.error.details, hint: result.error.hint });
