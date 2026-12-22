@@ -25,6 +25,7 @@ import { createBetaKey, hashBetaKey } from './marketGateway.ts';
 import { isMarketTopupAmount } from '../shared/marketTopup.ts';
 import { requirePrivatePreviewOwner } from './privatePreview.ts';
 import { marketFinanceReady } from './marketAdmin.ts';
+import { ArchiveError, inspectStaticArchive, MAX_ARCHIVE_BYTES } from './publicationArchive.ts';
 import { getSiteReview, listSiteReviews } from './reviews.ts';
 
 export const api = Router();
@@ -85,6 +86,15 @@ api.post('/tasks/:id/submissions', requireAuth, h(async (req, res) => {
 // Fail closed: file quarantine and malware scanning are not yet implemented.
 const publicationEnabled = () => false;
 const blockedSiteSlugs = new Set(['www','api','app','admin','mail','smtp','imap','pop','ftp','cdn','static','assets','support','help','ns1','ns2','autodiscover','webmail']);
+// Owner-only technical preflight: nothing is stored, executed, or published.
+api.post('/publication/archive-check', requireAuth, requirePrivatePreviewOwner, h(async (req, res) => {
+  if (!(await rateLimit(`publication-check:${req.user!.id}`, 20, 60*60_000, true))) return void res.status(429).json({message:'Слишком много проверок. Попробуйте позже.'});
+  const raw = req.body?.archive;
+  if (typeof raw !== 'string' || raw.length > Math.ceil(MAX_ARCHIVE_BYTES / 3) * 4 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(raw)) return void res.status(400).json({message:'Выберите ZIP размером до 2 МБ.'});
+  const data = Buffer.from(raw, 'base64');
+  try { const report = await inspectStaticArchive(data); res.json({ok:true, ...report}); }
+  catch (e) { if (e instanceof ArchiveError) return void res.status(400).json({message:e.message}); throw e; }
+}));
 api.get('/publication/status', requireAuth, requirePrivatePreviewOwner, h(async (req, res) => {
   const freeUltra = req.user!.planId === 'ultra' && isSubscribed(req.user!);
   if (!publicationEnabled()) return void res.json({ enabled:false, freeUltra, credits:0, sites:[] });

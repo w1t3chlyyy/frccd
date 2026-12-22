@@ -37,6 +37,7 @@ export function buildApp() {
   app.use(/^\/api\/app\/cards\/[^/]+\/postcard$/, express.json({ limit: '2100kb' }));
   app.use('/api/app/publish-site', express.json({ limit: '2mb' }));
   app.use('/api/publication/sites', express.json({ limit: '2mb' }));
+  app.use('/api/publication/archive-check', express.json({ limit: '3mb' }));
   app.use('/api/market/v1', express.json({ limit: '3mb' }));
   // /api/app/demo принимает страницу видеообзора (до 1,2 МБ) — свой лимит тела, до общего парсера.
   app.use('/api/app/demo', express.json({ limit: '1500kb' }));
