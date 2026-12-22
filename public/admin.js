@@ -263,6 +263,19 @@
   document.getElementById('course-grant').addEventListener('click',function(){courseByIdentifier(true,this);});
   document.getElementById('course-revoke').addEventListener('click',function(){courseByIdentifier(false,this);});
 
+  var marketReviewsLoad=document.getElementById('market-reviews-load');
+  var marketReviewsBox=document.getElementById('market-reviews');
+  if (marketReviewsLoad && marketReviewsBox) marketReviewsLoad.addEventListener('click',async function(){
+    var button=this;button.disabled=true;
+    try {
+      var data=await api('/market/payment-reviews');
+      marketReviewsBox.innerHTML=(data.reviews||[]).map(function(r){
+        var p=r.payments||{},reason=r.reason==='quote_missing'?'Не найдена сохранённая сумма счёта':'Сумма, валюта или данные счёта не совпадают';
+        return '<div class="row" style="margin-top:8px"><span>'+esc(r.provider)+' — '+esc(reason)+'<br>Платёж: '+esc(r.payment_id)+'<br>Пользователь: '+esc(p.user_id||'—')+' · '+esc(p.amount_rub||'—')+' ₽ · '+esc(p.status||'—')+'</span></div>';
+      }).join('')||'Платежей на проверке нет.';
+    } catch(err){toast(err.message,true)}finally{button.disabled=false}
+  });
+
   var marketRequestsBox=document.getElementById('market-requests');
   var marketRequestsLoad=document.getElementById('market-requests-load');
   if (marketRequestsLoad && marketRequestsBox) {
