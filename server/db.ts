@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { config, PLANS, ALL_FEATURES, type Plan, type PromoCode } from './config.ts';
+import { parseCooldownHours } from './parseCooldown.ts';
 import { isRouletteNote, verifyRouletteCode } from './promoSecurity.ts';
 
 export interface User {
@@ -1791,12 +1792,13 @@ export async function reviewTaskSubmission(id:string,approve:boolean,reason?:str
   return check(await sb().rpc('fracs_review_task',{p_submission_id:id,p_approve:approve,p_reason:reason || null}),'reviewTaskSubmission');
 }
 
-const memParseSlots = new Map<string,{runId:string;expires:number;state:'running'|'completed'}>();
-export async function claimParseSlot(userId:string,runId:string):Promise<boolean> {
+const memParseSlots = new Map<string,{runId:string;startedAt:number;state:'running'|'completed'}>();
+export async function claimParseSlot(userId:string,runId:string,planId:string|null):Promise<boolean> {
+  // The database reads the current plan itself; never trust a client-provided tier.
   if (useSupabase) return check(await sb().rpc('fracs_claim_parse_slot',{p_user_id:userId,p_run_id:runId}),'claimParseSlot') === true;
-  const old = memParseSlots.get(userId);
-  if (old && old.expires>Date.now()) return false;
-  memParseSlots.set(userId,{runId,expires:Date.now()+6*3600_000,state:'running'}); return true;
+  const now = Date.now(), hours = parseCooldownHours(planId), old = memParseSlots.get(userId);
+  if (hours > 0 && old && old.startedAt + hours*3600_000 > now) return false;
+  memParseSlots.set(userId,{runId,startedAt:now,state:'running'}); return true;
 }
 export async function finishParseSlot(userId:string,runId:string,success:boolean):Promise<boolean> {
   if (useSupabase) return check(await sb().rpc('fracs_finish_parse_slot',{p_user_id:userId,p_run_id:runId,p_success:success}),'finishParseSlot') === true;

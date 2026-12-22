@@ -6,7 +6,8 @@ import {
   type SearchRecord, type User,
 } from './db.ts';
 import { authRouter, requireAuth } from './auth.ts';
-import { notify, checkChannelSubs } from './bot.ts';
+import { notify, checkChannelSubs, getBotUsername } from './bot.ts';
+import { parseCooldownMessage } from './parseCooldown.ts';
 import { findCity, searchCities } from './cities.ts';
 import { getRows, headRows, searchMaps, searchTg, summarize } from './providers.ts';
 import type { MapsRow, TgRow } from './providers.ts';
@@ -89,6 +90,7 @@ api.get('/config', h(async (_req, res) => {
       requisites: true,
     },
     supportUsername: config.supportUsername,
+    botUsername: await getBotUsername().catch(() => ''),
     plans: await getPlans(),
     education: await getEducation(),
     tokenPacks: loadTokenPacks(),
@@ -321,8 +323,8 @@ api.post('/search/maps', requireAuth, h(async (req, res) => {
     if (!feats.includes('cards')) return void res.status(403).json({ error: 'plan', message: 'Парсинг карт недоступен на вашем тарифе.' });
   }
   const parseRunId = subscribed ? crypto.randomUUID() : null;
-  if (parseRunId && !(await claimParseSlot(req.user!.id, parseRunId))) {
-    return void res.status(429).json({ error: 'cooldown', message: 'Следующий парсинг будет доступен через 6 часов после предыдущего запуска.' });
+  if (parseRunId && !(await claimParseSlot(req.user!.id, parseRunId, req.user!.planId))) {
+    return void res.status(429).json({ error: 'cooldown', message: parseCooldownMessage(req.user!.planId) });
   }
   let savedRows = false;
   try {
