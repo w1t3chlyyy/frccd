@@ -11,9 +11,20 @@ const ALLOWED_EXTENSIONS = new Set(['html','htm','css','js','mjs','json','txt','
 export class ArchiveError extends Error {}
 const invalid = (message: string) => new ArchiveError(message);
 export type ArchiveReport = { files: number; expandedBytes: number };
+/** Implementations must throw for malware, errors and indeterminate results. */
+export type ArchiveScanner = { scan: (name:string, content:Buffer, signal:AbortSignal) => Promise<void> };
+
+/** Mandatory scan gate for a future publishing flow. No scanner means no publication. */
+export async function inspectScannedArchive(input:Buffer, scanner:ArchiveScanner):Promise<ArchiveReport> {
+  if (!scanner || typeof scanner.scan !== 'function') throw invalid('Антивирусная проверка недоступна.');
+  return inspectArchive(input, scanner);
+}
 
 /** Inspect a small static-site archive in memory. Success is NOT an antivirus verdict. */
 export async function inspectStaticArchive(input: Buffer): Promise<ArchiveReport> {
+  return inspectArchive(input);
+}
+async function inspectArchive(input: Buffer, scanner?:ArchiveScanner): Promise<ArchiveReport> {
   if (!Buffer.isBuffer(input) || input.length < 22 || input.length > MAX_ARCHIVE_BYTES) throw invalid('Нужен ZIP размером до 2 МБ.');
   const zip = await new Promise<any>((resolve, reject) => {
     yauzl.fromBuffer(input, {lazyEntries:true, autoClose:true, strictFileNames:true, validateEntrySizes:true}, (err: Error | null, file: any) => {
@@ -22,13 +33,15 @@ export async function inspectStaticArchive(input: Buffer): Promise<ArchiveReport
   });
   return await new Promise<ArchiveReport>((resolve, reject) => {
     let settled = false, entries = 0, files = 0, total = 0, hasIndex = false;
+    let scanAbort:AbortController|null=null; let totalTimer:ReturnType<typeof setTimeout>|undefined;
     const seen = new Set<string>();
-    const fail = (message: string) => { if (settled) return; settled = true; zip.close(); reject(invalid(message)); };
+    const fail = (message: string) => { if (settled) return; settled = true; clearTimeout(totalTimer); scanAbort?.abort(); zip.close(); reject(invalid(message)); };
+    if (scanner) totalTimer=setTimeout(()=>fail('Антивирусная проверка недоступна.'),45_000);
     zip.on('error', () => fail('Архив повреждён или содержит недопустимые пути.'));
     zip.on('end', () => {
       if (settled) return;
       if (!hasIndex) return fail('В корне архива нужен непустой index.html с HTML-разметкой.');
-      settled = true; resolve({files, expandedBytes:total});
+      settled = true; clearTimeout(totalTimer); resolve({files, expandedBytes:total});
     });
     zip.on('entry', (entry: any) => {
       if (++entries > MAX_ENTRIES) return fail('В архиве не должно быть больше 200 элементов.');
@@ -52,22 +65,29 @@ export async function inspectStaticArchive(input: Buffer): Promise<ArchiveReport
       files++;
       zip.openReadStream(entry, (err: Error | null, stream: Readable | null) => {
         if (err || !stream) return fail('Не удалось прочитать файл внутри архива.');
-        let actual = 0; const htmlChunks: Buffer[] = [];
+        let actual = 0; const chunks: Buffer[] = [];
         stream.on('data', (chunk: Buffer) => {
           actual += chunk.length;
           if (actual > entry.uncompressedSize || actual > MAX_FILE_BYTES) { stream.destroy(); fail('Размер файла в архиве некорректен.'); return; }
-          if (canonical === 'index.html') htmlChunks.push(chunk);
+          if (scanner || canonical === 'index.html') chunks.push(chunk);
         });
         stream.on('error', () => fail('Архив повреждён.'));
         stream.on('end', () => {
           if (settled) return;
           if (actual !== entry.uncompressedSize) return fail('Размер файла в архиве некорректен.');
+          const content = chunks.length ? Buffer.concat(chunks) : Buffer.alloc(0);
           if (canonical === 'index.html') {
-            const html = Buffer.concat(htmlChunks).toString('utf8');
+            const html = content.toString('utf8');
             if (actual < 30 || !/<(?:html|body|main)[\s>]/i.test(html)) return fail('В корне архива нужен непустой index.html с HTML-разметкой.');
             hasIndex = true;
           }
-          zip.readEntry();
+          if (!scanner) { zip.readEntry(); return; }
+          // Each bounded decompressed file is scanned before reading the next one.
+          const abort=new AbortController(); scanAbort=abort;
+          const timer=setTimeout(()=>{abort.abort();fail('Антивирусная проверка недоступна.');}, 15_000);
+          Promise.resolve().then(()=>scanner.scan(name,content,abort.signal)).then(()=>{
+            clearTimeout(timer);scanAbort=null;if(!settled)zip.readEntry();
+          },()=>{clearTimeout(timer);scanAbort=null;fail('Архив отклонён: файл не прошёл антивирусную проверку.');});
         });
       });
     });

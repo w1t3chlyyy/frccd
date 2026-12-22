@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { inspectStaticArchive } from '../server/publicationArchive.ts';
+import { inspectStaticArchive, inspectScannedArchive } from '../server/publicationArchive.ts';
 const html='<!doctype html><html><body><h1>Website</h1></body></html>';
 async function archive(files: Record<string,string>) {
  const script = `import sys,json,zipfile,io
@@ -23,4 +23,15 @@ test('rejects a zip bomb and too many entries',async()=>{
  await assert.rejects(inspectStaticArchive(await archive({'index.html':html,'big.txt':'a'.repeat(300000)}))); 
  const files:Record<string,string>={'index.html':html}; for(let i=0;i<201;i++)files[`f${i}.txt`]='x';
  const bigArchive=await archive(files); await assert.rejects(()=>inspectStaticArchive(bigArchive));
+});
+
+
+test('publication scan gate checks each decompressed file and fails closed',async()=>{
+ const zip=await archive({'index.html':html,'assets/site.css':'body{}','assets/app.js':'console.log(1)'});
+ const seen:string[]=[];
+ const result=await inspectScannedArchive(zip,{scan:async(name,bytes,signal)=>{assert.equal(signal.aborted,false);assert.ok(Buffer.isBuffer(bytes));seen.push(name)}});
+ assert.equal(result.files,3);assert.deepEqual(seen,['index.html','assets/site.css','assets/app.js']);
+ await assert.rejects(()=>inspectScannedArchive(zip,null as any),/недоступна/);
+ await assert.rejects(()=>inspectScannedArchive(zip,{scan:async(name)=>{if(name.endsWith('.js'))throw new Error('blocked')}}),/отклонён/);
+ await assert.rejects(()=>inspectScannedArchive(zip,{scan:async()=>{throw new Error('scanner offline')}}),/отклонён/);
 });
