@@ -41,6 +41,7 @@ async function inspectArchive(input: Buffer, scanner:ArchiveScanner|undefined, c
   });
   return await new Promise<ArchiveResult>((resolve, reject) => {
     let settled = false, entries = 0, files = 0, total = 0, hasIndex = false;
+    let wrapperRoot: string|null = null;
     let scanAbort:AbortController|null=null; let totalTimer:ReturnType<typeof setTimeout>|undefined;
     const seen = new Set<string>();
     const scannedFiles:ScannedFile[] = [];
@@ -55,7 +56,11 @@ async function inspectArchive(input: Buffer, scanner:ArchiveScanner|undefined, c
     zip.on('entry', (entry: any) => {
       if (++entries > MAX_ENTRIES) return fail('В архиве не должно быть больше 200 элементов.');
       const name: string = entry.fileName; const isDirectory = name.endsWith('/');
-      const parts = name.replace(/\/$/, '').split('/');
+      const rawParts = name.replace(/\/$/, '').split('/');
+      if (entries === 1 && isDirectory && rawParts.length === 1) wrapperRoot = rawParts[0];
+      if (wrapperRoot && name !== `${wrapperRoot}/` && !name.startsWith(`${wrapperRoot}/`)) return fail('Все файлы архива должны находиться внутри одной папки или в его корне.');
+      const logicalName = wrapperRoot && name.startsWith(`${wrapperRoot}/`) ? name.slice(wrapperRoot.length + 1) : name;
+      const parts = logicalName.replace(/\/$/, '').split('/');
       if (name.length > 240 || parts.some(p => !p || p === '.' || p === '..' || p.startsWith('.') || /[\x00-\x1f\x7f\\:*?"<>|]/.test(p)) || name.startsWith('/')) return fail('В архиве есть недопустимый путь или скрытый файл.');
       const canonical = parts.join('/').normalize('NFC').toLowerCase();
       if (seen.has(canonical)) return fail('В архиве есть повторяющиеся пути.');
