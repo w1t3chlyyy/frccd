@@ -22,6 +22,7 @@ import { POTOK_LESSONS } from './potokCourse.ts';
 import { cabinetDemo } from './cabinetDemo.ts';
 import { loadMarketCatalog } from './marketCatalog.ts';
 import { createBetaKey, hashBetaKey } from './marketGateway.ts';
+import { isMarketTopupAmount } from '../shared/marketTopup.ts';
 import { requirePrivatePreviewOwner } from './privatePreview.ts';
 import { marketFinanceReady } from './marketAdmin.ts';
 import { getSiteReview, listSiteReviews } from './reviews.ts';
@@ -122,7 +123,7 @@ api.get('/market/account', requireAuth, requirePrivatePreviewOwner, h(async (req
 api.post('/market/manual-topups', requireAuth, requirePrivatePreviewOwner, h(async (req, res) => {
   if (!marketFinanceReady() || !useSupabase) return void res.status(503).json({error:'unavailable',message:'Пополнение API ещё не подключено.'});
   const amount=req.body?.amountKopecks;
-  if (!Number.isSafeInteger(amount)||amount<100||amount>100_000_000) return void res.status(400).json({error:'bad_amount',message:'Сумма от 1 до 1 000 000 ₽.'});
+  if (!isMarketTopupAmount(amount)) return void res.status(400).json({error:'bad_amount',message:'Сумма от 300 до 1 000 000 ₽.'});
   if (!(await rateLimit(`market-manual:${req.user!.id}`,5,10*60_000,true))) return void res.status(429).json({error:'rate_limited',message:'Слишком много заявок. Повторите позже.'});
   const result=await sb().from('market_manual_topups').insert({user_id:req.user!.id,amount_kopecks:amount}).select('id').single();
   if(result.error||!result.data) throw new Error('manual topup unavailable');
