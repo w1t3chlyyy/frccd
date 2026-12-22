@@ -6,7 +6,7 @@ export const MAX_ARCHIVE_BYTES = 2 * 1024 * 1024;
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
 const MAX_EXPANDED_BYTES = 10 * 1024 * 1024;
 const MAX_ENTRIES = 200;
-const ALLOWED_EXTENSIONS = new Set(['html','htm','css','js','mjs','json','txt','png','jpg','jpeg','gif','webp','ico','svg','woff','woff2','ttf','otf','webmanifest','map']);
+const ALLOWED_EXTENSIONS = new Set(['html','htm','css','js','mjs','json','txt','png','jpg','jpeg','gif','webp','ico','svg','woff','woff2','ttf','otf','webmanifest','map','md']);
 
 export class ArchiveError extends Error {}
 const invalid = (message: string) => new ArchiveError(message);
@@ -59,6 +59,8 @@ async function inspectArchive(input: Buffer, scanner:ArchiveScanner|undefined, c
       const rawParts = name.replace(/\/$/, '').split('/');
       if (entries === 1 && isDirectory && rawParts.length === 1) wrapperRoot = rawParts[0];
       if (wrapperRoot && name !== `${wrapperRoot}/` && !name.startsWith(`${wrapperRoot}/`)) return fail('Все файлы архива должны находиться внутри одной папки или в его корне.');
+      // The wrapper directory itself is a normal ZIP directory entry, not a file path.
+      if (wrapperRoot && name === `${wrapperRoot}/`) { zip.readEntry(); return; }
       const logicalName = wrapperRoot && name.startsWith(`${wrapperRoot}/`) ? name.slice(wrapperRoot.length + 1) : name;
       const parts = logicalName.replace(/\/$/, '').split('/');
       if (name.length > 240 || parts.some(p => !p || p === '.' || p === '..' || p.startsWith('.') || /[\x00-\x1f\x7f\\:*?"<>|]/.test(p)) || name.startsWith('/')) return fail('В архиве есть недопустимый путь или скрытый файл.');
