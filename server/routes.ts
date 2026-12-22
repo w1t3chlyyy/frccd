@@ -20,6 +20,9 @@ import { drainTaskNotifications } from './tasks.ts';
 import { hasPotokAccess } from './db.ts';
 import { POTOK_LESSONS } from './potokCourse.ts';
 import { cabinetDemo } from './cabinetDemo.ts';
+import { loadMarketCatalog } from './marketCatalog.ts';
+import { requirePrivatePreviewOwner } from './privatePreview.ts';
+import { marketFinanceReady } from './marketAdmin.ts';
 import { getSiteReview, listSiteReviews } from './reviews.ts';
 
 export const api = Router();
@@ -75,6 +78,63 @@ api.post('/tasks/:id/submissions', requireAuth, h(async (req, res) => {
   catch (e:any) { if (String(e?.message).includes('already submitted')) return void res.status(409).json({error:'already_submitted',message:'Задание уже отправлено или одобрено.'}); throw e; }
   await drainTaskNotifications().catch(e => console.error('[tasks] send:',e));
   res.json({ok:true});
+}));
+
+// Fail closed: file quarantine and malware scanning are not yet implemented.
+const publicationEnabled = () => false;
+const blockedSiteSlugs = new Set(['www','api','app','admin','mail','smtp','imap','pop','ftp','cdn','static','assets','support','help','ns1','ns2','autodiscover','webmail']);
+api.get('/publication/status', requireAuth, requirePrivatePreviewOwner, h(async (req, res) => {
+  const freeUltra = req.user!.planId === 'ultra' && isSubscribed(req.user!);
+  if (!publicationEnabled()) return void res.json({ enabled:false, freeUltra, credits:0, sites:[] });
+  const [credits, sites] = await Promise.all([
+    sb().from('publication_credits').select('id', {count:'exact',head:true}).eq('user_id',req.user!.id).is('consumed_at',null),
+    sb().from('published_sites').select('slug,expires_at').eq('user_id',req.user!.id).gt('expires_at',new Date().toISOString()).order('created_at',{ascending:false}).limit(100),
+  ]);
+  if (credits.error || sites.error) throw new Error('publication status unavailable');
+  res.json({ enabled:true, freeUltra, credits:credits.count ?? 0, sites:(sites.data ?? []).map((s:any)=>({slug:s.slug,expiresAt:s.expires_at})) });
+}));
+api.post('/publication/sites', requireAuth, requirePrivatePreviewOwner, h(async (req, res) => {
+  if (!publicationEnabled()) return void res.status(503).json({error:'unavailable',message:'Публикация пока недоступна.'});
+  const slug = typeof req.body?.slug === 'string' ? req.body.slug.trim().toLowerCase() : '';
+  const html = req.body?.html;
+  if (!/^[a-z0-9][a-z0-9-]{1,46}[a-z0-9]$/.test(slug) || blockedSiteSlugs.has(slug)) return void res.status(400).json({error:'invalid_slug',message:'Введите 3–48 латинских букв, цифр или дефисов.'});
+  if (typeof html !== 'string' || !/<html[\s>]/i.test(html) || Buffer.byteLength(html)>1200000) return void res.status(400).json({error:'invalid_html',message:'Нужен готовый HTML-файл размером до 1,2 МБ.'});
+  if (!(await rateLimit(`publication:${req.user!.id}`,20,86400_000,true))) return void res.status(429).json({error:'rate_limited',message:'Достигнут суточный лимит публикаций.'});
+  const result = await sb().rpc('fracs_publish_site_30d',{p_user_id:req.user!.id,p_slug:slug,p_html:html});
+  if (result.error) throw new Error('publication failed');
+  const data = result.data;
+  if (data?.status === 'payment_required') return void res.status(402).json({error:'payment_required',message:'Для публикации нужна оплата или активный Ultra.'});
+  if (data?.status === 'slug_taken') return void res.status(409).json({error:'slug_taken',message:'Этот адрес уже занят. Выберите другое имя.'});
+  if (data?.status !== 'published' || typeof data?.expires_at !== 'string') throw new Error('invalid publication result');
+  res.json({ok:true, url:`https://${slug}.fracs.pro/`, expiresAt:data.expires_at});
+}));
+
+api.get('/market/account', requireAuth, requirePrivatePreviewOwner, h(async (req, res) => {
+  if (!marketFinanceReady() || !useSupabase) return void res.json({enabled:false,balanceKopecks:0,history:[]});
+  const [wallet,ledger]=await Promise.all([
+    sb().from('market_wallets').select('balance_kopecks').eq('user_id',req.user!.id).maybeSingle(),
+    sb().from('market_ledger').select('id,amount_kopecks,kind,created_at').eq('user_id',req.user!.id).order('created_at',{ascending:false}).limit(50),
+  ]);
+  if(wallet.error||ledger.error) throw new Error('market account unavailable');
+  res.json({enabled:true,balanceKopecks:wallet.data?.balance_kopecks||0,history:(ledger.data||[]).map((row:any)=>({id:row.id,amountKopecks:row.amount_kopecks,kind:row.kind,createdAt:row.created_at}))});
+}));
+api.post('/market/manual-topups', requireAuth, requirePrivatePreviewOwner, h(async (req, res) => {
+  if (!marketFinanceReady() || !useSupabase) return void res.status(503).json({error:'unavailable',message:'Пополнение API ещё не подключено.'});
+  const amount=req.body?.amountKopecks;
+  if (!Number.isSafeInteger(amount)||amount<100||amount>100_000_000) return void res.status(400).json({error:'bad_amount',message:'Сумма от 1 до 1 000 000 ₽.'});
+  if (!(await rateLimit(`market-manual:${req.user!.id}`,5,10*60_000,true))) return void res.status(429).json({error:'rate_limited',message:'Слишком много заявок. Повторите позже.'});
+  const result=await sb().from('market_manual_topups').insert({user_id:req.user!.id,amount_kopecks:amount}).select('id').single();
+  if(result.error||!result.data) throw new Error('manual topup unavailable');
+  const id=result.data.id;
+  try { await notify(config.adminTgId,`Заявка на пополнение API по реквизитам\nСумма: ${(amount/100).toLocaleString('ru-RU')} ₽\nКлиент: ${req.user!.username?'@'+req.user!.username:req.user!.firstName}\nКод перевода: ${id}\nПодтвердите только после сверки суммы и кода в переводе.`); }
+  catch(e) { console.error('[market] topup notification failed'); }
+  res.json({requestId:id,supportUsername:config.supportUsername || null});
+}));
+
+api.get('/market/catalog', requireAuth, requirePrivatePreviewOwner, h(async (req, res) => {
+  if (!(await rateLimit(`market-catalog:${req.user!.id}`, 120, 60_000, true))) return void res.status(429).json({error:'rate_limited'});
+  try { res.json({ models: await loadMarketCatalog() }); }
+  catch { res.status(503).json({ error: 'catalog_unavailable', message: 'Каталог временно недоступен.' }); }
 }));
 
 api.get('/health', h(async (_req, res) => {
