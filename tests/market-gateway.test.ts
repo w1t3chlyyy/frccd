@@ -9,7 +9,7 @@ test('keys are random, parsed strictly and stored as hashes',()=>{
 });
 test('test request caps cost-amplifying parameters',()=>{
  const b={model:'openai/test',messages:[{role:'user',content:'test'}]};assert.equal(betaRequestError(b,models),null);
- for(const patch of [{n:2},{best_of:2},{max_tokens:4097},{max_output_tokens:9999},{max_tokens:5,max_completion_tokens:5},{model:'fake'},{messages:[]},{messages:[{role:'user',content:'x'.repeat(100001)}]}])assert.ok(betaRequestError({...b,...patch},models));
+ for(const patch of [{n:2},{best_of:2},{max_tokens:16385},{max_output_tokens:9999},{max_tokens:5,max_completion_tokens:5},{model:'fake'},{messages:[]},{messages:[{role:'user',content:'x'.repeat(100001)}]}])assert.ok(betaRequestError({...b,...patch},models));
 });
 test('owner-only gateway forwards limited requests, tracks results and hides upstream errors',async()=>{
  const key=createBetaKey(), keyHash=hashBetaKey(key);let seen:any, allow=true, status='ok'; const completed:any[]=[];
@@ -22,8 +22,9 @@ test('owner-only gateway forwards limited requests, tracks results and hides ups
   assert.equal((await fetch(`${url}/models`)).status,401);assert.equal((await fetch(`${url}/models`,{headers:{Authorization:`Bearer ${createBetaKey()}`}})).status,401);
   const list=await fetch(`${url}/models`,{headers});assert.equal(list.status,200);assert.equal((await list.json()).data[0].id,'openai/test');
   const good=await fetch(`${url}/chat/completions`,{method:'POST',headers,body:JSON.stringify(body)});assert.equal(good.status,200);assert.equal(seen.max_tokens,4096);assert.equal(completed.at(-1)[1],'completed');assert.equal(completed.at(-1)[2].prompt_tokens,2);
+  const capped=await fetch(`${url}/chat/completions`,{method:'POST',headers,body:JSON.stringify({...body,max_tokens:16384})});assert.equal(capped.status,200);assert.equal(seen.max_tokens,4096);assert.equal(capped.headers.get('X-Fracs-Max-Output-Tokens'),'4096');
   const stream=await fetch(`${url}/chat/completions`,{method:'POST',headers,body:JSON.stringify({...body,stream:true,max_tokens:100})});assert.equal(stream.status,200);assert.match(await stream.text(),/\[DONE\]/);assert.equal(completed.at(-1)[2].completion_tokens,3);
-  const bad=await fetch(`${url}/chat/completions`,{method:'POST',headers,body:JSON.stringify({...body,max_tokens:4097})});assert.equal(bad.status,400);
+  const bad=await fetch(`${url}/chat/completions`,{method:'POST',headers,body:JSON.stringify({...body,max_tokens:16385})});assert.equal(bad.status,400);
   allow=false;assert.equal((await fetch(`${url}/chat/completions`,{method:'POST',headers,body:JSON.stringify(body)})).status,429);allow=true;status='error';const failed=await fetch(`${url}/chat/completions`,{method:'POST',headers,body:JSON.stringify(body)});assert.equal(failed.status,502);assert.doesNotMatch(await failed.text(),/private provider|secret/);assert.equal(completed.at(-1)[1],'failed');
  }finally{await new Promise<void>(resolve=>server.close(()=>resolve()))}
 });

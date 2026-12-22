@@ -19,7 +19,7 @@ export function betaRequestError(body:any, models:MarketModel[]):string|null {
   if((body.n!==undefined && body.n!==1) || (body.best_of!==undefined && body.best_of!==1)) return 'В тестовом режиме доступен один ответ за запрос.';
   if(body.max_output_tokens!==undefined) return 'Параметр max_output_tokens не поддерживается в этом методе.';
   const max=body.max_tokens ?? body.max_completion_tokens ?? 4096;
-  if(!Number.isSafeInteger(max)||max<1||max>4096 || (body.max_tokens!==undefined && body.max_completion_tokens!==undefined)) return 'В тестовом режиме лимит ответа — 4096 токенов.';
+  if(!Number.isSafeInteger(max)||max<1||max>16384 || (body.max_tokens!==undefined && body.max_completion_tokens!==undefined)) return 'Некорректный лимит ответа.';
   let size=0;try{size=Buffer.byteLength(JSON.stringify(body),'utf8')}catch{return 'Некорректное тело запроса.'}
   if(size>100_000) return 'В тестовом режиме запрос должен быть меньше 100 КБ.';
   return null;
@@ -49,7 +49,12 @@ export function createPrivateGateway(d:GatewayDeps) {
    const abort=new AbortController();let timer=setTimeout(()=>abort.abort(),250_000);
    res.on('close',()=>{if(!res.writableFinished)abort.abort()});
    try{
-     const up=await d.upstreamFetch(d.baseUrl+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${d.upstreamKey}`},body:JSON.stringify(body.max_tokens===undefined && body.max_completion_tokens===undefined ? {...body,max_tokens:4096} : body),signal:abort.signal});
+     // The beta explicitly limits output to 4096, including clients that request more.
+     const forwarded={...body};
+     if(body.max_completion_tokens!==undefined) forwarded.max_completion_tokens=Math.min(body.max_completion_tokens,4096);
+     else forwarded.max_tokens=Math.min(body.max_tokens??4096,4096);
+     res.set('X-Fracs-Max-Output-Tokens','4096');
+     const up=await d.upstreamFetch(d.baseUrl+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${d.upstreamKey}`},body:JSON.stringify(forwarded),signal:abort.signal});
      if(!up.ok){await finish('failed');res.status(up.status===429?429:up.status===400?400:502).json({error:{message:'Не удалось выполнить запрос к модели.',type:'upstream_error'}});return}
      const type=(up.headers.get('content-type')||'').toLowerCase();
      if(body.stream===true){
