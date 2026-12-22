@@ -263,6 +263,48 @@
   document.getElementById('course-grant').addEventListener('click',function(){courseByIdentifier(true,this);});
   document.getElementById('course-revoke').addEventListener('click',function(){courseByIdentifier(false,this);});
 
+  var marketRequestsBox=document.getElementById('market-requests');
+  var marketRequestsLoad=document.getElementById('market-requests-load');
+  if (marketRequestsLoad && marketRequestsBox) {
+    marketRequestsLoad.addEventListener('click',async function () {
+      var button=this;button.disabled=true;
+      try {
+        var data=await api('/market/topups');
+        marketRequestsBox.innerHTML=(data.requests||[]).map(function (r) {
+          var user=r.users||{},label=(user.first_name||'Пользователь')+(user.username?' · @'+user.username:'')+(user.tg_id?' · ID '+user.tg_id:'');
+          return '<div class="row" style="margin-top:8px"><span>'+esc(label)+' — '+esc((r.amount_kopecks/100).toLocaleString('ru-RU'))+' ₽<br>Код перевода: '+esc(r.id)+'</span><button class="btn primary market-approve" data-id="'+esc(r.id)+'" data-label="'+esc(label)+'" data-amount="'+esc(r.amount_kopecks)+'">Подтвердить</button></div>';
+        }).join('')||'Заявок нет.';
+      } catch(err) { toast(err.message,true); } finally {button.disabled=false;}
+    });
+    marketRequestsBox.addEventListener('click',async function(e) {
+      var b=e.target.closest('.market-approve');if(!b)return;
+      if(!confirm('Сверили оплату и код перевода?\n\n'+b.dataset.label+'\nСумма: '+(Number(b.dataset.amount)/100).toLocaleString('ru-RU')+' ₽\nКод: '+b.dataset.id))return;
+      b.disabled=true;
+      try {var data=await api('/market/topups/approve',{requestId:b.dataset.id});toast(data.credited?'Платёж подтверждён':'Заявка уже подтверждена');marketRequestsLoad.click();}
+      catch(err){toast(err.message,true);b.disabled=false;}
+    });
+  }
+
+  // A resolved UUID, not an ambiguous username, is bound to each confirmed credit.
+  var marketCreditGo = document.getElementById('market-credit-go');
+  if (marketCreditGo) marketCreditGo.addEventListener('click', async function () {
+    var who = (document.getElementById('market-credit-who').value || '').trim();
+    var raw = (document.getElementById('market-credit-amount').value || '').trim();
+    var match = raw.match(/^(\d{1,7})(?:[.,](\d{1,2}))?$/);
+    if (!who || !match) { toast('Введите получателя и сумму в рублях', true); return; }
+    var amountKopecks = Number(match[1]) * 100 + Number((match[2] || '').padEnd(2, '0'));
+    if (!Number.isSafeInteger(amountKopecks) || amountKopecks < 100 || amountKopecks > 100000000) { toast('Сумма: от 1 до 1 000 000 ₽', true); return; }
+    var button=this; button.disabled=true;
+    try {
+      var result=await api('/market/lookup',{identifier:who}); var user=result.recipient;
+      var label=user.firstName + (user.username ? ' · @'+user.username : '') + (user.tgId ? ' · Telegram ID '+user.tgId : '');
+      if (!confirm('Начислить '+(amountKopecks/100).toLocaleString('ru-RU',{minimumFractionDigits:2})+' ₽ на баланс API?\n\n'+label+'\n\nПодтвердите только после проверки оплаты.')) return;
+      var op=operationId('market-credit',{id:user.id,amountKopecks:amountKopecks});
+      var data=await api('/market/topup',{id:user.id,amountKopecks:amountKopecks,requestId:op.id});
+      operationDone(op); toast('Баланс API: '+(data.balanceKopecks/100).toLocaleString('ru-RU')+' ₽');
+    } catch(err) { toast(err.message,true); } finally { button.disabled=false; }
+  });
+
   // Выдача токенов Fracs AI по Telegram ID или email (после оплаты по реквизитам)
   var tkPackEl = document.getElementById('tk-pack');
   var tkAmtEl = document.getElementById('tk-amount');
