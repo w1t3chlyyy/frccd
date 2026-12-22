@@ -22,9 +22,10 @@ begin
   insert into public.rate_limits(key,n,reset_at) values(key_value,0,now()) on conflict(key) do nothing;
   select n,reset_at into previous_count,previous_deadline from public.rate_limits where key=key_value for update;
   select created_at into previous_started from public.fracs_parse_slots
-    where user_id=p_user_id and expires_at=previous_deadline;
-  -- Existing legacy rows without a slot were always created for six hours.
-  if cooldown > interval '0 hours' and previous_count >= 1
+    where user_id=p_user_id and (previous_count=0 or expires_at=previous_deadline);
+  -- Cleanup may remove an expired rate row; retain the last slot's start time.
+  -- Legacy rows without a slot were always created for six hours.
+  if cooldown > interval '0 hours' and (previous_count >= 1 or previous_started is not null)
      and coalesce(previous_started, previous_deadline-interval '6 hours') + cooldown > now() then
     return false;
   end if;
