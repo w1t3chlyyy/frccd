@@ -90,7 +90,7 @@ async function inspectArchive(input: Buffer, scanner:ArchiveScanner|undefined, c
         stream.on('data', (chunk: Buffer) => {
           actual += chunk.length;
           if (actual > entry.uncompressedSize || actual > MAX_FILE_BYTES) { stream.destroy(); fail('Размер файла в архиве некорректен.'); return; }
-          if (scanner || canonical === 'index.html' || canonical === 'index.htm') chunks.push(chunk);
+          if (collect || scanner || canonical === 'index.html' || canonical === 'index.htm') chunks.push(chunk);
         });
         stream.on('error', () => fail('Архив повреждён.'));
         stream.on('end', () => {

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { inspectStaticArchive, inspectScannedArchive, collectScannedArchive } from '../server/publicationArchive.ts';
+import { inspectStaticArchive, inspectScannedArchive, collectScannedArchive, collectStaticArchive } from '../server/publicationArchive.ts';
 const html='<!doctype html><html><body><h1>Website</h1></body></html>';
 async function archive(files: Record<string,string>) {
  const script = `import sys,json,zipfile,io
@@ -57,4 +57,16 @@ test('collects complete static files only after every scan succeeds', async()=>{
  assert.equal(result.files[1].content.toString('utf8'),'body{}');
  await assert.rejects(()=>collectScannedArchive(zip,{scan:async name=>{if(name.endsWith('.js'))throw new Error('malware')}}),/отклонён/);
  await assert.rejects(()=>collectScannedArchive(zip,null as any),/недоступна/);
+});
+
+test('static collect without a scanner keeps every file content for publication', async()=>{
+ const zip=await archive({'index.html':html,'assets/site.css':'body{}','assets/app.js':'console.log(1)','README.md':'# site'});
+ const result=await collectStaticArchive(zip);
+ assert.equal(result.report.files,4);
+ assert.deepEqual(result.files.map(f=>f.path),['index.html','assets/site.css','assets/app.js','README.md']);
+ assert.equal(result.files[0].content.toString('utf8'),html);
+ assert.equal(result.files[1].content.toString('utf8'),'body{}');
+ assert.equal(result.files[2].content.toString('utf8'),'console.log(1)');
+ assert.equal(result.files[3].content.toString('utf8'),'# site');
+ for(const f of result.files) assert.ok(f.content.length>0,`${f.path} must not be empty`);
 });
