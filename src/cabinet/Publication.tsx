@@ -22,6 +22,25 @@ export default function Publication({ config }: { config: AppConfig }) {
     timer.current = setInterval(() => { load().catch(()=>{}); if (++tries >= 45 && timer.current) clearInterval(timer.current); }, 4000);
     return () => { if (timer.current) clearInterval(timer.current); };
   }, [invoiceUrl,load]);
+  const checkArchive = async (file?: File) => {
+    setError(''); setMessage('');
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith('.zip') || file.size > 2 * 1024 * 1024) { setError('Выберите ZIP размером до 2 МБ.'); return; }
+    setBusy('archive');
+    try {
+      const encoded = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Не удалось прочитать файл.'));
+        reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+        reader.readAsDataURL(file);
+      });
+      const response = await fetch('/api/publication/archive-check', {method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({archive:encoded})});
+      const data = await response.json().catch(()=>({}));
+      if (!response.ok) throw new Error(data.message || 'Не удалось проверить архив.');
+      setMessage(`Техническая проверка пройдена: файлов — ${data.files}. Архив не сохранён и не опубликован.`);
+    } catch(e:any) { setError(e.message || 'Не удалось проверить архив.'); }
+    finally { setBusy(''); }
+  };
   const pay = async (method:'cryptobot'|'xrocket') => {
     setBusy(method); setError(''); setMessage('');
     try { const payment = await api.pay('publication_30d', method); if (!payment.confirmationUrl) throw new Error('Не удалось получить ссылку на оплату.'); setInvoiceUrl(payment.confirmationUrl); }
@@ -46,7 +65,8 @@ export default function Publication({ config }: { config: AppConfig }) {
   return <div className="mx-auto max-w-6xl pb-10 text-[#eee]">
     <div className="mb-7 flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-6"><div><div className="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-[.14em] text-[#ff6b00]">Fracs <span className="h-1 w-1 rounded-full bg-[#ff6b00]"/> Закрытый доступ</div><h1 className="text-[30px] font-semibold tracking-[-.04em] sm:text-4xl">Публикация сайтов</h1><p className="mt-2 max-w-xl text-sm leading-6 text-[#aaaaaa]">Размещение сайта на поддомене fracs.pro.</p></div><span className="rounded-md border border-[#ff6b00] bg-[#151515] px-3 py-1.5 text-xs text-[#ff6b00]">Тестовая версия</span></div>
     {!status ? <div className="py-10 flex justify-center"><Loader2 className="animate-spin text-[#ff6b00]" /></div> : !status.enabled ? <div className="mt-5 space-y-4">
-      <div className="flex items-center justify-between gap-5 rounded-xl border border-white/10 bg-[#151515] p-6"><div><span className="text-xs font-medium uppercase tracking-[.12em] text-[#ff6b00]">Закрытая версия</span><h2 className="mt-2 text-lg font-semibold">Публикация готовится</h2><p className="mt-2 max-w-xl text-sm leading-6 text-[#aaa]">Загрузка ZIP, проверка проекта и размещение ещё недоступны. Когда они будут готовы, здесь можно будет загрузить архив и получить адрес сайта.</p></div><img src={publishFox} alt="" className="hidden h-28 w-28 rounded-lg object-cover sm:block"/></div>
+      <div className="flex items-center justify-between gap-5 rounded-xl border border-white/10 bg-[#151515] p-6"><div><span className="text-xs font-medium uppercase tracking-[.12em] text-[#ff6b00]">Закрытая версия</span><h2 className="mt-2 text-lg font-semibold">Публикация готовится</h2><p className="mt-2 max-w-xl text-sm leading-6 text-[#aaa]">Пока можно проверить структуру ZIP. Размещение и антивирусная проверка ещё не подключены.</p></div><img src={publishFox} alt="" className="hidden h-28 w-28 rounded-lg object-cover sm:block"/></div>
+      <section className="rounded-xl border border-white/10 bg-[#151515] p-6" aria-labelledby="archive-heading"><h2 id="archive-heading" className="text-lg font-semibold">Проверить архив</h2><p className="mt-2 max-w-xl text-sm leading-6 text-[#aaa]">ZIP до 2 МБ с готовым статическим сайтом и файлом index.html в корне. Проверяем структуру и размер файлов — не вирусы. Серверные проекты пока не поддерживаются.</p><label className="mt-4 inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg bg-[#ff6b00] px-4 py-2 text-sm font-semibold text-black focus-within:outline focus-within:outline-2 focus-within:outline-white"><FileCode2 size={16}/>{busy === 'archive' ? 'Проверяем…' : 'Выбрать ZIP'}<input className="sr-only" type="file" accept=".zip,application/zip" disabled={!!busy} onChange={e=>{void checkArchive(e.target.files?.[0]); e.target.value='';}} /></label><p className="mt-3 text-xs leading-5 text-[#999]">Файл не сохраняется и не публикуется.</p>{error && <p role="alert" className="mt-4 text-sm text-[#ff8533]">{error}</p>}{message && <p role="status" className="mt-4 text-sm text-[#ddd]">{message}</p>}</section>
       <div className="grid gap-4 sm:grid-cols-3"><div className="rounded-xl border border-white/10 bg-[#151515] p-5"><p className="text-sm text-[#aaa]">Первый месяц</p><p className="mt-2 text-2xl font-semibold">300 ₽</p><p className="mt-2 text-xs leading-5 text-[#858585]">За один сайт на 30 дней</p></div><div className="rounded-xl border border-white/10 bg-[#151515] p-5"><p className="text-sm text-[#aaa]">Продление</p><p className="mt-2 text-2xl font-semibold">179 ₽</p><p className="mt-2 text-xs leading-5 text-[#858585]">За каждые следующие 30 дней</p></div><div className="rounded-xl border border-white/10 bg-[#151515] p-5"><p className="text-sm text-[#aaa]">С тарифом Ultra</p><p className="mt-2 text-2xl font-semibold">10 сайтов</p><p className="mt-2 text-xs leading-5 text-[#858585]">Бесплатно за месяц</p></div></div>
       <div className="rounded-xl border border-white/10 bg-[#151515] p-6"><h2 className="text-sm font-semibold">Если продление не оплачено</h2><p className="mt-2 text-sm leading-6 text-[#aaa]">Сайт остановится. В течение недели бот будет напоминать о продлении, затем файлы удалятся. Автоматизация пока не подключена.</p></div>
       </div> : <>
@@ -68,6 +88,6 @@ export default function Publication({ config }: { config: AppConfig }) {
       </div>
       {status.sites.length > 0 && <div className="mt-5 rounded-2xl border border-white/10 bg-[#111] p-6"><h2 className="font-semibold text-lg">Мои сайты</h2><div className="mt-3 space-y-3">{status.sites.map(site=><div key={site.slug} className="flex flex-wrap justify-between gap-2 text-sm"><a href={`https://${site.slug}.fracs.pro/`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 text-[#ff8533]">{site.slug}.fracs.pro <ExternalLink size={14} /></a><span className="text-[#aaa]">до {new Date(site.expiresAt).toLocaleDateString('ru-RU')}</span></div>)}</div></div>}
     </>}
-    {error && <p role="alert" className="mt-5 text-sm text-[#ff8533]">{error}</p>}{message && <p role="status" className="mt-5 text-sm text-[#ccc]">{message}</p>}
+    {(status?.enabled || !status) && <>{error && <p role="alert" className="mt-5 text-sm text-[#ff8533]">{error}</p>}{message && <p role="status" className="mt-5 text-sm text-[#ccc]">{message}</p>}</>}
   </div>;
 }
