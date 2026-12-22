@@ -13,6 +13,7 @@ import { pingCrm } from './crm.ts';
 import { marketFinanceReady } from './marketAdmin.ts';
 import { isMarketTopupAmount } from '../shared/marketTopup.ts';
 import { matchesCryptoMarketInvoice } from './marketInvoice.ts';
+import { needsInvoiceCorrelationRetry } from './paymentCorrelation.ts';
 
 export type PaymentMethod = 'cryptobot' | 'xrocket';
 
@@ -304,7 +305,13 @@ export async function handleCryptoBotWebhook(body: any, rawBody?: Buffer, signat
   if (invoiceId == null) return;
 
   const rec = await findPaymentByProviderId(String(invoiceId));
-  if (!rec || rec.status !== 'pending' || rec.provider !== 'cryptobot') return;
+  if (!rec) {
+    // The signed event may arrive before createInvoice saved the provider ID.
+    const clientId = typeof inv?.payload === 'string' ? inv.payload : '';
+    if (await needsInvoiceCorrelationRetry(clientId, 'cryptobot')) throw new Error('cryptobot invoice correlation pending');
+    return;
+  }
+  if (rec.status !== 'pending' || rec.provider !== 'cryptobot') return;
 
   // Перепроверяем статус счёта напрямую через CryptoBot API
   const checkResp = await fetch(`${CRYPTOBOT_API}/getInvoices`, {
@@ -382,7 +389,12 @@ export async function handleXRocketWebhook(
   if (invoiceId == null) return;
 
   const rec = await findPaymentByProviderId(String(invoiceId));
-  if (!rec || rec.status !== 'pending' || rec.provider !== 'xrocket') return;
+  if (!rec) {
+    const candidate = isPayApi ? body.data.invoice.clientInvoiceId : body?.data?.payload ?? body?.invoice?.payload;
+    if (await needsInvoiceCorrelationRetry(candidate, 'xrocket')) throw new Error('xrocket invoice correlation pending');
+    return;
+  }
+  if (rec.status !== 'pending' || rec.provider !== 'xrocket') return;
 
   if (isPayApi) {
     // Не доверяем телу вебхука: перепроверяем счёт через API.
