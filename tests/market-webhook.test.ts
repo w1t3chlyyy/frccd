@@ -19,7 +19,9 @@ test('market webhook retries provider failures and refuses mismatched invoices',
   globalThis.fetch=(async()=>Response.json({ok:true,result:{items:[]}})) as typeof fetch;
   await assert.rejects(()=>handleCryptoBotWebhook(body,raw,signature),/verification missing/);
   globalThis.fetch=(async()=>Response.json({ok:true,result:{items:[{...invoice,amount:'299.99'}]}})) as typeof fetch;
-  await handleCryptoBotWebhook(body,raw,signature);
+  const reviews:any[]=[];
+  await handleCryptoBotWebhook(body,raw,signature,async (...args)=>{reviews.push(args)});
+  assert.deepEqual(reviews,[[payment.id,'cryptobot','invoice_mismatch']]);
   assert.equal((await findPaymentByProviderId('987'))?.status,'pending');
   globalThis.fetch=(async()=>Response.json({ok:true,result:{items:[invoice]}})) as typeof fetch;
   await assert.rejects(()=>handleCryptoBotWebhook(body,raw,signature),/market storage unavailable/);

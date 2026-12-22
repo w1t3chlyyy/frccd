@@ -12,7 +12,8 @@ import { safeEqual } from './util.ts';
 import { pingCrm } from './crm.ts';
 import { marketFinanceReady } from './marketAdmin.ts';
 import { isMarketTopupAmount } from '../shared/marketTopup.ts';
-import { matchesCryptoMarketInvoice } from './marketInvoice.ts';
+import { matchesCryptoMarketInvoice, matchesXrocketMarketInvoice } from './marketInvoice.ts';
+import { getMarketQuote, saveMarketQuote, recordMarketPaymentReview } from './marketQuote.ts';
 import { needsInvoiceCorrelationRetry } from './paymentCorrelation.ts';
 
 export type PaymentMethod = 'cryptobot' | 'xrocket';
@@ -212,6 +213,8 @@ export async function createPayment(
   const usdtAmount = Math.max(0.1, Math.round((amountRub / rate) * 100) / 100);
   const description = `${title} (${amountRub} ₽)`;
   const mode = xrocketMode();
+  // Store the exact quoted amount before creating a real invoice.
+  if (isMarketTopup) await saveMarketQuote(rec.id,{mode,amountMinor:Math.round(usdtAmount*100)});
 
   const resp = mode === 'pay'
     ? await fetch(`${XROCKET_PAY_API}/api/v1/invoices`, {
@@ -297,7 +300,7 @@ function verifyCryptoBotSig(rawBody: Buffer | undefined, signature: string): boo
   return safeEqual(expected, signature.toLowerCase());
 }
 
-export async function handleCryptoBotWebhook(body: any, rawBody?: Buffer, signature = '') {
+export async function handleCryptoBotWebhook(body: any, rawBody?: Buffer, signature = '', review=recordMarketPaymentReview) {
   if (!verifyCryptoBotSig(rawBody, signature)) return;
   if (body?.update_type !== 'invoice_paid') return;
   const inv = body?.payload;
@@ -328,6 +331,7 @@ export async function handleCryptoBotWebhook(body: any, rawBody?: Buffer, signat
   if (!real) throw new Error('cryptobot invoice verification missing');
   if (real.status === 'paid' && String(real.payload || '') === rec.id) {
     if (rec.planId.startsWith('market_topup_') && !matchesCryptoMarketInvoice(real, {invoiceId:String(invoiceId),paymentId:rec.id,amountRub:rec.amountRub})) {
+      await review(rec.id,'cryptobot','invoice_mismatch');
       console.error('[cryptobot] market invoice mismatch; manual reconciliation required', {paymentId:rec.id});
       return;
     }
@@ -405,7 +409,16 @@ export async function handleXRocketWebhook(
     if (!chk.ok) throw new Error('xrocket invoice verification unavailable');
     const inv: any = await chk.json().catch(() => null);
     if (!inv || typeof inv.status !== 'string') throw new Error('xrocket invoice verification invalid');
-    if (inv?.status === 'paid' && String(inv?.clientInvoiceId || '') === rec.id) await activate(rec);
+    if (inv?.status === 'paid' && String(inv?.clientInvoiceId || '') === rec.id) {
+      if (rec.planId.startsWith('market_topup_')) {
+        const quote=await getMarketQuote(rec.id);
+        if (!quote || quote.mode!=='pay' || !matchesXrocketMarketInvoice(inv,{invoiceId:String(invoiceId),paymentId:rec.id,mode:'pay',amountMinor:quote.amountMinor})) {
+          await recordMarketPaymentReview(rec.id,'xrocket',quote?'invoice_mismatch':'quote_missing');
+          console.error('[xrocket] market invoice mismatch; manual reconciliation required', {paymentId:rec.id});return;
+        }
+      }
+      await activate(rec);
+    }
     return;
   }
 
@@ -418,6 +431,13 @@ export async function handleXRocketWebhook(
   const real = checkJson?.data;
   if (!real || typeof real.status !== 'string') throw new Error('xrocket invoice verification invalid');
   if (real?.status === 'paid' && String(real.payload || '') === rec.id) {
+    if (rec.planId.startsWith('market_topup_')) {
+      const quote=await getMarketQuote(rec.id);
+      if (!quote || quote.mode!=='legacy' || !matchesXrocketMarketInvoice(real,{invoiceId:String(invoiceId),paymentId:rec.id,mode:'legacy',amountMinor:quote.amountMinor})) {
+        await recordMarketPaymentReview(rec.id,'xrocket',quote?'invoice_mismatch':'quote_missing');
+        console.error('[xrocket] market invoice mismatch; manual reconciliation required', {paymentId:rec.id});return;
+      }
+    }
     await activate(rec);
   }
 }
