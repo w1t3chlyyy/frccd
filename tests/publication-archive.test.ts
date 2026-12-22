@@ -25,7 +25,6 @@ test('rejects a zip bomb and too many entries',async()=>{
  const bigArchive=await archive(files); await assert.rejects(()=>inspectStaticArchive(bigArchive));
 });
 
-
 test('publication scan gate checks each decompressed file and fails closed',async()=>{
  const zip=await archive({'index.html':html,'assets/site.css':'body{}','assets/app.js':'console.log(1)'});
  const seen:string[]=[];
@@ -34,4 +33,13 @@ test('publication scan gate checks each decompressed file and fails closed',asyn
  await assert.rejects(()=>inspectScannedArchive(zip,null as any),/недоступна/);
  await assert.rejects(()=>inspectScannedArchive(zip,{scan:async(name)=>{if(name.endsWith('.js'))throw new Error('blocked')}}),/отклонён/);
  await assert.rejects(()=>inspectScannedArchive(zip,{scan:async()=>{throw new Error('scanner offline')}}),/отклонён/);
+});
+
+test('a hung scanner times out and fails closed',async t=>{
+ const zip=await archive({'index.html':html});let enteredResolve!:()=>void;let seenSignal:AbortSignal|undefined;
+ const entered=new Promise<void>(resolve=>{enteredResolve=resolve});
+ t.mock.timers.enable({apis:['setTimeout']});
+ const result=inspectScannedArchive(zip,{scan:async(_name,_content,signal)=>{seenSignal=signal;enteredResolve();return new Promise<void>(()=>{})}});
+ await entered;t.mock.timers.tick(15_000);
+ await assert.rejects(result,/недоступна/);assert.equal(seenSignal?.aborted,true);
 });
