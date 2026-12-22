@@ -90,24 +90,24 @@ async function inspectArchive(input: Buffer, scanner:ArchiveScanner|undefined, c
         stream.on('data', (chunk: Buffer) => {
           actual += chunk.length;
           if (actual > entry.uncompressedSize || actual > MAX_FILE_BYTES) { stream.destroy(); fail('Размер файла в архиве некорректен.'); return; }
-          if (scanner || canonical === 'index.html') chunks.push(chunk);
+          if (scanner || canonical === 'index.html' || canonical === 'index.htm') chunks.push(chunk);
         });
         stream.on('error', () => fail('Архив повреждён.'));
         stream.on('end', () => {
           if (settled) return;
           if (actual !== entry.uncompressedSize) return fail('Размер файла в архиве некорректен.');
           const content = chunks.length ? Buffer.concat(chunks) : Buffer.alloc(0);
-          if (canonical === 'index.html') {
+          if (canonical === 'index.html' || canonical === 'index.htm') {
             const html = content.toString('utf8');
             if (actual < 30 || !/<(?:html|body|main)[\s>]/i.test(html)) return fail('В корне архива нужен непустой index.html с HTML-разметкой.');
             hasIndex = true;
           }
-          if (!scanner) { if (collect) scannedFiles.push({path:logicalName,content}); zip.readEntry(); return; }
+          if (!scanner) { if (collect) scannedFiles.push({path:canonical === 'index.htm' ? 'index.html' : logicalName,content}); zip.readEntry(); return; }
           // Each bounded decompressed file is scanned before reading the next one.
           const abort=new AbortController(); scanAbort=abort;
           const timer=setTimeout(()=>{abort.abort();fail('Антивирусная проверка недоступна.');}, 15_000);
           Promise.resolve().then(()=>scanner.scan(name,content,abort.signal)).then(()=>{
-            clearTimeout(timer);scanAbort=null;if(!settled) { if (collect) scannedFiles.push({path:logicalName,content}); zip.readEntry(); }
+            clearTimeout(timer);scanAbort=null;if(!settled) { if (collect) scannedFiles.push({path:canonical === 'index.htm' ? 'index.html' : logicalName,content}); zip.readEntry(); }
           },()=>{clearTimeout(timer);scanAbort=null;fail('Архив отклонён: файл не прошёл антивирусную проверку.');});
         });
       });
