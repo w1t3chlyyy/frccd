@@ -201,6 +201,7 @@ export async function createPayment(
     return { paymentId: rec.id, confirmationUrl };
   }
 
+  if (isMarketTopup && amountRub < 100) throw Object.assign(new Error('Для xRocket минимальная сумма пополнения — 100 ₽.'), { status: 400 });
   if (!config.xrocketKey) {
     throw Object.assign(new Error('Оплата через xRocket не настроена. Выберите «Реквизиты» для оплаты через @HelpManage.'), { status: 503 });
   }

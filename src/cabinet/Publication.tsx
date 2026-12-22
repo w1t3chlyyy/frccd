@@ -49,7 +49,7 @@ export default function Publication({ config }: { config: AppConfig }) {
       <p className="mt-4 text-sm sm:text-base text-[#bdb7b3] leading-relaxed max-w-xl">Один сайт по адресу вида site.fracs.pro: первые 30 дней — 300 ₽, продление — 179 ₽ за следующие 30 дней.</p>
       <div className="mt-6 flex flex-wrap gap-3"><span className="rounded-full bg-[#f26522] px-4 py-2 text-sm font-semibold">300 ₽ за первые 30 дней</span><span className="rounded-full border border-white/15 px-4 py-2 text-sm text-[#ddd]">Бесплатно на Ultra</span></div>
     </div>
-    {!status ? <div className="py-10 flex justify-center"><Loader2 className="animate-spin text-[#f26522]" /></div> : !status.enabled ? <div className="mt-5 rounded-2xl border border-white/10 bg-[#111] p-6"><h2 className="font-semibold">Раздел готовится</h2><p className="mt-2 text-sm text-[#aaa]">Публикация и оплата в кабинете пока недоступны.</p></div> : <>
+    {!status ? <div className="py-10 flex justify-center"><Loader2 className="animate-spin text-[#f26522]" /></div> : !status.enabled ? <div className="mt-5 rounded-2xl border border-white/10 bg-[#111] p-6"><h2 className="font-semibold">Раздел готовится</h2><p className="mt-2 text-sm text-[#aaa]">Публикация и оплата пока недоступны: проверка файлов и приватный доступ к сайтам ещё не готовы.</p></div> : <>
       <div className="mt-5 rounded-2xl border border-white/10 bg-[#111] p-6">
         <h2 className="font-semibold text-lg">Доступ к публикации</h2>
         <p className="mt-2 text-sm text-[#aaa]">{status.freeUltra ? 'У вас активен Ultra: публикация бесплатна.' : `Доступно оплаченных публикаций: ${status.credits}.`}</p>

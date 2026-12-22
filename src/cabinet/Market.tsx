@@ -31,7 +31,7 @@ export default function Market({config}:{config:AppConfig}) {
   };
 
   const onlineTopup=async(method:'cryptobot'|'xrocket')=>{
-    if(!/^[1-9]\d{0,6}$/.test(amount.trim())||Number(amount)>1_000_000){setError('Для онлайн-оплаты укажите целую сумму от 1 до 1 000 000 ₽.');return;}
+    if(!/^[1-9]\d{0,6}$/.test(amount.trim())||Number(amount)>1_000_000 || (method==='xrocket' && Number(amount)<100)){setError(method==='xrocket' ? 'Для xRocket укажите целую сумму от 100 до 1 000 000 ₽.' : 'Для онлайн-оплаты укажите целую сумму от 1 до 1 000 000 ₽.');return;}
     setBusy(true);setError('');setInvoice('');
     try {const p=await api.pay(`market_topup_${Number(amount)}`,method);if(!p.confirmationUrl)throw new Error('Не удалось получить ссылку на оплату.');setInvoice(p.confirmationUrl);}
     catch(e:any){setError(e.message||'Не удалось создать счёт.');}finally{setBusy(false);}
@@ -46,7 +46,7 @@ export default function Market({config}:{config:AppConfig}) {
     </div>
     {account?.enabled && <div className="mt-5 rounded-2xl border border-white/10 bg-[#111] p-6">
       <h2 className="text-lg font-semibold">Баланс API: {rub(account.balanceKopecks/100)} ₽</h2>
-      <p className="mt-2 text-sm text-[#aaa]">Перевод по реквизитам зачисляется после проверки администратором.</p>
+      <p className="mt-2 text-sm text-amber-300">Закрытый тест: оплата реальная. API ещё не подключён, поэтому потратить баланс пока нельзя.</p><p className="mt-2 text-sm text-[#aaa]">Перевод по реквизитам зачисляется после проверки администратором. Обновите страницу после оплаты. Сумма в криптовалюте рассчитывается по курсу и округляется.</p>
       <div className="mt-4 flex flex-wrap gap-2"><input aria-label="Сумма пополнения, рубли" value={amount} onChange={e=>setAmount(e.target.value)} inputMode="decimal" className="rounded-xl border border-white/15 bg-black px-4 py-2" /><button disabled={busy} onClick={requestTransfer} className="rounded-xl bg-[#f26522] px-4 py-2 text-sm font-semibold disabled:opacity-50">По реквизитам</button>{config.paymentMethods?.cryptobot && <button disabled={busy} onClick={()=>onlineTopup('cryptobot')} className="rounded-xl border border-white/20 px-4 py-2 text-sm disabled:opacity-50">CryptoBot</button>}{config.paymentMethods?.xrocket && <button disabled={busy} onClick={()=>onlineTopup('xrocket')} className="rounded-xl border border-white/20 px-4 py-2 text-sm disabled:opacity-50">xRocket</button>}</div>
       {invoice && <p className="mt-3 text-sm"><a href={invoice} target="_blank" rel="noreferrer" className="text-[#ff9b65] underline">Перейти к оплате</a> · баланс пополнится после подтверждения платежа.</p>}
       {error && <p role="alert" className="mt-2 text-sm text-red-300">{error}</p>}
