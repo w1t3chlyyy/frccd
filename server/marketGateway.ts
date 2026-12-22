@@ -1,0 +1,76 @@
+import crypto from 'node:crypto';
+import { Router, type Request, type Response, type NextFunction } from 'express';
+import { config } from './config.ts';
+import { sb, useSupabase, getUser, rateLimit } from './db.ts';
+import { isPrivatePreviewOwner } from './privatePreview.ts';
+import { loadMarketCatalog, type MarketModel } from './marketCatalog.ts';
+
+export const createBetaKey = () => 'fracs_live_' + crypto.randomBytes(32).toString('base64url');
+export const hashBetaKey = (raw:string) => crypto.createHash('sha256').update(raw, 'utf8').digest('hex');
+export function parseBetaKey(header:string|undefined):string|null {
+  const m=/^Bearer (fracs_live_[A-Za-z0-9_-]{43})$/.exec(header||'');
+  return m?.[1] ?? null;
+}
+export function betaRequestError(body:any, models:MarketModel[]):string|null {
+  if(!body || typeof body!=='object' || Array.isArray(body)) return 'Некорректное тело запроса.';
+  if(typeof body.model!=='string' || !models.some(m=>m.id===body.model)) return 'Модель недоступна.';
+  if(!Array.isArray(body.messages)||body.messages.length<1||body.messages.length>20) return 'Нужно от 1 до 20 сообщений.';
+  if(body.stream!==undefined && typeof body.stream!=='boolean') return 'Некорректный параметр stream.';
+  if((body.n!==undefined && body.n!==1) || (body.best_of!==undefined && body.best_of!==1)) return 'В тестовом режиме доступен один ответ за запрос.';
+  if(body.max_output_tokens!==undefined) return 'Параметр max_output_tokens не поддерживается в этом методе.';
+  const max=body.max_tokens ?? body.max_completion_tokens ?? 4096;
+  if(!Number.isSafeInteger(max)||max<1||max>4096 || (body.max_tokens!==undefined && body.max_completion_tokens!==undefined)) return 'В тестовом режиме лимит ответа — 4096 токенов.';
+  let size=0;try{size=Buffer.byteLength(JSON.stringify(body),'utf8')}catch{return 'Некорректное тело запроса.'}
+  if(size>100_000) return 'В тестовом режиме запрос должен быть меньше 100 КБ.';
+  return null;
+}
+type Identity={userId:string;keyId:string};
+type ResultStatus='completed'|'failed'|'interrupted';
+type GatewayDeps={
+  authorize:(hash:string)=>Promise<Identity|null>;models:()=>Promise<MarketModel[]>;
+  allowed:(userId:string)=>Promise<boolean>;begin:(id:Identity,model:string)=>Promise<string>;
+  finish:(runId:string,status:ResultStatus,usage:any)=>Promise<void>;
+  baseUrl:string;upstreamKey:string;upstreamFetch:typeof fetch;
+};
+function wrap(fn:(req:Request,res:Response,next:NextFunction)=>Promise<void>) { return (req:Request,res:Response,next:NextFunction)=>{void fn(req,res,next).catch(next)}; }
+const authError=(res:Response)=>res.status(401).json({error:{message:'Неверный или отключённый ключ API.',type:'authentication_error',code:'invalid_api_key'}});
+export function createPrivateGateway(d:GatewayDeps) {
+ const router=Router();
+ const identity=async(req:Request,res:Response):Promise<Identity|null>=>{const key=parseBetaKey(req.get('authorization'));if(!key){authError(res);return null}const id=await d.authorize(hashBetaKey(key));if(!id){authError(res);return null}return id};
+ router.get('/models',wrap(async(req,res)=>{if(!await identity(req,res))return;const models=await d.models();res.json({object:'list',data:models.map(m=>({id:m.id,object:'model',owned_by:'fracs'}))})}));
+ router.post('/chat/completions',wrap(async(req,res)=>{
+   const id=await identity(req,res);if(!id)return;
+   const models=await d.models(), body=req.body;const invalid=betaRequestError(body,models);
+   if(invalid){res.status(400).json({error:{message:invalid,type:'invalid_request_error'}});return}
+   if(!d.upstreamKey){res.status(503).json({error:{message:'API временно недоступен.',type:'server_error'}});return}
+   if(!await d.allowed(id.userId)){res.status(429).json({error:{message:'Достигнут лимит закрытого теста. Повторите позже.',type:'rate_limit_error'}});return}
+   const run=await d.begin(id,body.model);let done=false;let usage:any=null;
+   const finish=async(s:ResultStatus)=>{if(done)return;done=true;try{await d.finish(run,s,usage)}catch(e){console.error('[market gateway] unable to finalize test run')}};
+   const abort=new AbortController();let timer=setTimeout(()=>abort.abort(),250_000);
+   res.on('close',()=>{if(!res.writableFinished)abort.abort()});
+   try{
+     const up=await d.upstreamFetch(d.baseUrl+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${d.upstreamKey}`},body:JSON.stringify(body.max_tokens===undefined && body.max_completion_tokens===undefined ? {...body,max_tokens:4096} : body),signal:abort.signal});
+     if(!up.ok){await finish('failed');res.status(up.status===429?429:up.status===400?400:502).json({error:{message:'Не удалось выполнить запрос к модели.',type:'upstream_error'}});return}
+     const type=(up.headers.get('content-type')||'').toLowerCase();
+     if(body.stream===true){
+       if(!type.includes('text/event-stream')||!up.body){await finish('failed');res.status(502).json({error:{message:'Потоковый ответ недоступен.',type:'upstream_error'}});return}
+       res.status(200).set({'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'no-cache, no-transform','X-Accel-Buffering':'no'});res.flushHeaders();
+       const reader=up.body.getReader(),decoder=new TextDecoder();let buf='';
+       for(;;){const {done:ended,value}=await reader.read();if(ended)break;if(abort.signal.aborted)throw new Error('client disconnected');res.write(Buffer.from(value));buf+=decoder.decode(value,{stream:true});let i=buf.indexOf('\n');while(i>=0){const line=buf.slice(0,i).trim();buf=buf.slice(i+1);if(line.startsWith('data:')){try{const p=JSON.parse(line.slice(5).trim());if(p?.usage)usage=p.usage}catch{}}i=buf.indexOf('\n')}if(buf.length>131072)buf='';}
+       await finish('completed');res.end();return;
+     }
+     if(!type.includes('application/json')){await finish('failed');res.status(502).json({error:{message:'Получен неподдерживаемый ответ.',type:'upstream_error'}});return}
+     const payload:any=await up.json();usage=payload?.usage??null;await finish('completed');res.status(200).json(payload);
+   }catch(e){await finish(abort.signal.aborted?'interrupted':'failed');if(!res.headersSent)res.status(502).json({error:{message:'Запрос не выполнен. Повторите позже.',type:'upstream_error'}});else res.end()}
+   finally{clearTimeout(timer)}
+ }));
+ return router;
+}
+function safeTokens(value:any):number|null {return Number.isSafeInteger(value)&&value>=0&&value<=100_000_000?value:null}
+export const privateGateway = createPrivateGateway({
+ baseUrl:config.rusapixUrl, upstreamKey:config.rusapixApiKey,upstreamFetch:fetch, models:loadMarketCatalog,
+ authorize:async(hash)=>{if(!useSupabase||!config.adminTgId)return null;const r=await sb().from('market_api_keys').select('id,user_id').eq('key_hash',hash).is('revoked_at',null).maybeSingle();if(r.error)throw new Error('key lookup unavailable');if(!r.data)return null;const u=await getUser(r.data.user_id);return isPrivatePreviewOwner(config.adminTgId,u?.tgId)?{userId:r.data.user_id,keyId:r.data.id}:null},
+ allowed:async(uid)=>await rateLimit(`market-beta-minute:${uid}`,2,60_000,true)&&await rateLimit(`market-beta-day:${uid}`,10,86400_000,true),
+ begin:async(id,model)=>{const r=await sb().from('market_test_runs').insert({user_id:id.userId,api_key_id:id.keyId,model}).select('id').single();if(r.error||!r.data)throw new Error('test tracking unavailable');return r.data.id},
+ finish:async(id,status,usage)=>{const r=await sb().from('market_test_runs').update({status,input_tokens:safeTokens(usage?.prompt_tokens??usage?.input_tokens),output_tokens:safeTokens(usage?.completion_tokens??usage?.output_tokens),finished_at:new Date().toISOString()}).eq('id',id);if(r.error)throw new Error('test tracking unavailable')},
+});
