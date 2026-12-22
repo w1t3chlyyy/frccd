@@ -139,6 +139,7 @@ export default function PlansModal({ config, onClose, onActivated, initialPromo 
                       <p className="font-medium text-[#ffffff]">{p.title}</p>
                       {p.badge && <p className="text-[12px] text-[#F26522] mt-0.5">{p.badge}</p>}
                       {p.description && <p className="text-[12.5px] text-[#888888] mt-1.5 leading-snug">{p.description}</p>}
+                      {['start', 'pro', 'ultra'].includes(p.id) && <p className="text-[12px] text-[#cccccc] mt-2">{p.id === 'ultra' ? 'Парсинг без интервала' : `Интервал парсинга: ${p.id === 'pro' ? '3 часа' : '6 часов'}`}</p>}
                       {extras.length > 0 && (
                         <ul className="mt-2 space-y-1">
                           {extras.map((f) => (

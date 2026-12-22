@@ -45,7 +45,14 @@ LICENSE_PUBKEY = (
 
 OFFLINE_GRACE_S = 3600
 RECHECK_S = 60
-PARSE_COOLDOWN_S = 6 * 60 * 60
+def _parse_cooldown_seconds(plan: str | None) -> int:
+    # The plan comes from the previously verified license, not user input.
+    if plan == 'ultra':
+        return 0
+    if plan == 'pro':
+        return 3 * 60 * 60
+    return 6 * 60 * 60  # Start and legacy/unknown plans
+
 
 
 def _ver_lt(a: str, b: str) -> bool:
@@ -492,11 +499,13 @@ def claim_parse_slot() -> dict:
             except (TypeError, ValueError):
                 last_parse_at = 0
             now = time.time()
-            if now - last_parse_at < PARSE_COOLDOWN_S:
+            cooldown = _parse_cooldown_seconds(state.get('plan'))
+            if cooldown and now - last_parse_at < cooldown:
+                hours = cooldown // 3600
                 return {
                     'ok': False,
                     'error': 'cooldown',
-                    'message': 'Следующий парсинг будет доступен через 6 часов после предыдущего запуска.',
+                    'message': f'Следующий парсинг будет доступен через {hours} часов после предыдущего запуска.',
                     'status': 429,
                 }
             previous = data.get('last_parse_at')
