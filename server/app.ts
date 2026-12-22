@@ -57,7 +57,19 @@ export function buildApp() {
   // Демо-страницы видеообзора: только /v/:id (слаг = id демо). Wildcard-субдомены
   // <slug>.fracs.pro не используются — на Vercel Hobby нет wildcard-доменов.
   app.get('/v/:id', demoPage);   // публичная ссылка из QR на открытке
-  app.use('/api', noStoreApi, csrfGuard);
+  app.use('/api', noStoreApi);
+  app.use('/api/market/v1', (req, res, next) => {
+    const origin = req.get('origin');
+    if (origin) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      res.setHeader('Vary', 'Origin');
+    }
+    if (req.method === 'OPTIONS') return res.sendStatus(204);
+    next();
+  });
+  app.use('/api', csrfGuard);
   app.use('/api/cities', limit('cities', 60, 60_000));
   app.use('/api/config', limit('config', 60, 60_000));
   // Админ-панель Telegram Mini App (/admin.html): валидация по initData в самом роутере.

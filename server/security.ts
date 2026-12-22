@@ -38,6 +38,10 @@ const allowed = new Set(
   [config.appUrl, ...(process.env.EXTRA_ORIGINS || '').split(',')].map((s) => s.trim()).filter(Boolean).map((u) => { try { return new URL(u).origin; } catch { return ''; } }),
 );
 export function csrfGuard(req: Request, res: Response, next: NextFunction) {
+  // The OpenAI-compatible gateway is authenticated exclusively by a Fracs Bearer key.
+  // Do not require a browser Origin there: server-side SDKs usually omit it and
+  // browser clients may legitimately call the gateway from another origin.
+  if (req.path.startsWith('/market/v1') && /^Bearer fracs_live_[A-Za-z0-9_-]{43}$/.test(req.get('authorization') || '')) return next();
   if (SAFE.has(req.method)) return next();
   const origin = req.get('origin');
   const host = String(req.get('host') || '');
