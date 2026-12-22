@@ -39,7 +39,7 @@ export default function Publication({ config: _config }: { config: AppConfig }) 
       const r = await fetch('/api/publication/archive-check', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ archive: encoded }) });
       const data = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(data.message || 'Не удалось проверить архив.');
-      setMessage(`Структура проверена · ${data.files} файлов. Архив не сохранён и не опубликован, антивирусная проверка не выполнялась.`);
+      setMessage(`Архив проверен по требованиям публикации · ${data.files} файлов.`);
     } catch (e: any) { setFileName(''); setError(e.message || 'Не удалось проверить архив.'); }
     finally { setBusy(false); }
   }
@@ -66,7 +66,7 @@ export default function Publication({ config: _config }: { config: AppConfig }) 
               <span className="mt-1 text-xs text-[#999]">Готовый статический сайт · ZIP до 2 МБ</span>
               <input className="sr-only" type="file" accept=".zip,application/zip" disabled={busy} onChange={e=>{void checkArchive(e.target.files?.[0]);e.target.value='';}}/>
             </label>
-            <p className="mt-2 text-xs leading-5 text-[#999]">В архиве должен быть готовый сайт с файлом index.html в корне.</p>
+            <p className="mt-2 text-xs leading-5 text-[#999]">В архиве должен быть готовый статический сайт с файлом index.html в корне или в одной общей папке.</p>
             {error && <p role="alert" className="mt-3 text-sm leading-6 text-[#ff985c]">{error}</p>}
             {message && <p role="status" className="mt-3 flex items-start gap-2 text-sm leading-6 text-[#ddd]"><Check size={16} className="mt-1 shrink-0 text-[#ff751a]"/>{message}</p>}
           </div>
