@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { Router, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
 import { config, loadTokenPacks } from './config.ts';
 import { parseCooldownMessage } from './parseCooldown.ts';
+import { resolveEffectiveSubscription } from './team.ts';
 import { getUser, isAdminTg, getActiveFeatures, getTraining, isSubscribed, rateLimit, consumeBudgetWindow, getBudgetWindow, refundBudgetWindow, aiUsageToday, aiUsageAdd, aiTokensGet, aiTokensSpend, demoCreate, demoGet, demoCounts, cardSave, cardList, cardGet, cardDelete, cardSetPostcard, getBusinessConnection, resolveBusinessChat, claimParseSlot, finishParseSlot, sb, useSupabase } from './db.ts';
 import { requireAuth } from './auth.ts';
 import { searchTg } from './providers.ts';
@@ -132,7 +133,9 @@ appRouter.post('/verify', h(async (req, res) => {
   if (!uid) return void res.json({ ok: false, reason: 'invalid' });
   const user = await getUser(uid);
   if (!user) return void res.json({ ok: false, reason: 'invalid' });
-  if (!isSubscribed(user)) return void res.json({ ok: false, reason: 'expired' });
+  const eff = await resolveEffectiveSubscription(user);
+  if (!eff.active) return void res.json({ ok: false, reason: 'expired' });
+  const effectiveUser = { ...user, subscriptionUntil: eff.until, planId: eff.planId };
   if (!(await checkChannelSubs(user.tgId))) return void res.json({ ok: false, reason: 'channels_required' });
   // Серверная блокировка устаревшей программы: env APP_MIN_VERSION задаёт минимальную версию.
   // Программа шлёт {version: APP_VERSION}; если устарела → 426 + download_url → showUpdateDialog.
@@ -147,8 +150,8 @@ appRouter.post('/verify', h(async (req, res) => {
     });
   }
   const response = {
-    until: user.subscriptionUntil, name: user.firstName, plan: user.planId,
-    features: await getActiveFeatures(user),
+    until: eff.until, name: user.firstName, plan: eff.planId,
+    features: await getActiveFeatures(effectiveUser),
     minVersion: config.appMinVersion || null,
     latestVersion: config.appLatestVersion || null,
   };
@@ -195,14 +198,16 @@ appRouter.post('/parse-start', h(async (req, res) => {
   const uid = parseKey(req.body?.key);
   const user = uid ? await getUser(uid) : null;
   if (!user) return void res.status(401).json({ ok: false, error: 'invalid', message: 'Неверный ключ лицензии.' });
-  if (!isSubscribed(user)) return void res.status(402).json({ ok: false, error: 'expired', message: 'Подписка закончилась.' });
+  const eff = await resolveEffectiveSubscription(user);
+  if (!eff.active) return void res.status(402).json({ ok: false, error: 'expired', message: 'Подписка закончилась.' });
+  const effectiveUser = { ...user, subscriptionUntil: eff.until, planId: eff.planId };
   if (!(await checkChannelSubs(user.tgId))) return void res.status(403).json({ ok: false, error: 'channels_required', message: 'Подпишитесь на обязательные каналы в боте Fracs.' });
-  const feats = await getActiveFeatures(user);
+  const feats = await getActiveFeatures(effectiveUser);
   if (!feats.includes('cards')) return void res.status(403).json({ ok: false, error: 'plan', message: 'Парсинг карт доступен с тарифа Start.' });
   // A per-run ID prevents an old completion from releasing a newer reservation.
-  const runId = isAdminTg(user.tgId) ? null : crypto.randomUUID();
-  if (runId && !(await claimParseSlot(user.id, runId, user.planId))) {
-    return void res.status(429).json({ ok:false, error:'cooldown', message:parseCooldownMessage(user.planId) });
+  const runId = isAdminTg(user.tgId) || eff.planId === 'business' ? null : crypto.randomUUID();
+  if (runId && !(await claimParseSlot(user.id, runId, eff.planId))) {
+    return void res.status(429).json({ ok:false, error:'cooldown', message:parseCooldownMessage(eff.planId) });
   }
   res.json({ ok:true, runId });
 }));
@@ -1383,15 +1388,15 @@ appRouter.post('/ai/buy', h(async (req, res) => {
       confirmationUrl: `https://t.me/${supportUser}?text=${encodeURIComponent(text)}`,
     });
   }
-  const method: PaymentMethod = rawMethod === 'xrocket' ? 'xrocket' : 'cryptobot';
+  const method: PaymentMethod = rawMethod === 'xrocket' ? 'xrocket' : rawMethod === 'balance' ? 'balance' : 'cryptobot';
   try {
     const r = await createPayment(user, pack.id, method);
-    res.json({ ok: true, method, paymentId: r.paymentId, confirmationUrl: r.confirmationUrl });
+    res.json({ ok: true, method, paymentId: r.paymentId, confirmationUrl: r.confirmationUrl, activated: r.activated });
   } catch (e: any) {
     console.error('[app ai buy]', e);
     res.status(e.status || 502).json({
       ok: false,
-      error: 'payment',
+      error: e.code || 'payment',
       message: e.status ? e.message : 'Не удалось создать счёт на оплату. Попробуйте «Реквизиты».',
     });
   }

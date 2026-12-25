@@ -157,6 +157,11 @@ export const config = {
   // @username админа: уведомления о заявках.
   adminUsername: (env.ADMIN_TG_USERNAME || '').replace(/^@/, ''),
 
+  // Пока true — все новые функции (тариф Business, единый баланс, реферальная программа 15%,
+  // команда и продление лимитов) видны и доступны ТОЛЬКО админу (ADMIN_TG_ID).
+  // Чтобы открыть всем: поставить false здесь или задать env NEW_FEATURES_PUBLIC=true.
+  newFeaturesAdminOnly: env.NEW_FEATURES_PUBLIC !== 'true',
+
   // Обязательные подписки на каналы перед активацией кабинета. Список через запятую:
   // @username канала или его числовой ID (-100…). Бот должен быть админом в каждом канале,
   // иначе getChatMember не увидит статус. Проверяется при старте в боте и на каждом действии
@@ -219,7 +224,16 @@ export const PLANS: Plan[] = [
     priceRub: 4500,
     badge: 'Максимум',
     features: ['base', 'telegram', 'cards', 'owners', 'training', 'ai_provider', 'ai_phrases', 'fracs_ai', 'ai', 'business'],
-    description: 'Всё из «PRO» + встроенный Fracs AI (генерация сайтов и фраз на встроенном ключе — «собрать макет» без своего API), публикация сайта на fracs.pro на 7 дней, открытки из Базы через Telegram Business. Максимум возможностей.',
+    description: 'Всё из «PRO» + встроенный Fracs AI (генерация сайтов и фраз на встроенном ключе — «собрать макет» без своего API), публикация сайта на fracs.pro на 7 дней, открытки из Базы через Telegram Business.',
+  },
+  {
+    id: 'business',
+    title: 'Business',
+    days: 30,
+    priceRub: 4400,
+    badge: 'Для стартапов и агентств',
+    features: ['base', 'telegram', 'cards', 'export_pro', 'owners', 'training', 'ai_provider', 'ai_phrases', 'fracs_ai', 'ai', 'business', 'tg_broadcast', 'team_invite', 'unlimited_parse'],
+    description: 'Для стартапов, агентств и команд. Всё из «Ultra» + приглашение в команду по реф-ссылке в кабинете (до 3 человек) + парсинг без интервалов и лимитов.',
   },
 ];
 
@@ -253,3 +267,9 @@ export function loadTokenPacks(): TokenPack[] { return TOKEN_PACKS; }
 
 /** Все известные коды возможностей (админу выдаём весь список). */
 export const ALL_FEATURES = Array.from(new Set(PLANS.flatMap((p) => p.features ?? [])));
+
+/** Проверяет доступ пользователя к новым функциям (Business, единый баланс, 15% рефералы, команда). */
+export function canAccessNewFeatures(user?: { tgId: number | null } | null): boolean {
+  if (!config.newFeaturesAdminOnly) return true;
+  return Boolean(user && config.adminTgId > 0 && user.tgId === config.adminTgId);
+}

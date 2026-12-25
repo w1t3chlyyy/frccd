@@ -240,7 +240,8 @@
         }).join('')
       : '<button class="btn primary sm" data-mact="g" data-plan="start" data-days="30">Start</button>' +
         '<button class="btn primary sm" data-mact="g" data-plan="pro" data-days="30">PRO</button>' +
-        '<button class="btn primary sm" data-mact="g" data-plan="ultra" data-days="30">Ultra</button>';
+        '<button class="btn primary sm" data-mact="g" data-plan="ultra" data-days="30">Ultra</button>' +
+        '<button class="btn primary sm" data-mact="g" data-plan="business" data-days="30">Business</button>';
 
     var packOptions = TOKEN_PACKS.map(function (p) {
       return '<option value="' + esc(p.tokens) + '" data-pack="' + esc(p.id) + '">' + esc(p.title) + ' (' + Number(p.tokens).toLocaleString('ru-RU') + ' ток.)</option>';

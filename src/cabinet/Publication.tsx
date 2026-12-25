@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowUpRight, Check, Copy, ExternalLink, FileArchive, Globe2, Loader2, ShieldCheck, UploadCloud } from 'lucide-react';
+import { ArrowUpRight, Check, Copy, ExternalLink, FileArchive, Globe2, Loader2, ShieldCheck, UploadCloud, Wallet } from 'lucide-react';
 import { api } from './api';
 import { publishFox } from './mascots';
 import type { AppConfig } from './types';
@@ -14,14 +14,27 @@ const siteUrlOf = (site: SiteRow) => {
   return isSafeHttps(candidate) ? candidate : `https://${encodeURIComponent(site.slug)}.fracs.pro/`;
 };
 
-export default function Publication({ config }: { config: AppConfig }) {
+export default function Publication({
+  config,
+  showBalance = false,
+  unifiedBalanceKopecks,
+  onBalanceChange,
+}: {
+  config: AppConfig;
+  showBalance?: boolean;
+  unifiedBalanceKopecks?: number;
+  onBalanceChange?: () => void;
+}) {
   const supportUser = (config.supportUsername || 'HelpManage').replace(/^@/, '');
+  const pubPriceRub = config.publicationPriceRub ?? 300;
   const [status, setStatus] = useState<Status | null>(null);
   const [slug, setSlug] = useState('');
   const [fileName, setFileName] = useState('');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [payBusy, setPayBusy] = useState(false);
+  const [payNotice, setPayNotice] = useState('');
   const [archive, setArchive] = useState('');
   const [fileCount, setFileCount] = useState<number | null>(null);
   const [publishedSite, setPublishedSite] = useState<PublishedSite | null>(null);
@@ -37,6 +50,22 @@ export default function Publication({ config }: { config: AppConfig }) {
     }
   }, []);
   useEffect(() => { void load(); }, [load]);
+
+  async function buyWithBalance() {
+    setPayBusy(true);
+    setError('');
+    setPayNotice('');
+    try {
+      await api.walletPay('publication_30d');
+      setPayNotice('Оплачено с баланса. Доступна +1 публикация сайта на 30 дней.');
+      await load();
+      onBalanceChange?.();
+    } catch (e: any) {
+      setError(e.message || 'Не удалось оплатить публикацию с баланса.');
+    } finally {
+      setPayBusy(false);
+    }
+  }
 
   async function copyUrl(url: string) {
     try {
@@ -342,15 +371,38 @@ export default function Publication({ config }: { config: AppConfig }) {
               </div>
             </dl>
             {!status?.freeUltra && (
-              <a
-                href={`https://t.me/${encodeURIComponent(supportUser)}?text=${encodeURIComponent('Здравствуйте! Хочу оплатить публикацию сайта Fracs на 30 дней по реквизитам (300 ₽).')}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => { api.requestPlan('publication_30d').catch(() => {}); }}
-                className="mt-4 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#F26522] px-4 text-[13.5px] font-semibold text-white hover:bg-[#ff6b00] whitespace-nowrap"
-              >
-                Оплатить по реквизитам <ExternalLink size={15} />
-              </a>
+              <div className="mt-4 space-y-2">
+                {showBalance && (
+                  <button
+                    type="button"
+                    disabled={payBusy}
+                    onClick={() => void buyWithBalance()}
+                    className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#F26522] px-4 text-[13.5px] font-semibold text-white hover:bg-[#ff6b00] disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                  >
+                    {payBusy ? <Loader2 size={15} className="animate-spin" /> : <Wallet size={15} />}
+                    Оплатить с баланса ({pubPriceRub} ₽)
+                  </button>
+                )}
+                <a
+                  href={`https://t.me/${encodeURIComponent(supportUser)}?text=${encodeURIComponent(`Здравствуйте! Хочу оплатить публикацию сайта Fracs на 30 дней по реквизитам (${pubPriceRub} ₽).`)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => { api.requestPlan('publication_30d').catch(() => {}); }}
+                  className={
+                    showBalance
+                      ? 'inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-white/[0.14] px-4 text-[13px] font-medium text-white hover:border-[#ff6b00] whitespace-nowrap'
+                      : 'inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#F26522] px-4 text-[13.5px] font-semibold text-white hover:bg-[#ff6b00] whitespace-nowrap'
+                  }
+                >
+                  Оплатить по реквизитам <ExternalLink size={showBalance ? 14 : 15} />
+                </a>
+                {showBalance && typeof unifiedBalanceKopecks === 'number' && (
+                  <p className="text-center text-[12px] text-[#8a8a8a] tabular-nums">
+                    На балансе: {(unifiedBalanceKopecks / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₽
+                  </p>
+                )}
+                {payNotice && <p role="status" className="text-[12.5px] text-[#8fd1a8]">{payNotice}</p>}
+              </div>
             )}
           </section>
 

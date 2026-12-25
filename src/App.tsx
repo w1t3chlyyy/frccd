@@ -430,9 +430,11 @@ const NEW_FEATURES: [string, string][] = [
   ['ai_phrases', 'Генерация фраз FracsAI'],
   ['fracs_ai', 'Встроенный Fracs AI'],
   ['tg_broadcast', 'Открытки и рассылка в Telegram Business'],
+  ['team_invite', 'Команда по реф-ссылке (до 3 чел.)'],
+  ['unlimited_parse', 'Парсинг без интервалов и лимитов'],
 ];
 const LOCKED_LABEL: Record<string, string> = { owners: 'Владельцы компаний', ai_provider: 'AI-агент и макеты' };
-const PLAN_SUB: Record<string, string> = { start: 'Карты и Telegram', pro: 'Для отдела продаж', ultra: 'Всё включено' };
+const PLAN_SUB: Record<string, string> = { start: 'Карты и Telegram', pro: 'Для отдела продаж', ultra: 'Всё включено', business: 'Для стартапов и агентств' };
 
 function planRows(plans: Plan[], i: number): { text: string; on: boolean }[] {
   const feats = plans[i].features ?? [];
@@ -454,32 +456,44 @@ function Pricing({ rail = false }: { rail?: boolean }) {
       .then((j) => { setPlans(j.plans || []); setState('ok'); })
       .catch(() => setState('error'));
   }, []);
+  const topPlans = plans.slice(0, 3);
+  const bottomPlans = plans.slice(3);
   return (
     <section id={rail ? undefined : 'pricing'} className={rail ? RAIL_PANEL : 'fx-section py-24 lg:py-36 px-5 sm:px-8 lg:px-12'}>
-      <div data-rail-inner className="w-full max-w-[1320px] mx-auto" style={rail ? { transform: 'scale(var(--rail-scale, 1))' } : undefined}>
-        <SectionHead eyebrow="Тарифы" line1="Одна подписка —" line2="все контакты" aside="Цены и состав — те же, что в личном кабинете." />
-        <div className="grid grid-cols-1 gap-6 lg:gap-8 md:grid-cols-3 items-stretch">
-          {plans.map((p, i) => {
+      <div data-rail-inner className="w-full max-w-[1320px] mx-auto my-auto">
+        <div className="mb-5 lg:mb-6 grid grid-cols-1 gap-4 lg:grid-cols-[1fr_auto] lg:items-end">
+          <div>
+            <Eyebrow>Тарифы</Eyebrow>
+            <h2 className="font-heading font-medium mt-2.5 text-white">
+              Одна подписка — <br className="lg:hidden" />
+              <span className="text-[#F26522]">море возможностей</span>
+            </h2>
+          </div>
+          <p className="max-w-[26rem] text-[15px] leading-relaxed text-[#8a8a8a]">Цены и состав — те же, что в личном кабинете.</p>
+        </div>
+        <div className="flex flex-col gap-4 lg:gap-5">
+        <div className="order-1 lg:order-2 grid grid-cols-1 gap-4 lg:gap-5 md:grid-cols-3 items-stretch">
+          {topPlans.map((p, i) => {
             const hot = p.id === 'pro';
             const sub = PLAN_SUB[p.id] ?? p.badge ?? '';
             return (
-              <article key={p.id} className={`relative min-w-0 rounded-[32px] lg:rounded-[40px] p-7 sm:p-9 flex flex-col ${hot ? 'fx-card-hot' : 'fx-card'}`}>
-                {hot && <span className="absolute top-7 right-7 rounded-full bg-[#F26522]/15 px-3 py-1 text-[12px] text-[#F26522]">Популярный</span>}
+              <article key={p.id} className={`relative min-w-0 rounded-[28px] lg:rounded-[32px] p-5 lg:p-6 flex flex-col ${hot ? 'fx-card-hot' : 'fx-card'}`}>
+                {hot && <span className="absolute top-5 right-5 rounded-full bg-[#F26522]/15 px-3 py-1 text-[12px] text-[#F26522]">Популярный</span>}
                 <h3 className="font-heading font-medium text-white">{p.title}</h3>
-                {sub && <p className="mt-1.5 text-[13px] text-[#8a8a8a]">{sub}</p>}
-                <p className="fx-num mt-10 font-heading font-normal text-white tabular-nums">
+                {sub && <p className="mt-1 text-[13px] text-[#8a8a8a]">{sub}</p>}
+                <p className="fx-num mt-4 font-heading font-normal text-white tabular-nums">
                   {p.priceRub.toLocaleString('ru-RU')} ₽
                   <span className="ml-2 font-sans text-[15px] text-[#8a8a8a] font-normal">/ {p.days} дн.</span>
                 </p>
-                <ul className="mt-9 space-y-4 text-[15px]">
+                <ul className="mt-4 space-y-2 text-[14.5px] leading-snug">
                   {planRows(plans, i).map((r) => (
-                    <li key={r.text} className={`flex items-center gap-3 ${r.on ? 'text-[#e6e6e6]' : 'text-[#5f5f5f]'}`}>
-                      {r.on ? <Check className="w-4 h-4 shrink-0 text-[#F26522]" aria-hidden="true" /> : <Minus className="w-4 h-4 shrink-0" aria-hidden="true" />}
+                    <li key={r.text} className={`flex items-start gap-2.5 ${r.on ? 'text-[#e6e6e6]' : 'text-[#5f5f5f]'}`}>
+                      {r.on ? <Check className="w-4 h-4 mt-0.5 shrink-0 text-[#F26522]" aria-hidden="true" /> : <Minus className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />}
                       <span>{r.text}{!r.on && <span className="sr-only"> — недоступно в этом тарифе</span>}</span>
                     </li>
                   ))}
                 </ul>
-                <div className="mt-auto pt-10"><Cta dark={!hot}>Оформить</Cta></div>
+                <div className="mt-auto pt-5"><Cta dark={!hot}>Оформить</Cta></div>
               </article>
             );
           })}
@@ -489,6 +503,43 @@ function Pricing({ rail = false }: { rail?: boolean }) {
               Не удалось загрузить тарифы. Актуальные цены — <a href="/app" className="text-[#F26522] underline underline-offset-4">в личном кабинете</a>.
             </p>
           )}
+        </div>
+
+        {bottomPlans.length > 0 && (
+          <div className="order-2 lg:order-1 space-y-4">
+            {bottomPlans.map((p, idx) => {
+              const i = 3 + idx;
+              const sub = PLAN_SUB[p.id] ?? p.badge ?? '';
+              return (
+                <article
+                  key={p.id}
+                  className="fx-card-hot relative min-w-0 rounded-[28px] lg:rounded-[32px] p-5 grid grid-cols-1 md:grid-cols-[1fr_1fr] lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.25fr)_auto] gap-4 lg:gap-8 md:items-center"
+                >
+                  <div>
+                    <span className="inline-block mb-1.5 rounded-full bg-[#F26522]/15 px-3 py-1 text-[12px] text-[#F26522]">Новый</span>
+                    <h3 className="font-heading font-medium text-white">{p.title}</h3>
+                    {sub && <p className="mt-0.5 text-[13px] text-[#8a8a8a]">{sub}</p>}
+                  </div>
+                  <ul className="space-y-1.5 text-[14.5px] leading-snug">
+                    {planRows(plans, i).map((r) => (
+                      <li key={r.text} className={`flex items-start gap-2.5 ${r.on ? 'text-[#e6e6e6]' : 'text-[#5f5f5f]'}`}>
+                        {r.on ? <Check className="w-4 h-4 mt-0.5 shrink-0 text-[#F26522]" aria-hidden="true" /> : <Minus className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />}
+                        <span>{r.text}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="flex flex-wrap items-center justify-between gap-5 md:col-span-2 lg:col-span-1 lg:flex-nowrap lg:justify-end">
+                    <p className="fx-num font-heading font-normal text-white tabular-nums whitespace-nowrap">
+                      {p.priceRub.toLocaleString('ru-RU')} ₽
+                      <span className="ml-2 font-sans text-[15px] text-[#8a8a8a] font-normal">/ {p.days} дн.</span>
+                    </p>
+                    <Cta>Оформить</Cta>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
         </div>
       </div>
     </section>
@@ -535,7 +586,7 @@ function Education({ rail = false }: { rail?: boolean }) {
 
   return (
     <section id={rail ? undefined : 'education'} className={rail ? RAIL_PANEL : 'fx-section py-24 lg:py-36 px-5 sm:px-8 lg:px-12'}>
-      <div data-rail-inner className="w-full max-w-[1320px] mx-auto" style={rail ? { transform: 'scale(var(--rail-scale, 1))' } : undefined}>
+      <div data-rail-inner className="w-full max-w-[1320px] mx-auto my-auto">
         <SectionHead eyebrow="Обучение" line1="Без знаний —" line2="нет смысла" aside="Прозрачные тарифы. Никаких сюрпризов в чеке. Только знания, практика и поддержка." />
         <div className="grid grid-cols-1 gap-6 lg:gap-8 lg:grid-cols-[0.85fr_1fr] items-stretch">
           {/* Поток V2 */}
@@ -613,39 +664,30 @@ function Education({ rail = false }: { rail?: boolean }) {
    продолжает идти вниз. На мобильных, при «уменьшении движения» и на очень низких окнах
    секции просто идут друг под другом. */
 
-const RAIL_PANEL = 'w-1/2 shrink-0 h-full flex items-center px-12';
+const RAIL_PANEL = 'w-1/2 shrink-0 h-full overflow-y-auto flex flex-col px-8 xl:px-12 py-4';
 
 function PricingEducationRail() {
   const wrapRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   const [rail, setRail] = useState(false);
   const [size, setSize] = useState({ w: 0, h: 0 });
-  const [scale, setScale] = useState(1);
 
-  // Включаем рельс только если он удобен: широкий экран, обычное движение, блоки помещаются по высоте (при необходимости слегка уменьшаются).
+  // Чисто горизонтальный рельс (sticky top-0) всегда включён на ПК (≥1024px) без уменьшения блоков.
   useEffect(() => {
-    const wrap = wrapRef.current;
-    if (!wrap) return;
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
     const evaluate = () => {
       const w = document.documentElement.clientWidth;
       const h = window.innerHeight;
-      const inner = Array.from(wrap.querySelectorAll<HTMLElement>('[data-rail-inner]'));
-      const contentH = inner.reduce((m, e) => Math.max(m, e.offsetHeight), 0) || 1;
-      const k = Math.min(1, (h - 64) / contentH); // не влезает по высоте — слегка уменьшаем блоки
-      setRail(w >= 1024 && !reduce.matches && k >= 0.72);
-      setScale(Math.round(k * 1000) / 1000);
+      setRail(w >= 1024 && !reduce.matches);
       setSize((o) => (o.w === w && o.h === h ? o : { w, h }));
     };
     evaluate();
-    const ro = new ResizeObserver(evaluate);
-    wrap.querySelectorAll('[data-rail-inner]').forEach((e) => ro.observe(e));
     window.addEventListener('resize', evaluate);
     reduce.addEventListener('change', evaluate);
-    return () => { ro.disconnect(); window.removeEventListener('resize', evaluate); reduce.removeEventListener('change', evaluate); };
+    return () => { window.removeEventListener('resize', evaluate); reduce.removeEventListener('change', evaluate); };
   }, []);
 
-  // Прогресс вертикальной прокрутки внутри обёртки → горизонтальный сдвиг дорожки.
+  // Вертикальная прокрутка внутри обёртки → строго горизонтальный сдвиг дорожки.
   useEffect(() => {
     const wrap = wrapRef.current;
     const track = trackRef.current;
@@ -656,7 +698,7 @@ function PricingEducationRail() {
       raf = 0;
       const total = wrap.offsetHeight - window.innerHeight;
       const p = total > 0 ? Math.min(1, Math.max(0, -wrap.getBoundingClientRect().top / total)) : 0;
-      const t = Math.min(1, Math.max(0, (p - 0.1) / 0.8)); // небольшие «паузы» в начале и в конце
+      const t = Math.min(1, Math.max(0, (p - 0.1) / 0.8));
       const e = t * t * (3 - 2 * t);
       track.style.transform = `translate3d(${-e * 50}%,0,0)`;
     };
@@ -676,7 +718,7 @@ function PricingEducationRail() {
           <div id="education" aria-hidden="true" className="absolute left-0 h-px w-px pointer-events-none" style={{ top: size.w }} />
         </>
       )}
-      <div className={rail ? 'sticky top-0 overflow-hidden' : undefined} style={rail ? ({ height: size.h, '--rail-scale': scale } as React.CSSProperties) : undefined}>
+      <div className={rail ? 'sticky top-0 overflow-hidden' : undefined} style={rail ? { height: size.h } : undefined}>
         <div ref={trackRef} className={rail ? 'flex h-full w-[200%] will-change-transform' : undefined}>
           <Pricing rail={rail} />
           <Education rail={rail} />

@@ -1,14 +1,32 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, CheckCircle2, CreditCard, ExternalLink, Loader2, Rocket, Send, X } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, CreditCard, ExternalLink, Loader2, Rocket, Send, Wallet, X } from 'lucide-react';
 import { api } from './api';
 import type { AppConfig } from './types';
 
 const FEATURE_LABELS: Record<string, string> = {
   owners: 'Поиск владельцев (руководитель / ИП, ИНН, контакты)',
   training: 'Раздел «Обучение»',
+  team_invite: 'Приглашение в команду по реф-ссылке (до 3 чел.)',
+  unlimited_parse: 'Парсинг без интервалов и лимитов',
 };
 
-export default function PlansModal({ config, onClose, onActivated, initialPromo }: { config: AppConfig; onClose: () => void; onActivated: () => void; initialPromo?: string }) {
+export default function PlansModal({
+  config,
+  onClose,
+  onActivated,
+  initialPromo,
+  newFeaturesEnabled = false,
+  balanceKopecks = 0,
+  onOpenWallet,
+}: {
+  config: AppConfig;
+  onClose: () => void;
+  onActivated: () => void;
+  initialPromo?: string;
+  newFeaturesEnabled?: boolean;
+  balanceKopecks?: number;
+  onOpenWallet?: () => void;
+}) {
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
   const [busy, setBusy] = useState('');
   const [invoiceUrl, setInvoiceUrl] = useState('');
@@ -78,12 +96,17 @@ export default function PlansModal({ config, onClose, onActivated, initialPromo 
     return () => { stopped = true; clearInterval(t); };
   }, [invoiceUrl, onActivated]);
 
-  const payWith = async (method: 'cryptobot' | 'xrocket') => {
+  const payWith = async (method: 'cryptobot' | 'xrocket' | 'balance') => {
     if (!selectedPlan) return;
     setBusy(method);
     setError('');
     try {
       const r = await api.pay(selectedPlan.id, method, promoCode || undefined);
+      if (method === 'balance' && r.activated) {
+        setBusy('');
+        onActivated();
+        return;
+      }
       if (r.confirmationUrl) {
         setInvoiceUrl(r.confirmationUrl);
         setInvoiceProvider(method === 'cryptobot' ? 'CryptoBot' : 'xRocket');
@@ -125,30 +148,60 @@ export default function PlansModal({ config, onClose, onActivated, initialPromo 
               ))}
             </ul>
 
-            <div className="mt-6 grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-              {config.plans.map((p) => {
+            <div className="mt-6 flex flex-col gap-3.5">
+              <div className="order-1 lg:order-2 grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+                {config.plans.slice(0, 3).map((p) => {
+                  const extras = (p.features ?? []).filter((f) => FEATURE_LABELS[f]);
+                  return (
+                    <button
+                      type="button"
+                      key={p.id}
+                      onClick={() => { setSelectedPlanId(p.id); setError(''); setInvoiceUrl(''); }}
+                      className="flex flex-col justify-between gap-4 p-5 rounded-xl border border-white/[0.12] bg-black hover:border-[#ff6b00] text-left transition-colors cursor-pointer"
+                    >
+                      <div>
+                        <p className="text-[16px] font-semibold text-white">{p.title}</p>
+                        {p.badge && <p className="text-[12.5px] font-medium text-[#ff6b00] mt-0.5">{p.badge}</p>}
+                        {p.description && <p className="text-[13px] text-[#a3a3a3] mt-1.5 leading-relaxed">{p.description}</p>}
+                        {extras.length > 0 && (
+                          <ul className="mt-2.5 space-y-1">
+                            {extras.map((f) => (
+                              <li key={f} className="flex items-start gap-1.5 text-[12.5px] text-[#d4d4d4]"><CheckCircle2 className="w-3.5 h-3.5 text-[#ff6b00] shrink-0 mt-0.5" />{FEATURE_LABELS[f]}</li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                      <div className="flex items-center justify-between gap-2 border-t border-white/[0.1] pt-3">
+                        <span className="font-heading text-xl font-medium text-white tabular-nums">{p.priceRub.toLocaleString('ru-RU')} ₽</span>
+                        <span className="text-[13px] font-semibold text-[#ff6b00]">Выбрать →</span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+              {config.plans.slice(3).map((p) => {
                 const extras = (p.features ?? []).filter((f) => FEATURE_LABELS[f]);
                 return (
                   <button
                     type="button"
                     key={p.id}
                     onClick={() => { setSelectedPlanId(p.id); setError(''); setInvoiceUrl(''); }}
-                    className="flex flex-col justify-between gap-4 p-5 rounded-xl border border-white/[0.12] bg-black hover:border-[#ff6b00] text-left transition-colors cursor-pointer"
+                    className="order-2 lg:order-1 fx-card-hot w-full flex flex-col lg:flex-row lg:items-center justify-between gap-4 p-5 rounded-xl hover:border-[#ff6b00] text-left transition-colors cursor-pointer"
                   >
-                    <div>
+                    <div className="min-w-0 flex-1">
+                      <span className="inline-block mb-2 rounded-full bg-[#F26522]/15 px-3 py-1 text-[12px] text-[#F26522]">Новый</span>
                       <p className="text-[16px] font-semibold text-white">{p.title}</p>
                       {p.badge && <p className="text-[12.5px] font-medium text-[#ff6b00] mt-0.5">{p.badge}</p>}
                       {p.description && <p className="text-[13px] text-[#a3a3a3] mt-1.5 leading-relaxed">{p.description}</p>}
-                      {['start', 'pro', 'ultra'].includes(p.id) && <p className="text-[12.5px] text-[#d4d4d4] mt-2">{p.id === 'ultra' ? 'Парсинг без интервала' : `Интервал парсинга: ${p.id === 'pro' ? '3 часа' : '6 часов'}`}</p>}
-                      {extras.length > 0 && (
-                        <ul className="mt-2.5 space-y-1">
-                          {extras.map((f) => (
-                            <li key={f} className="flex items-start gap-1.5 text-[12.5px] text-[#d4d4d4]"><CheckCircle2 className="w-3.5 h-3.5 text-[#ff6b00] shrink-0 mt-0.5" />{FEATURE_LABELS[f]}</li>
-                          ))}
-                        </ul>
-                      )}
                     </div>
-                    <div className="flex items-center justify-between gap-2 border-t border-white/[0.1] pt-3">
+                    {extras.length > 0 && (
+                      <ul className="space-y-1 shrink-0">
+                        {extras.map((f) => (
+                          <li key={f} className="flex items-start gap-1.5 text-[12.5px] text-[#d4d4d4]"><CheckCircle2 className="w-3.5 h-3.5 text-[#ff6b00] shrink-0 mt-0.5" />{FEATURE_LABELS[f]}</li>
+                        ))}
+                      </ul>
+                    )}
+                    <div className="flex lg:flex-col items-center lg:items-end justify-between gap-1 shrink-0 lg:pl-5 lg:border-l border-white/[0.1]">
                       <span className="font-heading text-xl font-medium text-white tabular-nums">{p.priceRub.toLocaleString('ru-RU')} ₽</span>
                       <span className="text-[13px] font-semibold text-[#ff6b00]">Выбрать →</span>
                     </div>
@@ -228,7 +281,28 @@ export default function PlansModal({ config, onClose, onActivated, initialPromo 
                 </p>
               </div>
             ) : (
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div className={`grid gap-3 ${newFeaturesEnabled ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3'}`}>
+                {newFeaturesEnabled && (
+                  <button
+                    type="button"
+                    onClick={() => payWith('balance')}
+                    disabled={!!busy}
+                    className="flex flex-col justify-between gap-3 p-5 rounded-xl border border-[#F26522]/50 bg-[#F26522]/[.06] hover:border-[#ff6b00] text-left transition-colors cursor-pointer disabled:opacity-60"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <Wallet className="w-4.5 h-4.5 text-[#ff6b00]" />
+                      {busy === 'balance' && <Loader2 className="w-4 h-4 animate-spin text-[#ff6b00]" />}
+                    </div>
+                    <div>
+                      <p className="font-semibold text-white">С баланса</p>
+                      <p className="text-[12.5px] leading-relaxed text-[#d4d4d4] mt-1 tabular-nums">
+                        Доступно: {(balanceKopecks / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₽
+                      </p>
+                    </div>
+                    <span className="text-[13px] font-semibold text-[#ff6b00]">Списать →</span>
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={() => payWith('cryptobot')}
@@ -281,6 +355,18 @@ export default function PlansModal({ config, onClose, onActivated, initialPromo 
                   <span className="text-[13px] font-semibold text-[#ff6b00]">Написать в @{supportUser} →</span>
                 </a>
               </div>
+            )}
+            {newFeaturesEnabled && !invoiceUrl && onOpenWallet && (
+              <p className="text-[12.5px] text-[#a3a3a3]">
+                Не хватает на балансе?{' '}
+                <button
+                  type="button"
+                  onClick={() => { onClose(); onOpenWallet(); }}
+                  className="text-[#ff6b00] hover:text-white underline underline-offset-2 cursor-pointer"
+                >
+                  Пополнить баланс
+                </button>
+              </p>
             )}
           </div>
         )}

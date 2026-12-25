@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { config, loadTokenPacks } from './config.ts';
+import { canAccessNewFeatures, config, loadTokenPacks } from './config.ts';
 import {
   activatePaidSubscription, isAdminTg, useSupabase, claimPayment, extendSubscription, findActivePromoCode, findPaymentByProviderId, getPlans, getUser, incrementPromoUse, insertPayment,
   newId, aiTokensAdd, revertPayment, setPaymentProviderId, consumeBudgetWindow, sb, type PaymentRecord, type User,
@@ -15,8 +15,23 @@ import { isMarketTopupAmount } from '../shared/marketTopup.ts';
 import { matchesCryptoMarketInvoice, matchesXrocketMarketInvoice } from './marketInvoice.ts';
 import { getMarketQuote, saveMarketQuote, recordMarketPaymentReview } from './marketQuote.ts';
 import { needsInvoiceCorrelationRetry } from './paymentCorrelation.ts';
+import {
+  addBonusQuotaToday,
+  addLocalPublicationCredits,
+  awardReferralCommission,
+  creditLocalMarketAccount,
+  creditWallet,
+  debitWallet,
+  getWallet,
+  isWalletTopupAmount,
+  LIMIT_PACKS,
+  PUBLICATION_PRICE_RUB,
+  WALLET_TOPUP_MAX_RUB,
+  WALLET_TOPUP_MIN_RUB,
+  type WalletRecord,
+} from './wallet.ts';
 
-export type PaymentMethod = 'cryptobot' | 'xrocket';
+export type PaymentMethod = 'cryptobot' | 'xrocket' | 'balance';
 
 const CRYPTOBOT_API = 'https://pay.crypt.bot/api';
 const XROCKET_API = 'https://pay.xrocket.tg'; // Legacy API (Rocket-Pay-Key)
@@ -42,10 +57,22 @@ function keyInfo() {
 }
 
 async function activate(p: PaymentRecord) {
+  const walletTopupMatch = p.planId.match(/^wallet_topup_([1-9][0-9]{0,6})$/);
+  if (walletTopupMatch) {
+    if (!(await claimPayment(p.id))) return;
+    try {
+      await creditWallet(p.userId, p.amountRub * 100, 'topup', 'Пополнение баланса', `pay:${p.id}`, p.id);
+    } catch (e) {
+      await revertPayment(p.id);
+      throw e;
+    }
+    return;
+  }
   if (/^market_topup_([1-9][0-9]{0,5}|1000000)$/.test(p.planId)) {
     if (!useSupabase) throw new Error('market storage unavailable');
     const result=await sb().rpc('fracs_market_activate_payment',{p_payment_id:p.id});
     if(result.error || !result.data) throw new Error('market payment activation failed');
+    await awardReferralCommission(p.userId, p.amountRub * 100, 'Пополнение API', `pay:${p.id}`).catch((e) => console.error('[ref] market:', e));
     return;
   }
   const [user, plans] = await Promise.all([getUser(p.userId), getPlans()]);
@@ -54,6 +81,19 @@ async function activate(p: PaymentRecord) {
     if (!useSupabase) throw new Error('publication storage unavailable');
     const result = await sb().rpc('fracs_activate_publication_payment', { p_payment_id: p.id });
     if (result.error || result.data !== true) throw new Error('publication payment activation failed');
+    await awardReferralCommission(p.userId, p.amountRub * 100, 'Публикация сайта (30 дн.)', `pay:${p.id}`).catch((e) => console.error('[ref] pub:', e));
+    return;
+  }
+  const limitPack = LIMIT_PACKS.find((l) => l.id === p.planId);
+  if (limitPack) {
+    if (!(await claimPayment(p.id))) return;
+    try {
+      await addBonusQuotaToday(p.userId, limitPack.extraSearches);
+      await awardReferralCommission(p.userId, p.amountRub * 100, limitPack.title, `pay:${p.id}`).catch((e) => console.error('[ref] limits:', e));
+    } catch (e) {
+      await revertPayment(p.id);
+      throw e;
+    }
     return;
   }
   // Пакет токенов Fracs AI — разовая покупка, баланс не истекает вместе с подпиской.
@@ -66,6 +106,7 @@ async function activate(p: PaymentRecord) {
     if (!(await claimPayment(p.id))) return;
     try {
       await aiTokensAdd(user.id, tokens);
+      await awardReferralCommission(user.id, p.amountRub * 100, pack ? `Токены ${pack.title}` : 'Токены Fracs AI', `pay:${p.id}`).catch((e) => console.error('[ref] tokens:', e));
       await sendBotText(user.tgId, 'tokens_granted', { tokens: tokens.toLocaleString('ru-RU'), url: `${config.appUrl}/app` });
     } catch (e) {
       await revertPayment(p.id);
@@ -79,6 +120,7 @@ async function activate(p: PaymentRecord) {
     // RPC атомарно фиксирует оплату, подписку и событие для CRM.
     const updated = await activatePaidSubscription(p.id, plan.days, !isAdminTg(user.tgId), plan.days === 30 && giftEligible(user), config.crmIntegrationEnabled);
     if (!updated) return;
+    await awardReferralCommission(user.id, p.amountRub * 100, `Тариф ${plan.title}`, `pay:${p.id}`).catch((e) => console.error('[ref] sub:', e));
     // Сбой CRM не отменяет уже выданную подписку: событие останется в очереди.
     if (config.crmIntegrationEnabled) await pingCrm({payment_id:p.id});
     try { await sendBotText(user.tgId, 'subscription_active', { until: new Date(updated.subscriptionUntil!).toLocaleDateString('ru-RU'), url: `${config.appUrl}/app` }); }
@@ -90,12 +132,133 @@ async function activate(p: PaymentRecord) {
   if (!(await claimPayment(p.id))) return;
   try {
     const updated = await extendSubscription(user.id, plan.days, plan.id);
+    await awardReferralCommission(user.id, p.amountRub * 100, `Тариф ${plan.title}`, `pay:${p.id}`).catch((e) => console.error('[ref] sub:', e));
     await sendBotText(user.tgId, 'subscription_active', { until: new Date(updated.subscriptionUntil!).toLocaleDateString('ru-RU'), url: `${config.appUrl}/app` });
     if (plan.days === 30) await maybeSendGift(updated).catch((e) => console.error('[gifts] maybeSendGift:', e));
   } catch (e) {
     await revertPayment(p.id);
     throw e;
   }
+}
+
+export async function payWithBalance(
+  user: User,
+  planId: string,
+  promoCode?: string,
+): Promise<{ ok: true; activated: true; paymentId: string; amountRub: number; wallet: WalletRecord; title: string }> {
+  if (!canAccessNewFeatures(user)) {
+    throw Object.assign(new Error('Оплата с баланса пока доступна только администратору.'), { status: 403, code: 'feature_unavailable' });
+  }
+  const isPublication = planId === 'publication_30d';
+  const topup = planId.match(/^market_topup_([1-9][0-9]{0,5}|1000000)$/);
+  const isMarketTopup = Boolean(topup);
+  const limitPack = LIMIT_PACKS.find((l) => l.id === planId);
+  if (topup && !isMarketTopupAmount(Number(topup[1]) * 100)) {
+    throw Object.assign(new Error('Минимальное пополнение API — 300 ₽.'), { status: 400 });
+  }
+  if ((isPublication || isMarketTopup || limitPack) && promoCode) {
+    throw Object.assign(new Error('Промокоды здесь не применяются.'), { status: 400 });
+  }
+  const pack = isPublication || isMarketTopup || limitPack ? undefined : loadTokenPacks().find((t) => t.id === planId);
+  const plans = pack || isPublication || isMarketTopup || limitPack ? [] : await getPlans();
+  const plan = pack || isPublication || isMarketTopup || limitPack ? undefined : plans.find((p) => p.id === planId);
+  if (!pack && !plan && !isPublication && !isMarketTopup && !limitPack) {
+    throw Object.assign(new Error('Неизвестная услуга или тариф.'), { status: 400 });
+  }
+
+  let amountRub = isMarketTopup
+    ? Number(topup![1])
+    : isPublication
+      ? PUBLICATION_PRICE_RUB
+      : limitPack
+        ? limitPack.priceRub
+        : pack
+          ? pack.priceRub
+          : plan!.priceRub;
+
+  let promo: PromoCode | null = null;
+  if (promoCode) {
+    promo = await findActivePromoCode(promoCode, user.id);
+    if (!promo) throw Object.assign(new Error('Промокод не действителен или исчерпан'), { status: 400 });
+    if (isRouletteNote(promo.note)) {
+      const claim = await consumeBudgetWindow(`promo-claim:${promo.id}`, 1, 1, 8 * 86400_000, true);
+      if (!claim.allowed) throw Object.assign(new Error('Промокод не действителен или исчерпан'), { status: 400 });
+    }
+    amountRub = Math.max(1, Math.round(amountRub * (1 - promo.discountPercent / 100)));
+  }
+
+  const amountKopecks = amountRub * 100;
+  const orderId = newId();
+  const kind = isMarketTopup
+    ? 'purchase_api'
+    : isPublication
+      ? 'purchase_publication'
+      : limitPack
+        ? 'purchase_limits'
+        : pack
+          ? 'purchase_tokens'
+          : 'purchase_subscription';
+  const title = isMarketTopup
+    ? `Пополнение баланса API (${amountRub} ₽)`
+    : isPublication
+      ? 'Публикация сайта на 30 дней'
+      : limitPack
+        ? `Продление лимитов: ${limitPack.title}`
+        : pack
+          ? `Токены Fracs AI: ${pack.title}`
+          : `Подписка Fracs: ${plan!.title}`;
+
+  // Списываем с единого баланса атомарно до выдачи услуги.
+  await debitWallet(user.id, amountKopecks, kind, title, `bal-pay:${orderId}`, orderId);
+
+  try {
+    if (isMarketTopup) {
+      if (useSupabase && marketFinanceReady()) {
+        const rec: PaymentRecord = {
+          id: orderId,
+          userId: user.id,
+          planId,
+          amountRub,
+          status: 'pending',
+          provider: 'cryptobot',
+          providerId: `balance:${orderId}`,
+          createdAt: new Date().toISOString(),
+          paidAt: null,
+        };
+        await insertPayment(rec);
+        const result = await sb().rpc('fracs_market_activate_payment', { p_payment_id: rec.id });
+        if (result.error || !result.data) throw new Error('Не удалось зачислить средства на баланс API.');
+      } else {
+        await creditLocalMarketAccount(user.id, amountKopecks);
+      }
+    } else if (isPublication) {
+      if (useSupabase) {
+        const { error } = await sb().from('publication_credits').insert({ user_id: user.id });
+        if (error) throw new Error('Не удалось начислить публикацию сайта.');
+      } else {
+        await addLocalPublicationCredits(user.id, 1);
+      }
+    } else if (limitPack) {
+      await addBonusQuotaToday(user.id, limitPack.extraSearches);
+    } else if (pack) {
+      await aiTokensAdd(user.id, pack.tokens);
+      await sendBotText(user.tgId, 'tokens_granted', { tokens: pack.tokens.toLocaleString('ru-RU'), url: `${config.appUrl}/app` }).catch(() => {});
+    } else if (plan) {
+      const updated = await extendSubscription(user.id, plan.days, plan.id);
+      await sendBotText(user.tgId, 'subscription_active', { until: new Date(updated.subscriptionUntil!).toLocaleDateString('ru-RU'), url: `${config.appUrl}/app` }).catch(() => {});
+      if (plan.days === 30) await maybeSendGift(updated).catch((e) => console.error('[gifts] balance sub:', e));
+    }
+  } catch (e) {
+    // Автоматический возврат на баланс, если выдача услуги завершилась ошибкой.
+    await creditWallet(user.id, amountKopecks, 'refund', `Возврат: ${title}`, `bal-refund:${orderId}`, orderId).catch((err) => console.error('[wallet] refund failed:', err));
+    throw e;
+  }
+
+  if (promo) await incrementPromoUse(promo.id).catch(() => {});
+  await awardReferralCommission(user.id, amountKopecks, title, `bal:${orderId}`).catch((e) => console.error('[ref] balance:', e));
+
+  const latest = await getWallet(user.id);
+  return { ok: true, activated: true, paymentId: orderId, amountRub, wallet: latest, title };
 }
 
 async function getUsdtRubRate(): Promise<number> {
@@ -119,22 +282,45 @@ export async function createPayment(
   planId: string,
   method?: PaymentMethod,
   promoCode?: string,
-): Promise<{ paymentId: string; confirmationUrl?: string; activated?: boolean }> {
+): Promise<{ paymentId: string; confirmationUrl?: string; activated?: boolean; wallet?: WalletRecord; title?: string; amountRub?: number }> {
+  if (method === 'balance') {
+    const res = await payWithBalance(user, planId, promoCode);
+    return { paymentId: res.paymentId, activated: true, wallet: res.wallet, title: res.title, amountRub: res.amountRub };
+  }
   const isPublication = planId === 'publication_30d';
+  const walletTopup = planId.match(/^wallet_topup_([1-9][0-9]{0,6})$/);
+  const isWalletTopup = Boolean(walletTopup);
   const topup = planId.match(/^market_topup_([1-9][0-9]{0,5}|1000000)$/);
-  const isMarketTopup=Boolean(topup);
+  const isMarketTopup = Boolean(topup);
+  const limitPack = isWalletTopup || isMarketTopup || isPublication ? undefined : LIMIT_PACKS.find((l) => l.id === planId);
+  if (!canAccessNewFeatures(user) && (planId === 'business' || isWalletTopup || Boolean(limitPack))) {
+    throw Object.assign(new Error('Эта функция пока доступна только администратору.'), { status: 403, code: 'feature_unavailable' });
+  }
+  if (walletTopup && !isWalletTopupAmount(Number(walletTopup[1]))) {
+    throw Object.assign(new Error(`Сумма пополнения баланса: от ${WALLET_TOPUP_MIN_RUB} до ${WALLET_TOPUP_MAX_RUB.toLocaleString('ru-RU')} ₽.`), { status: 400 });
+  }
   if (topup && !isMarketTopupAmount(Number(topup[1]) * 100)) throw Object.assign(new Error('Минимальное пополнение API — 300 ₽.'), { status: 400 });
   if (isMarketTopup && (!useSupabase || !marketFinanceReady())) throw Object.assign(new Error('Пополнение API временно недоступно.'), { status: 503 });
   if (isPublication && !useSupabase) throw Object.assign(new Error('Оплата публикации временно недоступна.'), { status: 503 });
-  if ((isPublication || isMarketTopup) && promoCode) throw Object.assign(new Error('Промокоды здесь не применяются.'), { status: 400 });
-  const pack = isPublication || isMarketTopup ? undefined : loadTokenPacks().find((t) => t.id === planId);
-  const plans = pack || isPublication || isMarketTopup ? [] : await getPlans();
-  const plan = pack || isPublication || isMarketTopup ? undefined : plans.find((p) => p.id === planId);
-  if (!pack && !plan && !isPublication && !isMarketTopup) throw Object.assign(new Error('Неизвестный тариф'), { status: 400 });
+  if ((isPublication || isMarketTopup || isWalletTopup || limitPack) && promoCode) throw Object.assign(new Error('Промокоды здесь не применяются.'), { status: 400 });
+  const pack = isPublication || isMarketTopup || isWalletTopup || limitPack ? undefined : loadTokenPacks().find((t) => t.id === planId);
+  const plans = pack || isPublication || isMarketTopup || isWalletTopup || limitPack ? [] : await getPlans();
+  const plan = pack || isPublication || isMarketTopup || isWalletTopup || limitPack ? undefined : plans.find((p) => p.id === planId);
+  if (!pack && !plan && !isPublication && !isMarketTopup && !isWalletTopup && !limitPack) throw Object.assign(new Error('Неизвестный тариф'), { status: 400 });
 
-  const chosen: PaymentMethod =
+  const chosen: 'cryptobot' | 'xrocket' =
     method === 'cryptobot' || method === 'xrocket' ? method : config.paymentProvider;
-  let amountRub = isMarketTopup ? Number(topup![1]) : isPublication ? 300 : pack ? pack.priceRub : plan!.priceRub;
+  let amountRub = isWalletTopup
+    ? Number(walletTopup![1])
+    : isMarketTopup
+      ? Number(topup![1])
+      : isPublication
+        ? PUBLICATION_PRICE_RUB
+        : limitPack
+          ? limitPack.priceRub
+          : pack
+            ? pack.priceRub
+            : plan!.priceRub;
   // Промокод: валидируем и применяем скидку до создания счёта.
   let promo: PromoCode | null = null;
   if (promoCode) {
@@ -147,12 +333,22 @@ export async function createPayment(
     }
     amountRub = Math.max(1, Math.round(amountRub * (1 - promo.discountPercent / 100)));
   }
-  const title = isMarketTopup ? 'Пополнение баланса API' : isPublication ? 'Публикация одного сайта на 30 дней' : pack ? `Токены Fracs AI: ${pack.title}` : `Подписка Fracs: ${plan!.title}`;
+  const title = isWalletTopup
+    ? `Пополнение баланса Fracs (${amountRub} ₽)`
+    : isMarketTopup
+      ? 'Пополнение баланса API'
+      : isPublication
+        ? 'Публикация одного сайта на 30 дней'
+        : limitPack
+          ? `Продление лимитов: ${limitPack.title}`
+          : pack
+            ? `Токены Fracs AI: ${pack.title}`
+            : `Подписка Fracs: ${plan!.title}`;
 
   const rec: PaymentRecord = {
     id: newId(),
     userId: user.id,
-    planId: isMarketTopup ? planId : isPublication ? 'publication_30d' : (pack ?? plan!).id,
+    planId: isWalletTopup || isMarketTopup ? planId : isPublication ? 'publication_30d' : limitPack ? limitPack.id : (pack ?? plan!).id,
     amountRub,
     status: 'pending',
     provider: chosen,
@@ -164,7 +360,9 @@ export async function createPayment(
   // Счёт создан — фиксируем использование промокода (лимит использований).
   if (promo) await incrementPromoUse(promo.id);
 
-  const returnUrl = config.appUrl.startsWith('https://') ? `${config.appUrl}/app?${isMarketTopup ? 'tab=market&market_paid=1' : isPublication ? 'tab=publication&publication_paid=1' : 'paid=1'}` : undefined;
+  const returnUrl = config.appUrl.startsWith('https://')
+    ? `${config.appUrl}/app?${isWalletTopup ? 'wallet_paid=1' : isMarketTopup ? 'tab=market&market_paid=1' : isPublication ? 'tab=publication&publication_paid=1' : 'paid=1'}`
+    : undefined;
 
   if (chosen === 'cryptobot') {
     if (!config.cryptobotToken) {

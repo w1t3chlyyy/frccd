@@ -1,17 +1,39 @@
 import crypto from 'node:crypto';
 import { Router, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
-import { config, loadTokenPacks } from './config.ts';
+import { canAccessNewFeatures, config, loadTokenPacks } from './config.ts';
 import {
   sb, useSupabase, claimTrial, countSearchesSince, getActiveFeatures, getEducation, getPlans, getSearch, getTraining, hasUsedTrial, insertSearch, isSubscribed, listSearches, newId, ping, rateLimit, recentSearches, validatePromoCode,
   type SearchRecord, type User,
 } from './db.ts';
 import { authRouter, requireAuth } from './auth.ts';
 import { notify, checkChannelSubs, getBotUsername } from './bot.ts';
-import { parseCooldownMessage } from './parseCooldown.ts';
+import { parseCooldownHours, parseCooldownMessage } from './parseCooldown.ts';
+import {
+  getTeamStatus,
+  isBusinessOwner,
+  joinTeamByCode,
+  leaveTeam,
+  regenerateTeamCode,
+  removeTeamMember,
+  resolveEffectiveSubscription,
+} from './team.ts';
 import { findCity, searchCities } from './cities.ts';
 import { getRows, headRows, searchMaps, searchTg, summarize } from './providers.ts';
 import type { MapsRow, TgRow } from './providers.ts';
-import { createPayment, handleCryptoBotWebhook, handleXRocketWebhook, type PaymentMethod } from './payments.ts';
+import { createPayment, handleCryptoBotWebhook, handleXRocketWebhook, payWithBalance, type PaymentMethod } from './payments.ts';
+import {
+  applyReferralCode,
+  getBonusQuotaToday,
+  getLocalMarketAccount,
+  getLocalPublicationCredits,
+  getReferralStatus,
+  getWallet,
+  isWalletTopupAmount,
+  LIMIT_PACKS,
+  PUBLICATION_PRICE_RUB,
+  WALLET_TOPUP_MAX_RUB,
+  WALLET_TOPUP_MIN_RUB,
+} from './wallet.ts';
 import { cronHandler } from './cron.ts';
 import { rouletteState, spinRoulette, RouletteCooldownError } from './roulette.ts';
 import { cleanText, norm } from './util.ts';
@@ -31,6 +53,13 @@ export const api = Router();
 
 const h = (fn: (req: Request, res: Response, next: NextFunction) => unknown): RequestHandler => (req, res, next) => {
   Promise.resolve(fn(req, res, next)).catch(next);
+};
+
+const requireNewFeatures: RequestHandler = (req, res, next) => {
+  if (!canAccessNewFeatures(req.user)) {
+    return void res.status(403).json({ error: 'feature_unavailable', message: 'Эта функция пока доступна только администратору.' });
+  }
+  next();
 };
 
 /** Ограничивает число из пользовательского ввода диапазоном [min, max]; fallback d. */
@@ -95,8 +124,12 @@ api.post('/publication/archive-check', requireAuth, h(async (req, res) => {
   catch (e) { if (e instanceof ArchiveError) return void res.status(400).json({message:e.message}); throw e; }
 }));
 api.get('/publication/status', requireAuth, h(async (req, res) => {
-  const freeUltra = req.user!.planId === 'ultra' && isSubscribed(req.user!);
-  if (!publicationEnabled() || !useSupabase) return void res.json({ enabled:false, freeUltra, credits:0, sites:[] });
+  const eff = await resolveEffectiveSubscription(req.user!);
+  const freeUltra = (eff.planId === 'ultra' || eff.planId === 'business') && eff.active;
+  if (!publicationEnabled() || !useSupabase) {
+    const localCredits = canAccessNewFeatures(req.user) ? await getLocalPublicationCredits(req.user!.id) : 0;
+    return void res.json({ enabled: false, freeUltra, credits: localCredits, sites: [] });
+  }
   const [credits, sites] = await Promise.all([
     sb().from('publication_credits').select('id', {count:'exact',head:true}).eq('user_id',req.user!.id).is('consumed_at',null),
     sb().from('published_sites').select('slug,expires_at').eq('user_id',req.user!.id).gt('expires_at',new Date().toISOString()).order('created_at',{ascending:false}).limit(100),
@@ -141,7 +174,24 @@ api.post('/publication/sites', requireAuth, h(async (req, res) => {
 }));
 
 api.get('/market/account', requireAuth, h(async (req, res) => {
-  if (!marketFinanceReady() || !useSupabase) return void res.json({enabled:false,balanceKopecks:0,spentTodayKopecks:0,spentTotalKopecks:0,reservedPendingKopecks:0,requestsTotal:0,history:[]});
+  const showNew = canAccessNewFeatures(req.user);
+  const unifiedWallet = showNew ? await getWallet(req.user!.id) : null;
+  if (!marketFinanceReady() || !useSupabase) {
+    if (!showNew) {
+      return void res.json({ enabled: false, balanceKopecks: 0, history: [] });
+    }
+    const local = await getLocalMarketAccount(req.user!.id);
+    return void res.json({
+      enabled: true,
+      balanceKopecks: local.balanceKopecks,
+      unifiedBalanceKopecks: unifiedWallet?.balanceKopecks ?? 0,
+      spentTodayKopecks: 0,
+      spentTotalKopecks: 0,
+      reservedPendingKopecks: 0,
+      requestsTotal: 0,
+      history: local.history,
+    });
+  }
   const [wallet,ledger,reservations]=await Promise.all([
     sb().from('market_wallets').select('balance_kopecks').eq('user_id',req.user!.id).maybeSingle(),
     sb().from('market_ledger').select('id,amount_kopecks,kind,created_at').eq('user_id',req.user!.id).order('created_at',{ascending:false}).limit(50),
@@ -180,6 +230,7 @@ api.get('/market/account', requireAuth, h(async (req, res) => {
   res.json({
     enabled:true,
     balanceKopecks:wallet.data?.balance_kopecks||0,
+    ...(showNew && unifiedWallet ? { unifiedBalanceKopecks: unifiedWallet.balanceKopecks } : {}),
     spentTodayKopecks,
     spentTotalKopecks,
     reservedPendingKopecks,
@@ -276,7 +327,13 @@ api.get('/health', h(async (_req, res) => {
   res.json({ ok: true, db: await ping().catch(() => false) });
 }));
 
-api.get('/config', h(async (_req, res) => {
+api.get('/config', h(async (req, res) => {
+  const showNew = canAccessNewFeatures(req.user);
+  if (config.newFeaturesAdminOnly) {
+    res.set('Cache-Control', 'private, no-store');
+  }
+  const allPlans = await getPlans();
+  const plans = showNew ? allPlans : allPlans.filter((p) => p.id !== 'business');
   res.json({
     payment: config.paymentProvider,
     paymentMethods: {
@@ -286,17 +343,29 @@ api.get('/config', h(async (_req, res) => {
     },
     supportUsername: config.supportUsername,
     botUsername: await getBotUsername().catch(() => ''),
-    plans: await getPlans(),
+    plans,
     education: await getEducation(),
     tokenPacks: loadTokenPacks(),
+    newFeaturesEnabled: showNew,
+    ...(showNew ? {
+      limitPacks: LIMIT_PACKS,
+      publicationPriceRub: PUBLICATION_PRICE_RUB,
+      walletMinTopupRub: WALLET_TOPUP_MIN_RUB,
+    } : {}),
     adminUsername: config.adminUsername || undefined,
   });
 }));
 
 /** Публичный список тарифов и пакетов токенов — для десктопной программы (модалка подписки
  *  дёргает локальный Flask /api/plans, который проксирует сюда) и для любого внешнего клиента. */
-api.get('/plans', h(async (_req, res) => {
-  res.json({ ok: true, plans: await getPlans(), tokenPacks: loadTokenPacks() });
+api.get('/plans', h(async (req, res) => {
+  const showNew = canAccessNewFeatures(req.user);
+  if (config.newFeaturesAdminOnly) {
+    res.set('Cache-Control', 'private, no-store');
+  }
+  const allPlans = await getPlans();
+  const plans = showNew ? allPlans : allPlans.filter((p) => p.id !== 'business');
+  res.json({ ok: true, plans, tokenPacks: loadTokenPacks() });
 }));
 
 /** Public testimonials. The screenshot itself is served separately so the list stays small. */
@@ -379,19 +448,198 @@ const usedToday = (u: User) => countSearchesSince(u.id, 86400_000);
 api.get('/me', h(async (req, res) => {
   const u = req.user;
   if (!u) return void res.json({ user: null });
-  const [mapsTrialUsed, tgTrialUsed] = await Promise.all([
+  const showNew = canAccessNewFeatures(u);
+  const [mapsTrialUsed, tgTrialUsed, eff, plans, wallet, bonusQuotaToday] = await Promise.all([
     hasUsedTrial(u.id, 'maps'),
     hasUsedTrial(u.id, 'tg'),
+    resolveEffectiveSubscription(u),
+    getPlans(),
+    showNew ? getWallet(u.id) : Promise.resolve(null),
+    showNew ? getBonusQuotaToday(u.id) : Promise.resolve(0),
   ]);
+  const effectiveUser: User = eff.active ? { ...u, subscriptionUntil: eff.until, planId: eff.planId } : u;
+  const features = await getActiveFeatures(effectiveUser);
+  const admin = config.adminTgId > 0 && u.tgId === config.adminTgId;
+  const unlimitedParse = admin || (eff.active && (eff.planId === 'business' || features.includes('unlimited_parse')));
+  const cooldownHours = admin || unlimitedParse ? 0 : (eff.active ? parseCooldownHours(eff.planId) : 6);
+  const planObj = eff.planId ? plans.find((p) => p.id === eff.planId) : undefined;
+  const reqOrigin = `${req.protocol}://${req.get('host') || 'localhost'}`;
+  const origin = /^https?:\/\//i.test(config.appUrl) && !/localhost:3000/i.test(config.appUrl) ? config.appUrl : reqOrigin;
+  const [team, referral] = showNew
+    ? await Promise.all([getTeamStatus(u, origin), getReferralStatus(u, origin)])
+    : [undefined, undefined];
   res.json({
-    user: { id: u.id, firstName: u.firstName, username: u.username },
-    admin: config.adminTgId > 0 && u.tgId === config.adminTgId,
-    subscription: { active: isSubscribed(u), until: u.subscriptionUntil },
-    features: await getActiveFeatures(u),
+    user: {
+      id: u.id,
+      firstName: u.firstName,
+      username: u.username,
+      email: u.email,
+      tgId: u.tgId,
+      createdAt: u.createdAt,
+    },
+    admin,
+    newFeaturesEnabled: showNew,
+    subscription: {
+      active: eff.active,
+      until: eff.until,
+      planId: eff.active ? eff.planId : null,
+      planTitle: eff.active ? (planObj?.title ?? eff.planId ?? null) : null,
+      viaTeam: eff.viaTeam,
+    },
+    features,
+    cooldownHours,
+    unlimitedParse,
+    ...(showNew && team ? { team } : {}),
+    ...(showNew && wallet ? {
+      wallet: {
+        balanceKopecks: wallet.balanceKopecks,
+        totalDepositedKopecks: wallet.totalDepositedKopecks,
+        totalSpentKopecks: wallet.totalSpentKopecks,
+        totalReferralEarnedKopecks: wallet.totalReferralEarnedKopecks,
+      },
+    } : {}),
+    ...(showNew && referral ? { referral } : {}),
     channelsRequired: !(await checkChannelSubs(u.tgId)),
     trial: { maps: !mapsTrialUsed, tg: !tgTrialUsed },
-    quota: { used: await usedToday(u), limit: config.dailySearchLimit },
+    quota: {
+      used: await usedToday(u),
+      limit: unlimitedParse ? null : config.dailySearchLimit + bonusQuotaToday,
+      baseLimit: config.dailySearchLimit,
+      bonusToday: bonusQuotaToday,
+      unlimited: unlimitedParse,
+    },
   });
+}));
+
+/* ── Команда и реферальное приглашение (тариф Business, до 3 участников) ── */
+const teamOrigin = (req: Request) => {
+  const reqOrigin = `${req.protocol}://${req.get('host') || 'localhost'}`;
+  return /^https?:\/\//i.test(config.appUrl) && !/localhost:3000/i.test(config.appUrl) ? config.appUrl : reqOrigin;
+};
+
+api.get('/team', requireAuth, requireNewFeatures, h(async (req, res) => {
+  res.json(await getTeamStatus(req.user!, teamOrigin(req)));
+}));
+
+api.post('/team/regenerate', requireAuth, requireNewFeatures, h(async (req, res) => {
+  if (!isBusinessOwner(req.user!)) {
+    return void res.status(403).json({ error: 'business_required', message: 'Реферальные приглашения доступны на тарифе Business.' });
+  }
+  if (!(await rateLimit(`team-regen:${req.user!.id}`, 10, 10 * 60_000))) {
+    return void res.status(429).json({ error: 'rate_limited', message: 'Слишком часто. Подождите немного.' });
+  }
+  await regenerateTeamCode(req.user!.id);
+  res.json(await getTeamStatus(req.user!, teamOrigin(req)));
+}));
+
+api.post('/team/join', requireAuth, requireNewFeatures, h(async (req, res) => {
+  if (!(await rateLimit(`team-join:${req.user!.id}`, 15, 10 * 60_000))) {
+    return void res.status(429).json({ error: 'rate_limited', message: 'Слишком много попыток. Подождите немного.' });
+  }
+  const code = typeof req.body?.code === 'string' ? req.body.code : '';
+  const result = await joinTeamByCode(req.user!, code);
+  if (!result.ok) {
+    return void res.status(result.status).json({ error: result.error, message: result.message });
+  }
+  res.json({ ok: true, alreadyMember: Boolean(result.alreadyMember), ownerName: result.ownerName });
+}));
+
+api.delete('/team/members/:memberId', requireAuth, requireNewFeatures, h(async (req, res) => {
+  const result = await removeTeamMember(req.user!, String(req.params.memberId || ''));
+  if (!result.ok) {
+    return void res.status(result.status).json({ error: result.error, message: result.message });
+  }
+  res.json(await getTeamStatus(req.user!, teamOrigin(req)));
+}));
+
+api.post('/team/leave', requireAuth, requireNewFeatures, h(async (req, res) => {
+  const result = await leaveTeam(req.user!);
+  if (!result.ok) {
+    return void res.status(result.status).json({ error: result.error, message: result.message });
+  }
+  res.json({ ok: true });
+}));
+
+/* ── Единый баланс и реферальная программа (15% с покупок друзей) ── */
+api.get('/wallet', requireAuth, requireNewFeatures, h(async (req, res) => {
+  const [wallet, bonusQuotaToday] = await Promise.all([
+    getWallet(req.user!.id),
+    getBonusQuotaToday(req.user!.id),
+  ]);
+  res.json({ ...wallet, bonusQuotaToday, limitPacks: LIMIT_PACKS, minTopupRub: WALLET_TOPUP_MIN_RUB, maxTopupRub: WALLET_TOPUP_MAX_RUB });
+}));
+
+api.post('/wallet/topup', requireAuth, requireNewFeatures, h(async (req, res) => {
+  if (!(await rateLimit(`wallet-topup:${req.user!.id}`, 10, 10 * 60_000))) {
+    return void res.status(429).json({ error: 'rate_limited', message: 'Слишком много попыток. Подождите немного.' });
+  }
+  const amountRub = Math.round(Number(req.body?.amountRub));
+  if (!isWalletTopupAmount(amountRub)) {
+    return void res.status(400).json({ error: 'bad_amount', message: `Сумма пополнения: от ${WALLET_TOPUP_MIN_RUB} до ${WALLET_TOPUP_MAX_RUB.toLocaleString('ru-RU')} ₽.` });
+  }
+  const rawMethod = req.body?.method;
+  const method: 'cryptobot' | 'xrocket' | undefined =
+    rawMethod === 'cryptobot' || rawMethod === 'xrocket' ? rawMethod : undefined;
+  try {
+    res.json(await createPayment(req.user!, `wallet_topup_${amountRub}`, method));
+  } catch (e: any) {
+    console.error('[wallet/topup]', e);
+    res.status(e.status || 502).json({ error: 'payment', message: e.status ? e.message : 'Не удалось создать счёт на пополнение.' });
+  }
+}));
+
+api.post('/wallet/pay', requireAuth, requireNewFeatures, h(async (req, res) => {
+  if (!(await rateLimit(`wallet-pay:${req.user!.id}`, 20, 10 * 60_000))) {
+    return void res.status(429).json({ error: 'rate_limited', message: 'Слишком много запросов. Подождите немного.' });
+  }
+  const planId = String(req.body?.planId || '');
+  const promoCode = typeof req.body?.promoCode === 'string' ? req.body.promoCode.trim() : '';
+  try {
+    res.json(await payWithBalance(req.user!, planId, promoCode || undefined));
+  } catch (e: any) {
+    console.error('[wallet/pay]', e);
+    res.status(e.status || 500).json({
+      error: e.code || 'wallet_pay',
+      message: e.status ? e.message : 'Не удалось выполнить оплату с баланса.',
+    });
+  }
+}));
+
+api.post('/wallet/request-topup', requireAuth, requireNewFeatures, h(async (req, res) => {
+  if (!(await rateLimit(`wallet-req:${req.user!.id}`, 5, 10 * 60_000))) {
+    return void res.status(429).json({ error: 'rate_limited', message: 'Слишком часто. Подождите немного.' });
+  }
+  const amountRub = Math.round(Number(req.body?.amountRub));
+  if (!isWalletTopupAmount(amountRub)) {
+    return void res.status(400).json({ error: 'bad_amount', message: `Сумма: от ${WALLET_TOPUP_MIN_RUB} до ${WALLET_TOPUP_MAX_RUB.toLocaleString('ru-RU')} ₽.` });
+  }
+  const u = req.user!;
+  const whoLabel = u.tgId != null
+    ? `${u.username ? '@' + u.username : u.firstName} (id ${u.tgId})`
+    : `${u.email || u.firstName} (почта)`;
+  if (config.adminTgId > 0) {
+    await notify(
+      config.adminTgId,
+      `💰 Заявка на пополнение баланса (реквизиты)\n${whoLabel}\nСумма: ${amountRub.toLocaleString('ru-RU')} ₽\nID: ${u.id}`,
+    ).catch(() => {});
+  }
+  res.json({ ok: true });
+}));
+
+api.get('/referral', requireAuth, requireNewFeatures, h(async (req, res) => {
+  res.json(await getReferralStatus(req.user!, teamOrigin(req)));
+}));
+
+api.post('/referral/apply', requireAuth, requireNewFeatures, h(async (req, res) => {
+  if (!(await rateLimit(`ref-apply:${req.user!.id}`, 15, 10 * 60_000))) {
+    return void res.status(429).json({ error: 'rate_limited', message: 'Слишком много попыток. Подождите немного.' });
+  }
+  const code = typeof req.body?.code === 'string' ? req.body.code : '';
+  const result = await applyReferralCode(req.user!, code);
+  if (!result.ok) {
+    return void res.status(result.status).json({ error: result.error, message: result.message });
+  }
+  res.json({ ok: true, alreadyApplied: Boolean(result.alreadyApplied), referrerName: result.referrerName });
 }));
 
 /** Содержимое платного курса отдаётся только авторизованному покупателю. */
@@ -497,12 +745,24 @@ async function fullTrialView(rec: SearchRecord, user: User) {
 }
 
 async function gate(req: Request, res: Response): Promise<boolean> {
-  if (!(await rateLimit(`search:${req.user!.id}`, 10, 60_000))) {
+  const u = req.user!;
+  const isAdmin = config.adminTgId > 0 && u.tgId === config.adminTgId;
+  const eff = await resolveEffectiveSubscription(u);
+  if (isAdmin || (eff.active && eff.planId === 'business')) return true;
+  if (!(await rateLimit(`search:${u.id}`, 10, 60_000))) {
     res.status(429).json({ error: 'rate_limited', message: 'Слишком часто. Подождите минуту.' });
     return false;
   }
-  if ((await usedToday(req.user!)) >= config.dailySearchLimit) {
-    res.status(429).json({ error: 'quota', message: `Дневной лимит ${config.dailySearchLimit} запросов исчерпан.` });
+  const showNew = canAccessNewFeatures(u);
+  const bonusToday = showNew ? await getBonusQuotaToday(u.id) : 0;
+  const totalLimit = config.dailySearchLimit + bonusToday;
+  if ((await usedToday(u)) >= totalLimit) {
+    res.status(429).json({
+      error: 'quota',
+      message: showNew
+        ? `Дневной лимит ${totalLimit} запросов исчерпан. Его можно продлить в профиле с баланса.`
+        : `Дневной лимит ${totalLimit} запросов исчерпан. Попробуйте завтра.`,
+    });
     return false;
   }
   return true;
@@ -523,15 +783,17 @@ api.post('/search/maps', requireAuth, h(async (req, res) => {
   if (again) return void res.json(view(again, req.user!));
   if (!(await gate(req, res))) return;
 
-  const subscribed = isSubscribed(req.user!);
+  const eff = await resolveEffectiveSubscription(req.user!);
+  const subscribed = eff.active;
+  const effectiveUser: User = subscribed ? { ...req.user!, subscriptionUntil: eff.until, planId: eff.planId } : req.user!;
   if (!subscribed && await hasUsedTrial(req.user!.id, 'maps')) return void trialUsed(res);
   if (subscribed) {
-    const feats = await getActiveFeatures(req.user!);
+    const feats = await getActiveFeatures(effectiveUser);
     if (!feats.includes('cards')) return void res.status(403).json({ error: 'plan', message: 'Парсинг карт недоступен на вашем тарифе.' });
   }
-  const parseRunId = subscribed ? crypto.randomUUID() : null;
-  if (parseRunId && !(await claimParseSlot(req.user!.id, parseRunId, req.user!.planId))) {
-    return void res.status(429).json({ error: 'cooldown', message: parseCooldownMessage(req.user!.planId) });
+  const parseRunId = subscribed && eff.planId !== 'business' ? crypto.randomUUID() : null;
+  if (parseRunId && !(await claimParseSlot(req.user!.id, parseRunId, eff.planId))) {
+    return void res.status(429).json({ error: 'cooldown', message: parseCooldownMessage(eff.planId) });
   }
   let savedRows = false;
   try {
@@ -811,6 +1073,9 @@ api.post('/roulette/spin', requireAuth, h(async (req, res) => {
 api.post('/payments/request', requireAuth, h(async (req, res) => {
   if (!(await rateLimit(`payreq:${req.user!.id}`, 5, 10 * 60_000))) return void res.status(429).json({ error: 'rate_limited', message: 'Слишком часто. Подождите немного.' });
   const reqPlanId = String(req.body?.planId || '');
+  if (reqPlanId === 'business' && !canAccessNewFeatures(req.user)) {
+    return void res.status(403).json({ error: 'feature_unavailable', message: 'Тариф Business пока доступен только администратору.' });
+  }
   const isPublication = reqPlanId === 'publication_30d';
   const pack = isPublication ? undefined : loadTokenPacks().find((t) => t.id === reqPlanId);
   const plans = (pack || isPublication) ? [] : await getPlans();
@@ -820,7 +1085,7 @@ api.post('/payments/request', requireAuth, h(async (req, res) => {
   if (pack) {
     const feats = await getActiveFeatures(u);
     if (!feats.includes('fracs_ai') && !feats.includes('ai')) {
-      return void res.status(402).json({ error: 'ultra_required', message: 'Пакеты токенов Fracs AI доступны только на тарифе Ultra.' });
+      return void res.status(402).json({ error: 'ultra_required', message: 'Пакеты токенов Fracs AI доступны только на тарифах Ultra и Business.' });
     }
   }
   const whoLabel = u.tgId != null
@@ -844,12 +1109,12 @@ api.post('/payments/create', requireAuth, h(async (req, res) => {
   if (!(await rateLimit(`pay:${req.user!.id}`, 10, 10 * 60_000))) return void res.status(429).json({ error: 'rate_limited' });
   const rawMethod = req.body?.method;
   const method: PaymentMethod | undefined =
-    rawMethod === 'cryptobot' || rawMethod === 'xrocket' ? rawMethod : undefined;
+    rawMethod === 'cryptobot' || rawMethod === 'xrocket' || rawMethod === 'balance' ? rawMethod : undefined;
   try {
     const promoCode = typeof req.body?.promoCode === 'string' ? req.body.promoCode.trim() : '';
     res.json(await createPayment(req.user!, String(req.body?.planId || ''), method, promoCode || undefined));
   } catch (e: any) {
     console.error('[pay]', e);
-    res.status(e.status || 502).json({ error: 'payment', message: e.status ? e.message : 'Не удалось создать платёж. Попробуйте позже.' });
+    res.status(e.status || 502).json({ error: e.code || 'payment', message: e.status ? e.message : 'Не удалось создать платёж. Попробуйте позже.' });
   }
 }));

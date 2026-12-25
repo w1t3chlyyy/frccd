@@ -15,7 +15,7 @@ begin
   if p_user_id is null or p_run_id is null then raise exception 'invalid parse reservation'; end if;
   select plan_id into user_plan from public.users where id=p_user_id;
   if not found then raise exception 'user not found'; end if;
-  cooldown := case user_plan when 'ultra' then interval '0 hours' when 'pro' then interval '3 hours' else interval '6 hours' end;
+  cooldown := case user_plan when 'business' then interval '0 hours' when 'ultra' then interval '1 hour' when 'pro' then interval '3 hours' else interval '6 hours' end;
   key_value := 'maps-cooldown:'||p_user_id::text;
 
   -- Serialize reservations and finish operations on the same legacy rate limit.

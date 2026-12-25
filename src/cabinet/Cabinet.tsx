@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ClipboardList, Database, Gift, GraduationCap, Loader2, LogOut, Map, Search, Send, ShoppingBag, UploadCloud } from 'lucide-react';
+import { ArrowLeft, ClipboardList, Database, Gift, GraduationCap, Loader2, Map, Search, Send, ShoppingBag, UploadCloud, User, Wallet } from 'lucide-react';
 import { api } from './api';
 import AppPanel from './gis/AppPanel';
 import DemoMaps from './DemoMaps';
 import BasePanel from './gis/BasePanel';
 import PlansModal from './PlansModal';
+import ProfileModal, { type ProfileTab } from './ProfileModal';
 import Roulette from './Roulette';
 import Tasks from './Tasks';
 import Potok from './Potok';
@@ -13,7 +14,7 @@ import Publication from './Publication';
 import AsciiFlower from './AsciiFlower';
 import type { AppConfig, Me } from './types';
 
-function LoginScreen({ onDone }: { onDone: () => void }) {
+function LoginScreen({ onDone, newFeaturesEnabled }: { onDone: () => void; newFeaturesEnabled?: boolean }) {
   // Открыто как Telegram Mini App (кнопка «Кабинет» в меню бота): initData подписан
   // ботом — входим автоматически, без «Войти через Telegram» и регистрации.
   const [autoTg, setAutoTg] = useState(false);
@@ -126,6 +127,20 @@ function LoginScreen({ onDone }: { onDone: () => void }) {
           <p className="mt-4 text-[15px] sm:text-[16px] text-[#cccccc] leading-snug max-w-[420px]">
             Выберите удобный способ входа или регистрации аккаунта
           </p>
+          {newFeaturesEnabled && (() => {
+            try { return typeof window !== 'undefined' && window.sessionStorage.getItem('fracs_team_ref'); } catch { return false; }
+          })() && (
+            <p className="mt-4 rounded-lg border border-[#ff6b00]/40 bg-[#ff6b00]/[.06] px-3.5 py-2.5 text-[13px] text-[#f5f5f5]">
+              Вас пригласили в команду Business — войдите, чтобы присоединиться.
+            </p>
+          )}
+          {newFeaturesEnabled && (() => {
+            try { return typeof window !== 'undefined' && window.sessionStorage.getItem('fracs_invite_ref'); } catch { return false; }
+          })() && (
+            <p className="mt-4 rounded-lg border border-[#ff6b00]/40 bg-[#ff6b00]/[.06] px-3.5 py-2.5 text-[13px] text-[#f5f5f5]">
+              Вы перешли по реферальной ссылке — войдите, чтобы закрепить приглашение.
+            </p>
+          )}
 
           {autoTg ? (
             /* Вход из меню бота: initData уже подписан — просто ждём ответ сервера */
@@ -289,6 +304,9 @@ export default function Cabinet() {
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [me, setMe] = useState<Me | null>(null);
   const [plansOpen, setPlansOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [profileTab, setProfileTab] = useState<ProfileTab>('profile');
+  const [teamNotice, setTeamNotice] = useState('');
   // Промокод приза рулетки: открываем окно подписки сразу с применённой скидкой.
   const [plansPromo, setPlansPromo] = useState<string | undefined>(undefined);
   const [paidBanner, setPaidBanner] = useState(false);
@@ -328,18 +346,84 @@ export default function Cabinet() {
     refresh().catch(() => setMe({ user: null }));
   }, [refresh]);
 
+  // Сохраняем коды приглашения (?ref= — команда Business, ?invite= — реферальная программа 15%).
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    let dirty = false;
+    const ref = params.get('ref');
+    if (ref && /^[A-Za-z0-9_-]{6,32}$/.test(ref)) {
+      try { window.sessionStorage.setItem('fracs_team_ref', ref); } catch { /* ignore */ }
+      params.delete('ref');
+      dirty = true;
+    }
+    const invite = params.get('invite');
+    if (invite && /^[A-Za-z0-9_-]{6,32}$/.test(invite)) {
+      try { window.sessionStorage.setItem('fracs_invite_ref', invite); } catch { /* ignore */ }
+      params.delete('invite');
+      dirty = true;
+    }
+    if (dirty) {
+      const rest = params.toString();
+      window.history.replaceState({}, '', '/app' + (rest ? `?${rest}` : ''));
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!me?.user || !me.newFeaturesEnabled) return;
+    let pendingRef = '';
+    try { pendingRef = window.sessionStorage.getItem('fracs_team_ref') || ''; } catch { pendingRef = ''; }
+    if (pendingRef) {
+      try { window.sessionStorage.removeItem('fracs_team_ref'); } catch { /* ignore */ }
+      api.teamJoin(pendingRef)
+        .then(async (r) => {
+          setTeamNotice(
+            r.alreadyMember
+              ? `Вы уже состоите в команде ${r.ownerName}.`
+              : `Вы присоединились к команде ${r.ownerName}! Доступен тариф Business без интервалов и лимитов.`,
+          );
+          await refresh().catch(() => {});
+        })
+        .catch((e: any) => {
+          setTeamNotice(e?.message || 'Не удалось присоединиться к команде по ссылке.');
+        });
+    }
+
+    let pendingInvite = '';
+    try { pendingInvite = window.sessionStorage.getItem('fracs_invite_ref') || ''; } catch { pendingInvite = ''; }
+    if (pendingInvite) {
+      try { window.sessionStorage.removeItem('fracs_invite_ref'); } catch { /* ignore */ }
+      api.referralApply(pendingInvite)
+        .then(async (r) => {
+          if (!r.alreadyApplied) {
+            setTeamNotice(`Реферальная ссылка от ${r.referrerName} успешно применена.`);
+          }
+          await refresh().catch(() => {});
+        })
+        .catch(() => { /* silently ignore already-referred / self-referral */ });
+    }
+  }, [me?.user?.id, me?.newFeaturesEnabled, refresh]);
+
   // Возврат со страницы оплаты: подписка включается вебхуком, поэтому немного опрашиваем.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const hasPaid = params.get('paid');
     const hasMarketPaid = params.get('market_paid');
     const hasPublicationPaid = params.get('publication_paid');
-    if (!hasPaid && !hasMarketPaid && !hasPublicationPaid) return;
+    const hasWalletPaid = params.get('wallet_paid');
+    if (!hasPaid && !hasMarketPaid && !hasPublicationPaid && !hasWalletPaid) return;
     params.delete('paid');
     params.delete('market_paid');
     params.delete('publication_paid');
+    params.delete('wallet_paid');
     const rest = params.toString();
     window.history.replaceState({}, '', '/app' + (rest ? `?${rest}` : ''));
+    if (hasWalletPaid) {
+      setProfileTab('balance');
+      setProfileOpen(true);
+      setSectionPaidNotice('Оплата получена. Баланс обновится автоматически в течение минуты.');
+      void refresh().catch(() => {});
+      return;
+    }
     if (hasMarketPaid) {
       setTab('market');
       setSectionPaidNotice('Оплата получена. Баланс API обновится автоматически в течение минуты.');
@@ -394,16 +478,20 @@ export default function Cabinet() {
   }
 
   const subscribed = !!me.subscription?.active;
+  const showNew = Boolean(me.newFeaturesEnabled);
+  const balanceKopecks = me.wallet?.balanceKopecks ?? 0;
+  const balanceLabel = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: balanceKopecks % 100 === 0 ? 0 : 2, maximumFractionDigits: 2 }).format(balanceKopecks / 100);
   const logout = async () => { await api.logout(); setMe({ user: null }); };
   const openPlans = () => { setPlansPromo(undefined); setPlansOpen(true); };
   const closePlans = () => { setPlansOpen(false); setPlansPromo(undefined); };
+  const openProfile = (t: ProfileTab = 'profile') => { setProfileTab(showNew ? t : 'profile'); setProfileOpen(true); };
 
   // Не вошёл — полноэкранный экран входа: слева форма, справа ASCII-цветок.
   if (!me.user) {
     return (
       <div className="ember-cabinet ember-login min-h-screen text-[#ffffff] font-sans antialiased">
-        <LoginScreen onDone={refresh} />
-        {plansOpen && <PlansModal config={config} onClose={closePlans} onActivated={async () => { await refresh(); closePlans(); }} />}
+        <LoginScreen onDone={refresh} newFeaturesEnabled={config.newFeaturesEnabled} />
+        {plansOpen && <PlansModal config={config} newFeaturesEnabled={false} onClose={closePlans} onActivated={async () => { await refresh(); closePlans(); }} />}
       </div>
     );
   }
@@ -434,26 +522,41 @@ export default function Cabinet() {
               <ArrowLeft className="w-3.5 h-3.5" /> На сайт
             </a>
           </div>
-          <div className="flex items-center gap-3 shrink-0">
-            <span className="hidden md:inline text-[13px] text-[#b3b3b3] truncate max-w-[180px]">
-              {me.user.username ? `@${me.user.username}` : me.user.firstName}
-            </span>
+          <div className="flex items-center gap-2.5 shrink-0">
             {subscribed ? (
-              <span className="text-[13px] font-semibold text-[#ff6b00] tabular-nums whitespace-nowrap shrink-0">
-                до {me.subscription?.until ? new Date(me.subscription.until).toLocaleDateString('ru-RU') : '—'}
+              <span className="hidden sm:inline text-[13px] font-semibold text-[#ff6b00] tabular-nums whitespace-nowrap shrink-0">
+                {me.subscription?.planTitle ? `${me.subscription.planTitle} · ` : ''}до {me.subscription?.until ? new Date(me.subscription.until).toLocaleDateString('ru-RU') : '—'}
               </span>
             ) : (
               <button onClick={openPlans} className="min-h-9 text-[13px] font-semibold text-white bg-[#F26522] hover:bg-[#ff6b00] rounded-lg px-4 transition-colors cursor-pointer whitespace-nowrap shrink-0">
                 Подписка
               </button>
             )}
+            {showNew && (
+              <button
+                type="button"
+                onClick={() => openProfile('balance')}
+                title="Единый баланс"
+                aria-label="Открыть баланс"
+                className="h-9 rounded-lg border border-[#F26522]/40 bg-[#F26522]/[.06] hover:border-[#ff6b00] px-2.5 sm:px-3 inline-flex items-center gap-1.5 text-[13px] font-semibold text-white tabular-nums transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+              >
+                <Wallet className="w-3.5 h-3.5 text-[#ff6b00] shrink-0" />
+                <span>{balanceLabel} ₽</span>
+              </button>
+            )}
             <button
-              onClick={logout}
-              title="Выйти"
-              aria-label="Выйти"
-              className="w-9 h-9 rounded-lg border border-white/[0.12] hover:border-[#ff6b00]/60 bg-transparent flex items-center justify-center text-[#a3a3a3] hover:text-white transition-colors cursor-pointer shrink-0"
+              type="button"
+              onClick={() => openProfile('profile')}
+              title="Профиль"
+              aria-label="Открыть профиль"
+              className="h-9 rounded-lg border border-white/[0.14] hover:border-[#ff6b00] bg-black px-2.5 sm:px-3 inline-flex items-center gap-2 text-[13px] text-[#e5e5e5] hover:text-white transition-colors cursor-pointer shrink-0"
             >
-              <LogOut className="w-4 h-4" />
+              <span className="w-6 h-6 rounded-md bg-[#F26522]/15 text-[#ff6b00] flex items-center justify-center text-[12px] font-semibold shrink-0">
+                {(me.user.firstName || me.user.username || 'U').trim().charAt(0).toUpperCase() || <User className="w-3.5 h-3.5" />}
+              </span>
+              <span className="hidden md:inline truncate max-w-[140px]">
+                {me.user.username ? `@${me.user.username}` : me.user.firstName}
+              </span>
             </button>
           </div>
         </div>
@@ -503,7 +606,19 @@ export default function Cabinet() {
               </button>
             </div>
           )}
-          {tab === 'market' ? <Market config={config} /> : tab === 'publication' ? <Publication config={config} /> : tab === 'demo' ? <DemoMaps /> : tab === 'training' ? <Potok userId={me.user.id} identity={me.user.username ? '@'+me.user.username : me.user.firstName || me.user.id} /> : tab === 'tasks' ? <Tasks /> : tab === 'bonus' ? (
+          {teamNotice && (
+            <div className="mb-5 flex items-center justify-between gap-3 rounded-xl border border-[#ff6b00]/45 bg-[#ff6b00]/[.04] px-4 py-3 text-[13.5px] text-white">
+              <span>{teamNotice}</span>
+              <button type="button" onClick={() => setTeamNotice('')} className="shrink-0 text-[13px] text-[#ff6b00] hover:text-white underline underline-offset-4 cursor-pointer whitespace-nowrap">
+                Скрыть
+              </button>
+            </div>
+          )}
+          {tab === 'market' ? (
+            <Market config={config} showBalance={showNew} unifiedBalanceKopecks={balanceKopecks} onBalanceChange={() => { void refresh().catch(() => {}); }} />
+          ) : tab === 'publication' ? (
+            <Publication config={config} showBalance={showNew} unifiedBalanceKopecks={balanceKopecks} onBalanceChange={() => { void refresh().catch(() => {}); }} />
+          ) : tab === 'demo' ? <DemoMaps /> : tab === 'training' ? <Potok userId={me.user.id} identity={me.user.username ? '@'+me.user.username : me.user.firstName || me.user.id} /> : tab === 'tasks' ? <Tasks /> : tab === 'bonus' ? (
             <Roulette
               onSubscriptionChanged={() => { refresh().catch(() => {}); }}
               onUsePromo={(code) => { setPlansPromo(code); setPlansOpen(true); }}
@@ -537,8 +652,23 @@ export default function Cabinet() {
         <PlansModal
           config={config}
           initialPromo={plansPromo}
+          newFeaturesEnabled={showNew}
+          balanceKopecks={balanceKopecks}
+          onOpenWallet={showNew ? () => openProfile('balance') : undefined}
           onClose={closePlans}
           onActivated={async () => { await refresh(); closePlans(); }}
+        />
+      )}
+      {profileOpen && (
+        <ProfileModal
+          config={config}
+          me={me}
+          newFeaturesEnabled={showNew}
+          initialTab={showNew ? profileTab : 'profile'}
+          onClose={() => setProfileOpen(false)}
+          onLogout={logout}
+          onOpenPlans={openPlans}
+          onRefresh={refresh}
         />
       )}
     </div>

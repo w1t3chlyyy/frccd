@@ -1,5 +1,57 @@
 export interface Plan { id: string; title: string; days: number; priceRub: number; badge?: string; description?: string; features?: string[] }
 export interface TokenPack { id: string; title: string; tokens: number; priceRub: number; badge?: string }
+export interface LimitPack {
+  id: string;
+  title: string;
+  extraSearches: number;
+  priceRub: number;
+}
+export interface WalletTx {
+  id: string;
+  amountKopecks: number;
+  kind:
+    | 'topup'
+    | 'purchase_subscription'
+    | 'purchase_tokens'
+    | 'purchase_publication'
+    | 'purchase_api'
+    | 'purchase_limits'
+    | 'referral_bonus'
+    | 'admin_adjust'
+    | 'refund';
+  title: string;
+  createdAt: string;
+  refId?: string;
+}
+export interface WalletSummary {
+  balanceKopecks: number;
+  totalDepositedKopecks: number;
+  totalSpentKopecks: number;
+  totalReferralEarnedKopecks: number;
+}
+export interface WalletState extends WalletSummary {
+  transactions: WalletTx[];
+  bonusQuotaToday?: number;
+  limitPacks?: LimitPack[];
+  minTopupRub?: number;
+  maxTopupRub?: number;
+}
+export interface ReferralEntry {
+  userId: string;
+  displayName: string;
+  joinedAt: string;
+  purchasesCount: number;
+  earnedKopecks: number;
+}
+export interface ReferralStatus {
+  code: string;
+  inviteUrl: string;
+  percent: number;
+  totalInvited: number;
+  totalEarnedKopecks: number;
+  hasReferrer: boolean;
+  referrals: ReferralEntry[];
+}
 export interface AppConfig {
   payment: 'cryptobot' | 'xrocket';
   paymentMethods?: { cryptobot: boolean; xrocket: boolean; requisites: boolean };
@@ -8,17 +60,64 @@ export interface AppConfig {
   plans: Plan[];
   /** Пакеты токенов Fracs AI: разовая покупка поверх подписки Ultra, баланс не истекает. */
   tokenPacks?: TokenPack[];
+  newFeaturesEnabled?: boolean;
+  limitPacks?: LimitPack[];
+  publicationPriceRub?: number;
+  walletMinTopupRub?: number;
   adminUsername?: string;
 }
+export interface TeamMember {
+  userId: string;
+  firstName: string;
+  username: string | null;
+  email: string | null;
+  joinedAt: string;
+}
+
+export interface TeamStatus {
+  isOwner: boolean;
+  canInvite: boolean;
+  code: string | null;
+  inviteUrl: string | null;
+  maxMembers: number;
+  members: TeamMember[];
+  memberOf: {
+    ownerId: string;
+    ownerName: string;
+    ownerUsername: string | null;
+    joinedAt: string;
+    active: boolean;
+  } | null;
+}
+
 export interface Me {
-  user: { id: string; firstName: string; username: string | null } | null;
+  user: {
+    id: string;
+    firstName: string;
+    username: string | null;
+    email?: string | null;
+    tgId?: number | null;
+    createdAt?: string;
+  } | null;
   admin?: boolean;
-  subscription?: { active: boolean; until: string | null };
+  newFeaturesEnabled?: boolean;
+  subscription?: {
+    active: boolean;
+    until: string | null;
+    planId?: string | null;
+    planTitle?: string | null;
+    viaTeam?: boolean;
+  };
   features?: string[];
+  cooldownHours?: number;
+  unlimitedParse?: boolean;
+  team?: TeamStatus;
+  wallet?: WalletSummary;
+  referral?: ReferralStatus;
   /** true — пользователь отписался от обязательных каналов: действия в кабинете блокируются. */
   channelsRequired?: boolean;
   trial?: { maps: boolean; tg: boolean };
-  quota?: { used: number; limit: number };
+  quota?: { used: number; limit: number | null; baseLimit?: number; bonusToday?: number; unlimited?: boolean };
 }
 export interface CityItem { id: string; name: string; region: string }
 

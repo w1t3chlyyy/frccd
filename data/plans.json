@@ -49,6 +49,30 @@
       "business",
       "tg_broadcast"
     ],
-    "description": "Всё из «PRO» + встроенный Fracs AI (генерация сайтов и фраз на встроенном ключе — «собрать макет» без своего API), открытки из Базы через Telegram Business. Максимум возможностей."
+    "description": "Всё из «PRO» + встроенный Fracs AI (генерация сайтов и фраз на встроенном ключе — «собрать макет» без своего API), открытки из Базы через Telegram Business."
+  },
+  {
+    "id": "business",
+    "title": "Business",
+    "days": 30,
+    "priceRub": 4400,
+    "badge": "Для стартапов и агентств",
+    "features": [
+      "base",
+      "telegram",
+      "cards",
+      "export_pro",
+      "owners",
+      "training",
+      "ai_provider",
+      "ai_phrases",
+      "fracs_ai",
+      "ai",
+      "business",
+      "tg_broadcast",
+      "team_invite",
+      "unlimited_parse"
+    ],
+    "description": "Для стартапов, агентств и команд. Всё из «Ultra» + приглашение в команду по реф-ссылке в кабинете (до 3 человек) + парсинг без интервалов и лимитов."
   }
 ]

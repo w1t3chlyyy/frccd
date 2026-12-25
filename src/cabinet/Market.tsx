@@ -9,6 +9,7 @@ type Model = { id: string; title: string; averageRub: number; lessThan: boolean;
 type Account = {
   enabled: boolean;
   balanceKopecks: number;
+  unifiedBalanceKopecks?: number;
   spentTodayKopecks?: number;
   spentTotalKopecks?: number;
   reservedPendingKopecks?: number;
@@ -24,7 +25,17 @@ const provider = (id: string) =>
   ] || id.split('/')[0];
 const isSafeHttps = (url: string) => /^https:\/\//i.test(url);
 
-export default function Market({ config }: { config: AppConfig }) {
+export default function Market({
+  config,
+  showBalance = false,
+  unifiedBalanceKopecks,
+  onBalanceChange,
+}: {
+  config: AppConfig;
+  showBalance?: boolean;
+  unifiedBalanceKopecks?: number;
+  onBalanceChange?: () => void;
+}) {
   const [models, setModels] = useState<Model[]>([]);
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [account, setAccount] = useState<Account | null>(null);
@@ -35,6 +46,7 @@ export default function Market({ config }: { config: AppConfig }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [invoice, setInvoice] = useState('');
+  const [balanceNotice, setBalanceNotice] = useState('');
   const [historyOpen, setHistoryOpen] = useState(false);
   const [pendingTopup, setPendingTopup] = useState<PendingTopup>(null);
 
@@ -90,7 +102,31 @@ export default function Market({ config }: { config: AppConfig }) {
       return;
     }
     setError('');
+    setBalanceNotice('');
     setPendingTopup({ type: 'online', method });
+  };
+
+  const payFromUnifiedBalance = async () => {
+    const value = amount.trim();
+    if (!/^\d{1,7}$/.test(value) || !isMarketTopupAmount(Number(value) * 100)) {
+      setError('Укажите целую сумму от 300 до 1 000 000 ₽.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    setBalanceNotice('');
+    setManual(null);
+    setInvoice('');
+    try {
+      await api.walletPay(`market_topup_${Number(value)}`);
+      setBalanceNotice(`Баланс API пополнен на ${Number(value).toLocaleString('ru-RU')} ₽ с основного баланса.`);
+      await loadAccount();
+      onBalanceChange?.();
+    } catch (e: any) {
+      setError(e.message || 'Не удалось пополнить API с баланса.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const confirmTopupAction = async () => {
@@ -332,11 +368,26 @@ export default function Market({ config }: { config: AppConfig }) {
                   </div>
                 ) : (
                   <div className="mt-4 space-y-2">
+                    {showBalance && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void payFromUnifiedBalance()}
+                        className="min-h-10 w-full rounded-lg bg-[#F26522] px-3 text-[13.5px] font-semibold text-white hover:bg-[#ff6b00] disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
+                      >
+                        {busy ? <Loader2 size={14} className="animate-spin" /> : <Wallet size={14} />}
+                        С баланса ({rub((account.unifiedBalanceKopecks ?? unifiedBalanceKopecks ?? 0) / 100)} ₽)
+                      </button>
+                    )}
                     <button
                       type="button"
                       disabled={busy}
                       onClick={requestManualTopup}
-                      className="min-h-10 w-full rounded-lg bg-[#F26522] px-3 text-[13.5px] font-semibold text-white hover:bg-[#ff6b00] disabled:opacity-50 cursor-pointer"
+                      className={
+                        showBalance
+                          ? 'min-h-10 w-full rounded-lg border border-white/[0.14] px-3 text-[13px] font-medium text-white hover:border-[#ff6b00] disabled:opacity-50 cursor-pointer'
+                          : 'min-h-10 w-full rounded-lg bg-[#F26522] px-3 text-[13.5px] font-semibold text-white hover:bg-[#ff6b00] disabled:opacity-50 cursor-pointer'
+                      }
                     >
                       Пополнить по реквизитам
                     </button>
@@ -372,6 +423,7 @@ export default function Market({ config }: { config: AppConfig }) {
                     </a>
                   </p>
                 )}
+                {balanceNotice && <p role="status" className="mt-3 text-[13px] text-[#8fd1a8]">{balanceNotice}</p>}
                 {error && <p role="alert" className="mt-3 text-[13px] text-[#f08a80]">{error}</p>}
                 {manual && (
                   <div role="status" className="mt-4 rounded-lg border border-[#ff6b00]/45 bg-[#ff6b00]/[.04] p-3 text-[13px] leading-relaxed text-[#e5e5e5]">

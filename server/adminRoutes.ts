@@ -5,6 +5,7 @@ import { sendBotText, notify, resolveChannel, ensureInviteLink, tg } from './bot
 import { botTextsList, saveBotText, BOT_TEXTS } from './botTexts.ts';
 import { marketFinanceReady, resolveMarketRecipient, creditMarketWallet } from './marketAdmin.ts';
 import { adminTopUpStars, giftInfo, giftEligible, maybeSendGift } from './gifts.ts';
+import { creditWallet, debitWallet } from './wallet.ts';
 import {
   listPotokAccess, setPotokAccess, extendSubscription, findUser, getUser, getPlans, getPromocodes, savePromoCode, deletePromoCode, togglePromoCode,
   getTraining, addLesson, updateLesson, deleteLesson, aiTokensGet, aiTokensAdd, refundBudgetWindow, sb, useSupabase,
@@ -221,6 +222,27 @@ adminRouter.post('/market/topup', h(async (req, res) => {
     } catch { /* уведомление не критично */ }
   }
   res.json({ok:true,recipient:{id:user.id,username:user.username,firstName:user.firstName,tgId:user.tgId},amountKopecks,balanceKopecks:result.balance_kopecks,credited:result.credited});
+}));
+
+adminRouter.post('/wallet/adjust', h(async (req, res) => {
+  const user = await locateUser(req.body);
+  if (!user) return void res.status(404).json({ error: 'user_not_found', message: 'Пользователь не найден.' });
+  const amountRub = Number(req.body?.amountRub);
+  const amountKopecks = Math.round(amountRub * 100);
+  if (!Number.isSafeInteger(amountKopecks) || amountKopecks === 0 || Math.abs(amountKopecks) > 100_000_000) {
+    return void res.status(400).json({ error: 'bad_amount', message: 'Укажите ненулевую сумму в рублях (до ±1 000 000 ₽).' });
+  }
+  const requestId = typeof req.body?.requestId === 'string' && UUID_RE.test(req.body.requestId) ? req.body.requestId : undefined;
+  const reason = typeof req.body?.reason === 'string' && req.body.reason.trim() ? req.body.reason.trim().slice(0, 120) : (amountKopecks > 0 ? 'Пополнение администратором' : 'Списание администратором');
+  const idemKey = requestId ? `admin-wallet:${requestId}` : undefined;
+  try {
+    const result = amountKopecks > 0
+      ? await creditWallet(user.id, amountKopecks, 'admin_adjust', reason, idemKey)
+      : await debitWallet(user.id, Math.abs(amountKopecks), 'admin_adjust', reason, idemKey);
+    res.json({ ok: true, applied: result.applied, balanceKopecks: result.wallet.balanceKopecks });
+  } catch (e: any) {
+    res.status(e.status || 400).json({ error: e.code || 'adjust_failed', message: e.message || 'Не удалось изменить баланс.' });
+  }
 }));
 
 adminRouter.post('/publication/grant', h(async (req, res) => {

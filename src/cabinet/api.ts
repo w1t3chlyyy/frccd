@@ -1,4 +1,4 @@
-import type { AppConfig, CityItem, Me, RouletteState, SearchView, SpinResult } from './types';
+import type { AppConfig, CityItem, Me, ReferralStatus, RouletteState, SearchView, SpinResult, TeamStatus, WalletState } from './types';
 
 export class ApiError extends Error {
   status: number;
@@ -48,8 +48,19 @@ export const api = {
   history: (kind: 'maps' | 'tg') => req<{ items: SearchView[] }>(`/searches?kind=${kind}`),
   search: (id: string) => req<SearchView>(`/search/${id}`),
   rows: <T,>(id: string, offset: number, limit = 50) => req<{ rows: T[]; total: number }>(`/search/${id}/rows?offset=${offset}&limit=${limit}`),
-  pay: (planId: string, method?: 'cryptobot' | 'xrocket', promoCode?: string) =>
-    post<{ paymentId?: string; confirmationUrl?: string }>('/payments/create', { planId, method, promoCode }),
+  pay: (planId: string, method?: 'cryptobot' | 'xrocket' | 'balance', promoCode?: string) =>
+    post<{ paymentId?: string; confirmationUrl?: string; activated?: boolean; wallet?: WalletState; title?: string; amountRub?: number }>('/payments/create', { planId, method, promoCode }),
+  /** Единый баланс кабинета: история, пополнение, оплата любых услуг */
+  wallet: () => req<WalletState>('/wallet'),
+  walletTopup: (amountRub: number, method?: 'cryptobot' | 'xrocket') =>
+    post<{ paymentId?: string; confirmationUrl?: string }>('/wallet/topup', { amountRub, method }),
+  walletPay: (planId: string, promoCode?: string) =>
+    post<{ ok: true; activated: true; wallet?: WalletState; title?: string; amountRub?: number }>('/wallet/pay', { planId, promoCode }),
+  walletRequestTopup: (amountRub: number) => post<{ ok: boolean }>('/wallet/request-topup', { amountRub }),
+  /** Реферальная программа (15% с каждой покупки приглашённого друга) */
+  referral: () => req<ReferralStatus>('/referral'),
+  referralApply: (code: string) =>
+    post<{ ok: true; alreadyApplied?: boolean; referrerName: string }>('/referral/apply', { code }),
   /** Валидация промокода: возвращает скидку (%) или 0, если код не действителен. */
   validatePromo: (code: string) =>
     post<{ ok: boolean; discountPercent: number; code?: string }>('/promo/validate', { code }),
@@ -60,4 +71,10 @@ export const api = {
   submitTask: (id: string, body: { caption: string; screenshot: string }) => post('/tasks/' + encodeURIComponent(id) + '/submissions', body),
   /** Заявка на подписку: админ получает уведомление в Telegram */
   requestPlan: (planId: string) => post<{ ok: boolean }>('/payments/request', { planId }),
+  /** Команда и реферальные приглашения (тариф Business, до 3 участников) */
+  team: () => req<TeamStatus>('/team'),
+  teamRegenerate: () => post<TeamStatus>('/team/regenerate'),
+  teamJoin: (code: string) => post<{ ok: true; alreadyMember?: boolean; ownerName: string }>('/team/join', { code }),
+  teamRemoveMember: (memberId: string) => req<TeamStatus>(`/team/members/${encodeURIComponent(memberId)}`, { method: 'DELETE' }),
+  teamLeave: () => post<{ ok: true }>('/team/leave'),
 };
