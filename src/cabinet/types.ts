@@ -63,6 +63,7 @@ export interface AppConfig {
   newFeaturesEnabled?: boolean;
   limitPacks?: LimitPack[];
   publicationPriceRub?: number;
+  publicationRenewPriceRub?: number;
   walletMinTopupRub?: number;
   adminUsername?: string;
 }
@@ -98,6 +99,7 @@ export interface Me {
     email?: string | null;
     tgId?: number | null;
     createdAt?: string;
+    avatarUrl?: string | null;
   } | null;
   admin?: boolean;
   newFeaturesEnabled?: boolean;

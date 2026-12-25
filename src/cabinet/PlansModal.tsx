@@ -75,6 +75,14 @@ export default function PlansModal({
   }, [initialPromo]);
 
   const selectedPlan = config.plans.find((p) => p.id === selectedPlanId) || null;
+  const finalPriceRub = selectedPlan
+    ? promoDiscount > 0
+      ? Math.max(1, Math.round(selectedPlan.priceRub * (1 - promoDiscount / 100)))
+      : selectedPlan.priceRub
+    : 0;
+  const finalPriceKopecks = finalPriceRub * 100;
+  const canAffordBalance = Boolean(selectedPlan && balanceKopecks >= finalPriceKopecks);
+  const shortfallKopecks = selectedPlan ? Math.max(0, finalPriceKopecks - balanceKopecks) : 0;
   const supportUser = (config.supportUsername || 'HelpManage').replace(/^@/, '');
 
   // Пока ждём оплату по инвойсу CryptoBot / xRocket — проверяем активацию подписки
@@ -285,9 +293,20 @@ export default function PlansModal({
                 {newFeaturesEnabled && (
                   <button
                     type="button"
-                    onClick={() => payWith('balance')}
+                    onClick={() => {
+                      if (!canAffordBalance && onOpenWallet) {
+                        onClose();
+                        onOpenWallet();
+                        return;
+                      }
+                      void payWith('balance');
+                    }}
                     disabled={!!busy}
-                    className="flex flex-col justify-between gap-3 p-5 rounded-xl border border-[#F26522]/50 bg-[#F26522]/[.06] hover:border-[#ff6b00] text-left transition-colors cursor-pointer disabled:opacity-60"
+                    className={`flex flex-col justify-between gap-3 p-5 rounded-xl border text-left transition-colors cursor-pointer disabled:opacity-60 ${
+                      canAffordBalance
+                        ? 'border-[#F26522]/60 bg-[#F26522]/[.08] hover:border-[#ff6b00]'
+                        : 'border-white/[0.12] bg-black hover:border-[#ff6b00]'
+                    }`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <Wallet className="w-4.5 h-4.5 text-[#ff6b00]" />
@@ -298,8 +317,15 @@ export default function PlansModal({
                       <p className="text-[12.5px] leading-relaxed text-[#d4d4d4] mt-1 tabular-nums">
                         Доступно: {(balanceKopecks / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₽
                       </p>
+                      {!canAffordBalance && (
+                        <p className="text-[12px] text-[#a3a3a3] mt-0.5 tabular-nums">
+                          Не хватает {(shortfallKopecks / 100).toLocaleString('ru-RU', { minimumFractionDigits: shortfallKopecks % 100 === 0 ? 0 : 2, maximumFractionDigits: 2 })} ₽
+                        </p>
+                      )}
                     </div>
-                    <span className="text-[13px] font-semibold text-[#ff6b00]">Списать →</span>
+                    <span className="text-[13px] font-semibold text-[#ff6b00]">
+                      {canAffordBalance ? `Списать ${finalPriceRub.toLocaleString('ru-RU')} ₽ →` : 'Пополнить баланс →'}
+                    </span>
                   </button>
                 )}
 
@@ -373,7 +399,7 @@ export default function PlansModal({
 
         {error && <p className="text-[13.5px] text-[#f08a80] mt-4">{error}</p>}
         <p className="text-[12px] text-[#888888] mt-5">
-          Доступные способы оплаты: CryptoBot, xRocket или перевод по реквизитам через поддержку{' '}
+          Доступные способы оплаты: {newFeaturesEnabled ? 'основной баланс, ' : ''}CryptoBot, xRocket или перевод по реквизитам через поддержку{' '}
           <a href={`https://t.me/${supportUser}`} target="_blank" rel="noopener noreferrer" className="text-[#cccccc] underline underline-offset-2 hover:text-[#ffffff]">@{supportUser}</a>.
         </p>
         <p className="text-[12px] text-[#888888] mt-2">

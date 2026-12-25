@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ClipboardList, Database, Gift, GraduationCap, Loader2, Map, Search, Send, ShoppingBag, UploadCloud, User, Wallet } from 'lucide-react';
+import { ArrowLeft, ClipboardList, Database, Gift, GraduationCap, Loader2, Map, Search, Send, ShoppingBag, UploadCloud, Wallet } from 'lucide-react';
 import { api } from './api';
 import AppPanel from './gis/AppPanel';
 import DemoMaps from './DemoMaps';
 import BasePanel from './gis/BasePanel';
 import PlansModal from './PlansModal';
 import ProfileModal, { type ProfileTab } from './ProfileModal';
+import { UserAvatar } from './UserAvatar';
 import Roulette from './Roulette';
 import Tasks from './Tasks';
 import Potok from './Potok';
@@ -551,9 +552,12 @@ export default function Cabinet() {
               aria-label="Открыть профиль"
               className="h-9 rounded-lg border border-white/[0.14] hover:border-[#ff6b00] bg-black px-2.5 sm:px-3 inline-flex items-center gap-2 text-[13px] text-[#e5e5e5] hover:text-white transition-colors cursor-pointer shrink-0"
             >
-              <span className="w-6 h-6 rounded-md bg-[#F26522]/15 text-[#ff6b00] flex items-center justify-center text-[12px] font-semibold shrink-0">
-                {(me.user.firstName || me.user.username || 'U').trim().charAt(0).toUpperCase() || <User className="w-3.5 h-3.5" />}
-              </span>
+              <UserAvatar
+                src={me.user.avatarUrl}
+                fallback={me.user.firstName || me.user.username || me.user.email || 'U'}
+                className="w-6 h-6 rounded-md"
+                textClassName="text-[12px]"
+              />
               <span className="hidden md:inline truncate max-w-[140px]">
                 {me.user.username ? `@${me.user.username}` : me.user.firstName}
               </span>
@@ -581,15 +585,35 @@ export default function Cabinet() {
           <button onClick={() => setTab('tasks')} className={tabCls(tab === 'tasks')}>
             <ClipboardList className="w-4 h-4 shrink-0" /> Задания
           </button>
-          <button onClick={() => setTab('market')} className={tabCls(tab === 'market')}>
-            <ShoppingBag className="w-4 h-4 shrink-0" /> API
-          </button>
-          <button onClick={() => setTab('publication')} className={tabCls(tab === 'publication')}>
-            <UploadCloud className="w-4 h-4 shrink-0" /> Публикация
-          </button>
+          {!showNew && (
+            <>
+              <button onClick={() => setTab('market')} className={tabCls(tab === 'market')}>
+                <ShoppingBag className="w-4 h-4 shrink-0" /> API
+              </button>
+              <button onClick={() => setTab('publication')} className={tabCls(tab === 'publication')}>
+                <UploadCloud className="w-4 h-4 shrink-0" /> Публикация
+              </button>
+            </>
+          )}
           <button onClick={() => setTab('training')} className={tabCls(tab === 'training')}>
             <GraduationCap className="w-4 h-4 shrink-0" /> Обучение
           </button>
+          {showNew && (
+            <>
+              <button onClick={() => setTab('market')} className={tabCls(tab === 'market')}>
+                <ShoppingBag className="w-4 h-4 shrink-0" /> API
+                <span className="ml-0.5 inline-flex items-center rounded-full border border-[#F26522]/40 bg-[#F26522]/15 px-1.5 py-0.5 text-[9.5px] font-bold uppercase leading-none tracking-[0.04em] text-[#ff6b00]">
+                  NEW
+                </span>
+              </button>
+              <button onClick={() => setTab('publication')} className={tabCls(tab === 'publication')}>
+                <UploadCloud className="w-4 h-4 shrink-0" /> Публикация
+                <span className="ml-0.5 inline-flex items-center rounded-full border border-[#F26522]/40 bg-[#F26522]/15 px-1.5 py-0.5 text-[9.5px] font-bold uppercase leading-none tracking-[0.04em] text-[#ff6b00]">
+                  NEW
+                </span>
+              </button>
+            </>
+          )}
         </nav>
 
         <div>
@@ -615,9 +639,9 @@ export default function Cabinet() {
             </div>
           )}
           {tab === 'market' ? (
-            <Market config={config} showBalance={showNew} unifiedBalanceKopecks={balanceKopecks} onBalanceChange={() => { void refresh().catch(() => {}); }} />
+            <Market config={config} showBalance={showNew} unifiedBalanceKopecks={balanceKopecks} onBalanceChange={() => { void refresh().catch(() => {}); }} onOpenWallet={showNew ? () => openProfile('balance') : undefined} />
           ) : tab === 'publication' ? (
-            <Publication config={config} showBalance={showNew} unifiedBalanceKopecks={balanceKopecks} onBalanceChange={() => { void refresh().catch(() => {}); }} />
+            <Publication config={config} showBalance={showNew} unifiedBalanceKopecks={balanceKopecks} onBalanceChange={() => { void refresh().catch(() => {}); }} onOpenWallet={showNew ? () => openProfile('balance') : undefined} />
           ) : tab === 'demo' ? <DemoMaps /> : tab === 'training' ? <Potok userId={me.user.id} identity={me.user.username ? '@'+me.user.username : me.user.firstName || me.user.id} /> : tab === 'tasks' ? <Tasks /> : tab === 'bonus' ? (
             <Roulette
               onSubscriptionChanged={() => { refresh().catch(() => {}); }}

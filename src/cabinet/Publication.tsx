@@ -19,14 +19,17 @@ export default function Publication({
   showBalance = false,
   unifiedBalanceKopecks,
   onBalanceChange,
+  onOpenWallet,
 }: {
   config: AppConfig;
   showBalance?: boolean;
   unifiedBalanceKopecks?: number;
   onBalanceChange?: () => void;
+  onOpenWallet?: () => void;
 }) {
   const supportUser = (config.supportUsername || 'HelpManage').replace(/^@/, '');
   const pubPriceRub = config.publicationPriceRub ?? 300;
+  const pubRenewRub = config.publicationRenewPriceRub ?? 179;
   const [status, setStatus] = useState<Status | null>(null);
   const [slug, setSlug] = useState('');
   const [fileName, setFileName] = useState('');
@@ -34,6 +37,7 @@ export default function Publication({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [payBusy, setPayBusy] = useState(false);
+  const [renewSlug, setRenewSlug] = useState('');
   const [payNotice, setPayNotice] = useState('');
   const [archive, setArchive] = useState('');
   const [fileCount, setFileCount] = useState<number | null>(null);
@@ -64,6 +68,29 @@ export default function Publication({
       setError(e.message || 'Не удалось оплатить публикацию с баланса.');
     } finally {
       setPayBusy(false);
+    }
+  }
+
+  async function renewSite(siteSlug: string) {
+    setRenewSlug(siteSlug);
+    setError('');
+    setPayNotice('');
+    try {
+      const r = await fetch('/api/publication/renew', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ slug: siteSlug }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.message || 'Не удалось продлить сайт.');
+      setPayNotice(`Сайт ${siteSlug}.fracs.pro продлён на 30 дней с основного баланса.`);
+      await load();
+      onBalanceChange?.();
+    } catch (e: any) {
+      setError(e.message || 'Не удалось продлить сайт.');
+    } finally {
+      setRenewSlug('');
     }
   }
 
@@ -143,6 +170,7 @@ export default function Publication({
       setFileCount(null);
       setSlug('');
       await load();
+      if (data.chargedFromBalance) onBalanceChange?.();
     } catch (e: any) {
       setError(e.message || 'Не удалось опубликовать сайт.');
     } finally {
@@ -312,7 +340,18 @@ export default function Publication({
                           до {new Date(site.expiresAt).toLocaleDateString('ru-RU')}
                         </div>
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {showBalance && (
+                          <button
+                            type="button"
+                            disabled={renewSlug === site.slug}
+                            onClick={() => void renewSite(site.slug)}
+                            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#F26522]/45 bg-[#F26522]/[.08] px-3 text-[12.5px] font-medium text-white hover:border-[#ff6b00] disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                          >
+                            {renewSlug === site.slug ? <Loader2 size={13} className="animate-spin" /> : <Wallet size={13} className="text-[#ff6b00]" />}
+                            Продлить · {pubRenewRub} ₽
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => void copyUrl(url)}
@@ -359,7 +398,7 @@ export default function Publication({
             <dl className="mt-5 divide-y divide-white/[0.08] border-t border-white/[0.1] text-[13.5px]">
               <div className="flex items-center justify-between gap-3 py-2.5">
                 <dt className="text-[#a3a3a3]">Продление / 30 дней</dt>
-                <dd className="font-semibold tabular-nums text-white">179 ₽</dd>
+                <dd className="font-semibold tabular-nums text-white">{pubRenewRub} ₽</dd>
               </div>
               <div className="flex items-center justify-between gap-3 py-2.5">
                 <dt className="text-[#a3a3a3]">Доступно публикаций</dt>
@@ -372,34 +411,45 @@ export default function Publication({
             </dl>
             {!status?.freeUltra && (
               <div className="mt-4 space-y-2">
-                {showBalance && (
-                  <button
-                    type="button"
-                    disabled={payBusy}
-                    onClick={() => void buyWithBalance()}
-                    className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#F26522] px-4 text-[13.5px] font-semibold text-white hover:bg-[#ff6b00] disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                {showBalance ? (
+                  <>
+                    <button
+                      type="button"
+                      disabled={payBusy}
+                      onClick={() => void buyWithBalance()}
+                      className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#F26522] px-4 text-[13.5px] font-semibold text-white hover:bg-[#ff6b00] disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                    >
+                      {payBusy ? <Loader2 size={15} className="animate-spin" /> : <Wallet size={15} />}
+                      Купить публикацию ({pubPriceRub} ₽)
+                    </button>
+                    {onOpenWallet && (
+                      <button
+                        type="button"
+                        onClick={onOpenWallet}
+                        className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-white/[0.14] px-4 text-[13px] font-medium text-white hover:border-[#ff6b00] cursor-pointer whitespace-nowrap"
+                      >
+                        Пополнить основной баланс
+                      </button>
+                    )}
+                    {typeof unifiedBalanceKopecks === 'number' && (
+                      <p className="text-center text-[12px] text-[#8a8a8a] tabular-nums">
+                        Основной баланс: {(unifiedBalanceKopecks / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₽
+                      </p>
+                    )}
+                    <p className="text-[12px] leading-relaxed text-[#8a8a8a]">
+                      Публикация и продление списываются с основного баланса; бот предупредит за 1 день до списания.
+                    </p>
+                  </>
+                ) : (
+                  <a
+                    href={`https://t.me/${encodeURIComponent(supportUser)}?text=${encodeURIComponent(`Здравствуйте! Хочу оплатить публикацию сайта Fracs на 30 дней по реквизитам (${pubPriceRub} ₽).`)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => { api.requestPlan('publication_30d').catch(() => {}); }}
+                    className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#F26522] px-4 text-[13.5px] font-semibold text-white hover:bg-[#ff6b00] whitespace-nowrap"
                   >
-                    {payBusy ? <Loader2 size={15} className="animate-spin" /> : <Wallet size={15} />}
-                    Оплатить с баланса ({pubPriceRub} ₽)
-                  </button>
-                )}
-                <a
-                  href={`https://t.me/${encodeURIComponent(supportUser)}?text=${encodeURIComponent(`Здравствуйте! Хочу оплатить публикацию сайта Fracs на 30 дней по реквизитам (${pubPriceRub} ₽).`)}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() => { api.requestPlan('publication_30d').catch(() => {}); }}
-                  className={
-                    showBalance
-                      ? 'inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-white/[0.14] px-4 text-[13px] font-medium text-white hover:border-[#ff6b00] whitespace-nowrap'
-                      : 'inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#F26522] px-4 text-[13.5px] font-semibold text-white hover:bg-[#ff6b00] whitespace-nowrap'
-                  }
-                >
-                  Оплатить по реквизитам <ExternalLink size={showBalance ? 14 : 15} />
-                </a>
-                {showBalance && typeof unifiedBalanceKopecks === 'number' && (
-                  <p className="text-center text-[12px] text-[#8a8a8a] tabular-nums">
-                    На балансе: {(unifiedBalanceKopecks / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₽
-                  </p>
+                    Оплатить по реквизитам <ExternalLink size={15} />
+                  </a>
                 )}
                 {payNotice && <p role="status" className="text-[12.5px] text-[#8fd1a8]">{payNotice}</p>}
               </div>
@@ -422,7 +472,9 @@ export default function Publication({
               <ShieldCheck size={16} className="text-[#ff6b00]" /> После окончания срока
             </h2>
             <p className="mt-1.5 text-[13px] leading-relaxed text-[#a3a3a3]">
-              Если не продлить сайт, он остановится. Бот будет напоминать неделю, затем файлы удалятся.
+              {showBalance
+                ? 'За 1 день до окончания срока бот напомнит о списании. Если на основном балансе достаточно средств, сайт продлится автоматически; иначе остановится.'
+                : 'Если не продлить сайт, он остановится. Бот будет напоминать неделю, затем файлы удалятся.'}
             </p>
           </section>
         </aside>

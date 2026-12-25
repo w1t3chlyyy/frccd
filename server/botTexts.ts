@@ -92,6 +92,21 @@ export const BOT_TEXTS: Record<string, BotTextDef> = {
     vars: '{sent} — отправлено, {total} — всего, {failed} — блок «не доставлено» или пусто',
     def: '📤 Рассылка открыток завершена.\nОтправлено: {sent} из {total}.{failed}',
   },
+  charge_warning_24h: {
+    title: 'Предупреждение за день о списании с баланса (подписка)',
+    vars: '{plan} — тариф, {until} — дата, {price} — сумма ₽, {balance} — баланс ₽, {status} — комментарий, {url} — кабинет',
+    def: '⏳ Завтра ({until}) закончится подписка Fracs ({plan}).\nСписание за продление: {price} ₽ с основного баланса (сейчас: {balance} ₽).\n{status}\nКабинет: {url}',
+  },
+  site_expiring_24h: {
+    title: 'Предупреждение за день о продлении сайта',
+    vars: '{slug} — адрес сайта, {until} — дата, {price} — сумма ₽, {balance} — баланс ₽, {status} — комментарий, {url} — кабинет',
+    def: '⏳ Завтра ({until}) заканчивается срок сайта {slug}.fracs.pro.\nПродление на 30 дней: {price} ₽ с основного баланса (сейчас: {balance} ₽).\n{status}\nКабинет: {url}',
+  },
+  site_renewed: {
+    title: 'Сайт автоматически продлён с баланса',
+    vars: '{slug} — адрес сайта, {until} — дата, {price} — сумма ₽, {url} — кабинет',
+    def: '✅ Сайт {slug}.fracs.pro продлён до {until}.\nСписано {price} ₽ с основного баланса.\nКабинет: {url}',
+  },
 };
 
 const SETTINGS_KEY = 'bot_texts';

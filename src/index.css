@@ -253,7 +253,33 @@ h1.font-serif-h, h2.font-serif-h, h3.font-serif-h, h4.font-serif-h, h5.font-seri
     background: radial-gradient(120% 60% at 15% 15%, #f26522 0%, rgba(242,101,34,0.55) 35%, rgba(90,30,8,0.9) 75%, #120804 100%);
   }
 }
-html { scroll-behavior: smooth; }
+html {
+  scroll-behavior: smooth;
+  overflow-x: clip;
+  overscroll-behavior: none;
+  touch-action: pan-y;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+body {
+  overflow-x: clip;
+  overscroll-behavior: none;
+  touch-action: pan-y;
+  max-width: 100%;
+}
+#root {
+  overflow-x: clip;
+  max-width: 100%;
+}
+.overflow-x-auto {
+  touch-action: pan-x pan-y;
+  overscroll-behavior-x: contain;
+}
+@media (pointer: coarse), (max-width: 767px) {
+  input, textarea, select {
+    font-size: max(16px, 1em);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .fx-panel { transition: none; }

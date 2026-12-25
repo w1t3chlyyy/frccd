@@ -13,6 +13,7 @@ export const REFERRAL_PERCENT = 15;
 export const WALLET_TOPUP_MIN_RUB = 100;
 export const WALLET_TOPUP_MAX_RUB = 1_000_000;
 export const PUBLICATION_PRICE_RUB = 300;
+export const PUBLICATION_RENEW_PRICE_RUB = 179;
 const MAX_TRANSACTIONS = 100;
 const MAX_REFERRAL_DEPTH = 6;
 
@@ -87,6 +88,7 @@ const refListKey = (referrerId: string) => `ref-list:${referrerId}`;
 const bonusQuotaKey = (userId: string, day: string) => `bonus-quota:${userId}:${day}`;
 const localPubCreditsKey = (userId: string) => `local-pub-credits:${userId}`;
 const localMarketWalletKey = (userId: string) => `local-market-wallet:${userId}`;
+const unifiedApiResKey = (reservationId: string) => `market-uni-res:${reservationId}`;
 
 const todayUtc = () => new Date().toISOString().slice(0, 10);
 const makeRefCode = () => crypto.randomBytes(6).toString('base64url');
@@ -295,6 +297,125 @@ export async function creditLocalMarketAccount(userId: string, amountKopecks: nu
     await settingsSet(localMarketWalletKey(userId), next);
     return next;
   });
+}
+
+/* ── Списание API напрямую с единого основного баланса ── */
+
+interface UnifiedApiReservation {
+  userId: string;
+  runId: string;
+  model: string;
+  reservedKopecks: number;
+  chargedKopecks: number | null;
+  settled: boolean;
+  createdAt: string;
+}
+
+export async function hasUnifiedApiReservation(reservationId: string): Promise<boolean> {
+  if (!reservationId) return false;
+  return Boolean(await settingsGet<UnifiedApiReservation>(unifiedApiResKey(reservationId)));
+}
+
+export async function reserveUnifiedApiUsage(
+  userId: string,
+  reservationId: string,
+  runId: string,
+  model: string,
+  amountKopecks: number,
+): Promise<{ ok: boolean }> {
+  const amt = Math.max(1, Math.round(Number(amountKopecks) || 0));
+  const label = `API: ${String(model || 'модель').slice(0, 90)}`;
+  try {
+    await debitWallet(userId, amt, 'purchase_api', label, `market-uni-res:${reservationId}`, runId);
+  } catch (e: any) {
+    if (e?.code === 'insufficient_balance') return { ok: false };
+    throw e;
+  }
+  const rec: UnifiedApiReservation = {
+    userId,
+    runId,
+    model: String(model || '').slice(0, 120),
+    reservedKopecks: amt,
+    chargedKopecks: null,
+    settled: false,
+    createdAt: new Date().toISOString(),
+  };
+  await settingsSet(unifiedApiResKey(reservationId), rec);
+  return { ok: true };
+}
+
+export async function settleUnifiedApiUsage(
+  reservationId: string,
+  actualKopecks: number,
+): Promise<{ chargedKopecks: number; refundedKopecks: number }> {
+  return withLock(`mur:${reservationId}`, async () => {
+    const rec = await settingsGet<UnifiedApiReservation>(unifiedApiResKey(reservationId));
+    if (!rec) return { chargedKopecks: 0, refundedKopecks: 0 };
+    if (rec.settled) {
+      return { chargedKopecks: rec.chargedKopecks ?? 0, refundedKopecks: Math.max(0, rec.reservedKopecks - (rec.chargedKopecks ?? 0)) };
+    }
+    const safeActual = Math.min(rec.reservedKopecks, Math.max(0, Math.round(Number(actualKopecks) || 0)));
+    const refund = rec.reservedKopecks - safeActual;
+    if (refund > 0) {
+      await creditWallet(
+        rec.userId,
+        refund,
+        'refund',
+        `Возврат резерва API (${rec.model || 'модель'})`,
+        `market-uni-ref:${reservationId}`,
+        rec.runId,
+      );
+    }
+    await settingsSet(unifiedApiResKey(reservationId), {
+      ...rec,
+      chargedKopecks: safeActual,
+      settled: true,
+    });
+    return { chargedKopecks: safeActual, refundedKopecks: refund };
+  });
+}
+
+export function getUnifiedApiStats(wallet: WalletRecord): {
+  spentTodayKopecks: number;
+  spentTotalKopecks: number;
+  requestsTotal: number;
+  history: { id: string; amountKopecks: number; kind: string; title: string; createdAt: string }[];
+} {
+  const todayStart = new Date();
+  todayStart.setUTCHours(0, 0, 0, 0);
+  let spentTodayKopecks = 0;
+  let spentTotalKopecks = 0;
+  let requestsTotal = 0;
+  const history: { id: string; amountKopecks: number; kind: string; title: string; createdAt: string }[] = [];
+  for (const tx of wallet.transactions) {
+    const isApiDebit = tx.kind === 'purchase_api';
+    const isApiRefund = tx.kind === 'refund' && /api/i.test(tx.title);
+    if (!isApiDebit && !isApiRefund) continue;
+    const isToday = Date.parse(tx.createdAt) >= todayStart.getTime();
+    if (isApiDebit) {
+      const debit = Math.abs(tx.amountKopecks);
+      spentTotalKopecks += debit;
+      if (isToday) spentTodayKopecks += debit;
+      requestsTotal += 1;
+    } else if (isApiRefund) {
+      const refund = Math.abs(tx.amountKopecks);
+      spentTotalKopecks -= refund;
+      if (isToday) spentTodayKopecks -= refund;
+    }
+    history.push({
+      id: tx.id,
+      amountKopecks: tx.amountKopecks,
+      kind: isApiRefund ? 'usage_refund' : 'usage_debit',
+      title: tx.title,
+      createdAt: tx.createdAt,
+    });
+  }
+  return {
+    spentTodayKopecks: Math.max(0, spentTodayKopecks),
+    spentTotalKopecks: Math.max(0, spentTotalKopecks),
+    requestsTotal,
+    history: history.slice(0, 50),
+  };
 }
 
 /* ── Реферальная программа (15% с каждой покупки приглашённого друга) ── */

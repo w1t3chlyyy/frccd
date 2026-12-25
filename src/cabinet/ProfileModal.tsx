@@ -21,6 +21,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { api } from './api';
+import { UserAvatar } from './UserAvatar';
 import type { AppConfig, Me, ReferralStatus, TeamStatus, WalletState, WalletTx } from './types';
 
 export type ProfileTab = 'profile' | 'balance' | 'referral' | 'team';
@@ -288,23 +289,26 @@ export default function ProfileModal({
         role="dialog"
         aria-modal="true"
         aria-label="Профиль"
-        className="relative z-10 w-full max-w-xl max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl border border-white/[0.14] bg-[#070707] p-5 sm:p-6 shadow-2xl"
+        className="relative z-10 w-full max-w-xl h-[min(680px,calc(100dvh-2rem))] flex flex-col overflow-hidden rounded-2xl border border-white/[0.14] bg-[#070707] p-5 sm:p-6 shadow-2xl"
       >
         <button
           type="button"
           onClick={onClose}
           aria-label="Закрыть"
-          className="absolute top-4 right-4 w-9 h-9 rounded-lg border border-white/[0.12] hover:border-[#ff6b00] text-[#a3a3a3] hover:text-white flex items-center justify-center cursor-pointer transition-colors"
+          className="absolute top-4 right-4 z-20 w-9 h-9 rounded-lg border border-white/[0.12] hover:border-[#ff6b00] text-[#a3a3a3] hover:text-white flex items-center justify-center cursor-pointer transition-colors"
         >
           <X className="w-4 h-4" />
         </button>
 
         {/* Шапка профиля */}
-        <div className="flex items-center justify-between gap-3 pr-11">
+        <div className="shrink-0 flex items-center justify-between gap-3 pr-11">
           <div className="flex items-center gap-3.5 min-w-0">
-            <div className="w-11 h-11 rounded-xl bg-[#F26522]/15 border border-[#F26522]/40 flex items-center justify-center text-[#ff6b00] font-heading text-xl font-semibold shrink-0">
-              {initial || <UserIcon className="w-5 h-5" />}
-            </div>
+            <UserAvatar
+              src={user.avatarUrl}
+              fallback={initial}
+              className="w-11 h-11 rounded-xl border border-[#F26522]/40 font-heading"
+              textClassName="text-xl font-semibold"
+            />
             <div className="min-w-0">
               <h3 className="font-heading text-lg font-medium text-white truncate">{displayName}</h3>
               <p className="text-[12.5px] text-[#a3a3a3] truncate">
@@ -326,7 +330,7 @@ export default function ProfileModal({
 
         {/* Переключатель разделов */}
         {newFeaturesEnabled && (
-          <div className="mt-4 grid grid-cols-4 gap-1 rounded-xl border border-white/[0.1] bg-black p-1">
+          <div className="shrink-0 mt-4 grid grid-cols-4 gap-1 rounded-xl border border-white/[0.1] bg-black p-1">
             {navBtn('profile', 'Профиль', UserIcon)}
             {navBtn('balance', 'Баланс', Wallet)}
             {navBtn('referral', '15% Реф.', Gift)}
@@ -334,20 +338,21 @@ export default function ProfileModal({
           </div>
         )}
 
-        {notice && (
-          <p role="status" className="mt-4 rounded-lg border border-[#34d399]/35 bg-[#34d399]/[.06] px-3.5 py-2.5 text-[13px] text-[#8fd1a8]">
-            {notice}
-          </p>
-        )}
-        {error && (
-          <p role="alert" className="mt-4 rounded-lg border border-[#f08a80]/35 bg-[#f08a80]/[.06] px-3.5 py-2.5 text-[13px] text-[#f08a80]">
-            {error}
-          </p>
-        )}
+        <div className="flex-1 min-h-0 overflow-y-auto mt-4 pr-1 [scrollbar-width:thin]">
+          {notice && (
+            <p role="status" className="mb-4 rounded-lg border border-[#34d399]/35 bg-[#34d399]/[.06] px-3.5 py-2.5 text-[13px] text-[#8fd1a8]">
+              {notice}
+            </p>
+          )}
+          {error && (
+            <p role="alert" className="mb-4 rounded-lg border border-[#f08a80]/35 bg-[#f08a80]/[.06] px-3.5 py-2.5 text-[13px] text-[#f08a80]">
+              {error}
+            </p>
+          )}
 
         {/* ── ВКЛАДКА: ПРОФИЛЬ ── */}
         {(!newFeaturesEnabled || tab === 'profile') && (
-          <div className="mt-4 rounded-xl border border-white/[0.1] bg-black divide-y divide-white/[0.08] text-[13.5px]">
+          <div className="rounded-xl border border-white/[0.1] bg-black divide-y divide-white/[0.08] text-[13.5px]">
             {newFeaturesEnabled && (
               <div className="flex items-center justify-between gap-3 px-4 py-3">
                 <span className="text-[#8a8a8a]">Баланс</span>
@@ -427,7 +432,7 @@ export default function ProfileModal({
 
         {/* ── ВКЛАДКА: БАЛАНС ── */}
         {newFeaturesEnabled && tab === 'balance' && (
-          <div className="mt-4 space-y-4">
+          <div className="space-y-4">
             <div className="rounded-xl border border-[#F26522]/40 bg-[#F26522]/[.05] p-4">
               <div className="flex items-start justify-between gap-3">
                 <div>
@@ -608,7 +613,7 @@ export default function ProfileModal({
 
         {/* ── ВКЛАДКА: РЕФЕРАЛЬНАЯ ПРОГРАММА (15%) ── */}
         {newFeaturesEnabled && tab === 'referral' && (
-          <div className="mt-4 space-y-4">
+          <div className="space-y-4">
             <div className="rounded-xl border border-[#F26522]/40 bg-[#F26522]/[.05] p-4">
               <div className="flex items-start justify-between gap-3">
                 <div>
@@ -700,7 +705,7 @@ export default function ProfileModal({
 
         {/* ── ВКЛАДКА: КОМАНДА (Business) ── */}
         {newFeaturesEnabled && tab === 'team' && (
-          <div className="mt-4 rounded-xl border border-white/[0.1] bg-black p-4">
+          <div className="rounded-xl border border-white/[0.1] bg-black p-4">
             <div className="flex items-center justify-between gap-2">
               <h4 className="inline-flex items-center gap-2 text-[14px] font-semibold text-white">
                 <Users className="w-4 h-4 text-[#ff6b00]" />
@@ -838,8 +843,10 @@ export default function ProfileModal({
           </div>
         )}
 
+        </div>
+
         {/* Низ окна */}
-        <div className="mt-5 pt-4 border-t border-white/[0.1] flex items-center justify-between gap-3">
+        <div className="shrink-0 mt-4 pt-4 border-t border-white/[0.1] flex items-center justify-between gap-3">
           {!sub?.active ? (
             <button
               type="button"

@@ -6,7 +6,7 @@ import {
   type SearchRecord, type User,
 } from './db.ts';
 import { authRouter, requireAuth } from './auth.ts';
-import { notify, checkChannelSubs, getBotUsername } from './bot.ts';
+import { notify, checkChannelSubs, getBotUsername, tg } from './bot.ts';
 import { parseCooldownHours, parseCooldownMessage } from './parseCooldown.ts';
 import {
   getTeamStatus,
@@ -23,14 +23,19 @@ import type { MapsRow, TgRow } from './providers.ts';
 import { createPayment, handleCryptoBotWebhook, handleXRocketWebhook, payWithBalance, type PaymentMethod } from './payments.ts';
 import {
   applyReferralCode,
+  awardReferralCommission,
+  creditWallet,
+  debitWallet,
   getBonusQuotaToday,
   getLocalMarketAccount,
   getLocalPublicationCredits,
   getReferralStatus,
+  getUnifiedApiStats,
   getWallet,
   isWalletTopupAmount,
   LIMIT_PACKS,
   PUBLICATION_PRICE_RUB,
+  PUBLICATION_RENEW_PRICE_RUB,
   WALLET_TOPUP_MAX_RUB,
   WALLET_TOPUP_MIN_RUB,
 } from './wallet.ts';
@@ -157,8 +162,40 @@ api.post('/publication/sites', requireAuth, h(async (req, res) => {
   const badFile = files.find(file => !/^[A-Za-z0-9][A-Za-z0-9._/-]{0,239}$/.test(file.path) || file.path.includes('..'));
   if (badFile) return void res.status(400).json({error:'invalid_archive',message:`Имя файла «${badFile.path}» содержит недопустимые символы. Допустимы латиница, цифры, точки, дефисы и слэши.`});
   if (Buffer.byteLength(JSON.stringify(files), 'utf8') > 11_500_000) return void res.status(400).json({error:'invalid_archive',message:'Суммарный размер файлов сайта слишком большой для публикации.'});
+  let chargedFromBalance = false;
+  let pubOrderId = '';
+  let insertedCreditId: string | null = null;
+  const eff = await resolveEffectiveSubscription(req.user!);
+  const freeUltra = (eff.planId === 'ultra' || eff.planId === 'business') && eff.active;
+  const showNew = canAccessNewFeatures(req.user);
+  if (showNew && !freeUltra) {
+    const cr = await sb().from('publication_credits').select('id', { count: 'exact', head: true }).eq('user_id', req.user!.id).is('consumed_at', null);
+    if (!cr.error && (cr.count ?? 0) === 0) {
+      pubOrderId = newId();
+      try {
+        await debitWallet(req.user!.id, PUBLICATION_PRICE_RUB * 100, 'purchase_publication', `Публикация сайта ${slug}.fracs.pro (30 дн.)`, `pub-direct:${pubOrderId}`, slug);
+      } catch (e: any) {
+        return void res.status(e.status || 402).json({ error: e.code || 'insufficient_balance', message: e.message || 'Недостаточно средств на основном балансе.' });
+      }
+      const ins = await sb().from('publication_credits').insert({ user_id: req.user!.id }).select('id').single();
+      if (ins.error || !ins.data) {
+        await creditWallet(req.user!.id, PUBLICATION_PRICE_RUB * 100, 'refund', `Возврат: публикация ${slug}.fracs.pro`, `pub-direct-ref:${pubOrderId}`, slug).catch(() => {});
+        return void res.status(503).json({ error: 'publication_unavailable', message: 'Не удалось списать публикацию. Средства возвращены на баланс.' });
+      }
+      insertedCreditId = String(ins.data.id);
+      chargedFromBalance = true;
+    }
+  }
+  const rollbackDirectCharge = async () => {
+    if (!chargedFromBalance) return;
+    if (insertedCreditId) {
+      await sb().from('publication_credits').delete().eq('id', insertedCreditId).is('consumed_at', null);
+    }
+    await creditWallet(req.user!.id, PUBLICATION_PRICE_RUB * 100, 'refund', `Возврат: публикация ${slug}.fracs.pro`, `pub-direct-ref:${pubOrderId}`, slug).catch(() => {});
+  };
   const result = await sb().rpc('fracs_publish_site_30d',{p_user_id:req.user!.id,p_slug:slug,p_html:index.content.toString('utf8'),p_files:files});
   if (result.error) {
+    await rollbackDirectCharge();
     console.error('[publication] publish RPC failed', { code: result.error.code, message: result.error.message, details: result.error.details, hint: result.error.hint });
     const rpcMessage = String(result.error.message || '');
     if (/invalid slug/i.test(rpcMessage)) return void res.status(400).json({error:'invalid_slug',message:'Введите корректное имя сайта.'});
@@ -167,30 +204,70 @@ api.post('/publication/sites', requireAuth, h(async (req, res) => {
     return void res.status(503).json({error:'publication_unavailable',message:'Не удалось завершить публикацию. Попробуйте ещё раз.'});
   }
   const data = result.data;
-  if (data?.status === 'payment_required') return void res.status(402).json({error:'payment_required',message:'Для публикации нужна оплата или активный Ultra.'});
-  if (data?.status === 'slug_taken') return void res.status(409).json({error:'slug_taken',message:'Этот адрес уже занят. Выберите другое имя.'});
-  if (data?.status !== 'published' || typeof data?.expires_at !== 'string') throw new Error('invalid publication result');
-  res.json({ok:true, slug, url:`https://${slug}.fracs.pro/`, expiresAt:data.expires_at, files:collected.report.files});
+  if (data?.status === 'payment_required') { await rollbackDirectCharge(); return void res.status(402).json({error:'payment_required',message:'Недостаточно средств на основном балансе.'}); }
+  if (data?.status === 'slug_taken') { await rollbackDirectCharge(); return void res.status(409).json({error:'slug_taken',message:'Этот адрес уже занят. Выберите другое имя.'}); }
+  if (data?.status !== 'published' || typeof data?.expires_at !== 'string') { await rollbackDirectCharge(); throw new Error('invalid publication result'); }
+  if (chargedFromBalance && pubOrderId) {
+    await awardReferralCommission(req.user!.id, PUBLICATION_PRICE_RUB * 100, `Публикация сайта ${slug}.fracs.pro`, `pub:${pubOrderId}`).catch((e) => console.error('[ref] pub-direct:', e));
+  }
+  res.json({ok:true, slug, url:`https://${slug}.fracs.pro/`, expiresAt:data.expires_at, files:collected.report.files, chargedFromBalance});
+}));
+
+api.post('/publication/renew', requireAuth, requireNewFeatures, h(async (req, res) => {
+  if (!publicationEnabled() || !useSupabase) return void res.status(503).json({ error: 'unavailable', message: 'Продление временно недоступно.' });
+  const slug = typeof req.body?.slug === 'string' ? req.body.slug.trim().toLowerCase() : '';
+  if (!/^[a-z0-9][a-z0-9-]{1,46}[a-z0-9]$/.test(slug)) return void res.status(400).json({ error: 'invalid_slug', message: 'Некорректный адрес сайта.' });
+  if (!(await rateLimit(`pub-renew:${req.user!.id}`, 10, 10 * 60_000))) return void res.status(429).json({ error: 'rate_limited', message: 'Слишком часто. Подождите немного.' });
+  const existing = await sb().from('published_sites').select('slug,expires_at').eq('slug', slug).eq('user_id', req.user!.id).maybeSingle();
+  if (existing.error) throw new Error('publication lookup failed');
+  if (!existing.data) return void res.status(404).json({ error: 'not_found', message: 'Сайт не найден.' });
+  const orderId = newId();
+  const amountKopecks = PUBLICATION_RENEW_PRICE_RUB * 100;
+  const title = `Продление сайта ${slug}.fracs.pro (30 дн.)`;
+  try {
+    await debitWallet(req.user!.id, amountKopecks, 'purchase_publication', title, `pub-renew:${orderId}`, slug);
+  } catch (e: any) {
+    return void res.status(e.status || 402).json({ error: e.code || 'insufficient_balance', message: e.message || 'Недостаточно средств на основном балансе.' });
+  }
+  const baseMs = Math.max(Date.now(), Date.parse(String(existing.data.expires_at || '')) || Date.now());
+  const nextExpires = new Date(baseMs + 30 * 86400_000).toISOString();
+  const upd = await sb().from('published_sites').update({ expires_at: nextExpires }).eq('slug', slug).eq('user_id', req.user!.id);
+  if (upd.error) {
+    await creditWallet(req.user!.id, amountKopecks, 'refund', `Возврат: ${title}`, `pub-renew-ref:${orderId}`, slug).catch(() => {});
+    return void res.status(503).json({ error: 'unavailable', message: 'Не удалось продлить сайт. Средства возвращены на баланс.' });
+  }
+  await awardReferralCommission(req.user!.id, amountKopecks, title, `pub-renew:${orderId}`).catch((e) => console.error('[ref] pub-renew:', e));
+  res.json({ ok: true, slug, expiresAt: nextExpires, wallet: await getWallet(req.user!.id) });
 }));
 
 api.get('/market/account', requireAuth, h(async (req, res) => {
   const showNew = canAccessNewFeatures(req.user);
   const unifiedWallet = showNew ? await getWallet(req.user!.id) : null;
-  if (!marketFinanceReady() || !useSupabase) {
-    if (!showNew) {
-      return void res.json({ enabled: false, balanceKopecks: 0, history: [] });
+  if (showNew && unifiedWallet) {
+    const apiStats = getUnifiedApiStats(unifiedWallet);
+    let legacyMarketBalanceKopecks = 0;
+    if (marketFinanceReady() && useSupabase) {
+      const legacy = await sb().from('market_wallets').select('balance_kopecks').eq('user_id', req.user!.id).maybeSingle();
+      legacyMarketBalanceKopecks = Math.max(0, Number(legacy.data?.balance_kopecks) || 0);
+    } else {
+      const local = await getLocalMarketAccount(req.user!.id);
+      legacyMarketBalanceKopecks = Math.max(0, local.balanceKopecks);
     }
-    const local = await getLocalMarketAccount(req.user!.id);
     return void res.json({
       enabled: true,
-      balanceKopecks: local.balanceKopecks,
-      unifiedBalanceKopecks: unifiedWallet?.balanceKopecks ?? 0,
-      spentTodayKopecks: 0,
-      spentTotalKopecks: 0,
+      unifiedMode: true,
+      balanceKopecks: unifiedWallet.balanceKopecks,
+      unifiedBalanceKopecks: unifiedWallet.balanceKopecks,
+      legacyMarketBalanceKopecks,
+      spentTodayKopecks: apiStats.spentTodayKopecks,
+      spentTotalKopecks: apiStats.spentTotalKopecks,
       reservedPendingKopecks: 0,
-      requestsTotal: 0,
-      history: local.history,
+      requestsTotal: apiStats.requestsTotal,
+      history: apiStats.history,
     });
+  }
+  if (!marketFinanceReady() || !useSupabase) {
+    return void res.json({ enabled: false, balanceKopecks: 0, history: [] });
   }
   const [wallet,ledger,reservations]=await Promise.all([
     sb().from('market_wallets').select('balance_kopecks').eq('user_id',req.user!.id).maybeSingle(),
@@ -230,7 +307,6 @@ api.get('/market/account', requireAuth, h(async (req, res) => {
   res.json({
     enabled:true,
     balanceKopecks:wallet.data?.balance_kopecks||0,
-    ...(showNew && unifiedWallet ? { unifiedBalanceKopecks: unifiedWallet.balanceKopecks } : {}),
     spentTodayKopecks,
     spentTotalKopecks,
     reservedPendingKopecks,
@@ -350,6 +426,7 @@ api.get('/config', h(async (req, res) => {
     ...(showNew ? {
       limitPacks: LIMIT_PACKS,
       publicationPriceRub: PUBLICATION_PRICE_RUB,
+      publicationRenewPriceRub: PUBLICATION_RENEW_PRICE_RUB,
       walletMinTopupRub: WALLET_TOPUP_MIN_RUB,
     } : {}),
     adminUsername: config.adminUsername || undefined,
@@ -476,6 +553,7 @@ api.get('/me', h(async (req, res) => {
       email: u.email,
       tgId: u.tgId,
       createdAt: u.createdAt,
+      avatarUrl: u.tgId != null || u.email ? `/api/me/avatar?v=${encodeURIComponent(u.id.slice(0, 8))}` : null,
     },
     admin,
     newFeaturesEnabled: showNew,
@@ -509,6 +587,103 @@ api.get('/me', h(async (req, res) => {
       unlimited: unlimitedParse,
     },
   });
+}));
+
+// Кэш аватарок (TG / Gravatar) в памяти: не спамим Bot API и не раскрываем токен/email клиенту.
+const AVATAR_MAX_BYTES = 2 * 1024 * 1024;
+const AVATAR_HIT_TTL = 60 * 60_000;
+const AVATAR_MISS_TTL = 10 * 60_000;
+const avatarCache = new Map<string, { at: number; ok: boolean; mime?: string; data?: Buffer }>();
+const ALLOWED_AVATAR_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+
+async function fetchTelegramAvatar(tgId: number): Promise<{ mime: string; data: Buffer } | null> {
+  if (!config.botToken) return null;
+  try {
+    const photos = await tg('getUserProfilePhotos', { user_id: tgId, limit: 1 }, 6_000);
+    const sizes = photos?.ok ? photos.result?.photos?.[0] : null;
+    if (!Array.isArray(sizes) || !sizes.length) return null;
+    const pick = sizes.length >= 2 ? sizes[1] : sizes[0];
+    if (typeof pick?.file_id !== 'string' || !pick.file_id) return null;
+    const fileInfo = await tg('getFile', { file_id: pick.file_id }, 6_000);
+    const filePath = fileInfo?.ok ? String(fileInfo.result?.file_path || '') : '';
+    if (!filePath || filePath.includes('..') || !/^[A-Za-z0-9_./-]+$/.test(filePath)) return null;
+    const imgResp = await fetch(`https://api.telegram.org/file/bot${config.botToken}/${filePath}`, {
+      signal: AbortSignal.timeout(6_000),
+    });
+    if (!imgResp.ok) return null;
+    const rawMime = (imgResp.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    const mime = ALLOWED_AVATAR_MIMES.has(rawMime)
+      ? rawMime
+      : filePath.toLowerCase().endsWith('.png')
+        ? 'image/png'
+        : filePath.toLowerCase().endsWith('.webp')
+          ? 'image/webp'
+          : 'image/jpeg';
+    const len = Number(imgResp.headers.get('content-length') || 0);
+    if (len > AVATAR_MAX_BYTES) return null;
+    const buf = Buffer.from(await imgResp.arrayBuffer());
+    if (!buf.length || buf.length > AVATAR_MAX_BYTES) return null;
+    return { mime, data: buf };
+  } catch {
+    return null;
+  }
+}
+
+async function fetchEmailAvatar(email: string): Promise<{ mime: string; data: Buffer } | null> {
+  const normalized = email.trim().toLowerCase();
+  if (!normalized || !normalized.includes('@')) return null;
+  try {
+    const hash = crypto.createHash('sha256').update(normalized).digest('hex');
+    const resp = await fetch(`https://www.gravatar.com/avatar/${hash}?s=160&d=404`, {
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (!resp.ok) return null;
+    const mime = (resp.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    if (!ALLOWED_AVATAR_MIMES.has(mime)) return null;
+    const buf = Buffer.from(await resp.arrayBuffer());
+    if (!buf.length || buf.length > AVATAR_MAX_BYTES) return null;
+    return { mime, data: buf };
+  } catch {
+    return null;
+  }
+}
+
+api.get('/me/avatar', requireAuth, h(async (req, res) => {
+  const u = req.user!;
+  const key = u.id;
+  const cached = avatarCache.get(key);
+  const now = Date.now();
+  if (cached && now - cached.at < (cached.ok ? AVATAR_HIT_TTL : AVATAR_MISS_TTL)) {
+    if (!cached.ok || !cached.data || !cached.mime) return void res.sendStatus(404);
+    res.set({
+      'Content-Type': cached.mime,
+      'Cache-Control': 'private, max-age=3600',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    return void res.send(cached.data);
+  }
+  let found: { mime: string; data: Buffer } | null = null;
+  if (u.tgId != null) {
+    found = await fetchTelegramAvatar(u.tgId);
+  }
+  if (!found && u.email) {
+    found = await fetchEmailAvatar(u.email);
+  }
+  if (avatarCache.size > 500) {
+    const oldestKey = avatarCache.keys().next().value;
+    if (oldestKey) avatarCache.delete(oldestKey);
+  }
+  if (!found) {
+    avatarCache.set(key, { at: now, ok: false });
+    return void res.sendStatus(404);
+  }
+  avatarCache.set(key, { at: now, ok: true, mime: found.mime, data: found.data });
+  res.set({
+    'Content-Type': found.mime,
+    'Cache-Control': 'private, max-age=3600',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  res.send(found.data);
 }));
 
 /* ── Команда и реферальное приглашение (тариф Business, до 3 участников) ── */

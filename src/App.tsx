@@ -448,7 +448,15 @@ function planRows(plans: Plan[], i: number): { text: string; on: boolean }[] {
   return rows;
 }
 
-function Pricing({ rail = false }: { rail?: boolean }) {
+function Pricing({
+  rail = false,
+  bizSlotRef,
+  bizInnerRef,
+}: {
+  rail?: boolean;
+  bizSlotRef?: { current: HTMLDivElement | null };
+  bizInnerRef?: { current: HTMLDivElement | null };
+}) {
   const [plans, setPlans] = useState<Plan[]>([]);
   const [state, setState] = useState<'loading' | 'ok' | 'error'>('loading');
   useEffect(() => {
@@ -471,8 +479,8 @@ function Pricing({ rail = false }: { rail?: boolean }) {
           </div>
           <p className="max-w-[26rem] text-[15px] leading-relaxed text-[#8a8a8a]">Цены и состав — те же, что в личном кабинете.</p>
         </div>
-        <div className="flex flex-col gap-4 lg:gap-5">
-        <div className="order-1 lg:order-2 grid grid-cols-1 gap-4 lg:gap-5 md:grid-cols-3 items-stretch">
+        <div className="flex flex-col">
+        <div className="order-1 lg:order-2 relative z-10 grid grid-cols-1 gap-4 lg:gap-5 md:grid-cols-3 items-stretch">
           {topPlans.map((p, i) => {
             const hot = p.id === 'pro';
             const sub = PLAN_SUB[p.id] ?? p.badge ?? '';
@@ -506,38 +514,52 @@ function Pricing({ rail = false }: { rail?: boolean }) {
         </div>
 
         {bottomPlans.length > 0 && (
-          <div className="order-2 lg:order-1 space-y-4">
-            {bottomPlans.map((p, idx) => {
-              const i = 3 + idx;
-              const sub = PLAN_SUB[p.id] ?? p.badge ?? '';
-              return (
-                <article
-                  key={p.id}
-                  className="fx-card-hot relative min-w-0 rounded-[28px] lg:rounded-[32px] p-5 grid grid-cols-1 md:grid-cols-[1fr_1fr] lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.25fr)_auto] gap-4 lg:gap-8 md:items-center"
-                >
-                  <div>
-                    <span className="inline-block mb-1.5 rounded-full bg-[#F26522]/15 px-3 py-1 text-[12px] text-[#F26522]">Новый</span>
-                    <h3 className="font-heading font-medium text-white">{p.title}</h3>
-                    {sub && <p className="mt-0.5 text-[13px] text-[#8a8a8a]">{sub}</p>}
-                  </div>
-                  <ul className="space-y-1.5 text-[14.5px] leading-snug">
-                    {planRows(plans, i).map((r) => (
-                      <li key={r.text} className={`flex items-start gap-2.5 ${r.on ? 'text-[#e6e6e6]' : 'text-[#5f5f5f]'}`}>
-                        {r.on ? <Check className="w-4 h-4 mt-0.5 shrink-0 text-[#F26522]" aria-hidden="true" /> : <Minus className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />}
-                        <span>{r.text}</span>
-                      </li>
-                    ))}
-                  </ul>
-                  <div className="flex flex-wrap items-center justify-between gap-5 md:col-span-2 lg:col-span-1 lg:flex-nowrap lg:justify-end">
-                    <p className="fx-num font-heading font-normal text-white tabular-nums whitespace-nowrap">
-                      {p.priceRub.toLocaleString('ru-RU')} ₽
-                      <span className="ml-2 font-sans text-[15px] text-[#8a8a8a] font-normal">/ {p.days} дн.</span>
-                    </p>
-                    <Cta>Оформить</Cta>
-                  </div>
-                </article>
-              );
-            })}
+          <div
+            ref={bizSlotRef}
+            className={
+              rail
+                ? 'order-2 lg:order-1 relative z-0 overflow-hidden'
+                : 'order-2 lg:order-1 mt-4 lg:mt-0 lg:mb-5'
+            }
+            style={rail ? { height: 0 } : undefined}
+          >
+            <div
+              ref={bizInnerRef}
+              className={rail ? 'pb-4 lg:pb-5 will-change-transform' : 'space-y-4'}
+              style={rail ? { opacity: 0, transform: 'translate3d(0, 100%, 0)' } : undefined}
+            >
+              {bottomPlans.map((p, idx) => {
+                const i = 3 + idx;
+                const sub = PLAN_SUB[p.id] ?? p.badge ?? '';
+                return (
+                  <article
+                    key={p.id}
+                    className="fx-card-hot relative min-w-0 rounded-[28px] lg:rounded-[32px] p-5 grid grid-cols-1 md:grid-cols-[1fr_1fr] lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.25fr)_auto] gap-4 lg:gap-8 md:items-center"
+                  >
+                    <div>
+                      <span className="inline-block mb-1.5 rounded-full bg-[#F26522]/15 px-3 py-1 text-[12px] text-[#F26522]">Новый</span>
+                      <h3 className="font-heading font-medium text-white">{p.title}</h3>
+                      {sub && <p className="mt-0.5 text-[13px] text-[#8a8a8a]">{sub}</p>}
+                    </div>
+                    <ul className="space-y-1.5 text-[14.5px] leading-snug">
+                      {planRows(plans, i).map((r) => (
+                        <li key={r.text} className={`flex items-start gap-2.5 ${r.on ? 'text-[#e6e6e6]' : 'text-[#5f5f5f]'}`}>
+                          {r.on ? <Check className="w-4 h-4 mt-0.5 shrink-0 text-[#F26522]" aria-hidden="true" /> : <Minus className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />}
+                          <span>{r.text}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    <div className="flex flex-wrap items-center justify-between gap-5 md:col-span-2 lg:col-span-1 lg:flex-nowrap lg:justify-end">
+                      <p className="fx-num font-heading font-normal text-white tabular-nums whitespace-nowrap">
+                        {p.priceRub.toLocaleString('ru-RU')} ₽
+                        <span className="ml-2 font-sans text-[15px] text-[#8a8a8a] font-normal">/ {p.days} дн.</span>
+                      </p>
+                      <Cta>Оформить</Cta>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
           </div>
         )}
         </div>
@@ -669,6 +691,8 @@ const RAIL_PANEL = 'w-1/2 shrink-0 h-full overflow-y-auto flex flex-col px-8 xl:
 function PricingEducationRail() {
   const wrapRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
+  const bizSlotRef = useRef<HTMLDivElement>(null);
+  const bizInnerRef = useRef<HTMLDivElement>(null);
   const [rail, setRail] = useState(false);
   const [size, setSize] = useState({ w: 0, h: 0 });
 
@@ -687,40 +711,77 @@ function PricingEducationRail() {
     return () => { window.removeEventListener('resize', evaluate); reduce.removeEventListener('change', evaluate); };
   }, []);
 
-  // Вертикальная прокрутка внутри обёртки → строго горизонтальный сдвиг дорожки.
+  const preTrigger = Math.round(size.h * 0.28);
+  const revealDist = Math.round(size.h * 0.6);
+  const hStart = Math.max(0, revealDist - preTrigger);
+  const totalScroll = hStart + size.w;
+
+  // Фаза 1: при прокрутке к 2/3 блока тарифов карточка Business плавно выезжает из-под Start/PRO/Ultra,
+  // сдвигая заголовок выше без наложения. Фаза 2: строго горизонтальный сдвиг к «Обучению».
   useEffect(() => {
     const wrap = wrapRef.current;
     const track = trackRef.current;
     if (!wrap || !track) return;
-    if (!rail) { track.style.transform = ''; return; }
+    if (!rail) {
+      track.style.transform = '';
+      if (bizSlotRef.current) bizSlotRef.current.style.height = '';
+      if (bizInnerRef.current) {
+        bizInnerRef.current.style.opacity = '';
+        bizInnerRef.current.style.transform = '';
+      }
+      return;
+    }
     let raf = 0;
     const update = () => {
       raf = 0;
-      const total = wrap.offsetHeight - window.innerHeight;
-      const p = total > 0 ? Math.min(1, Math.max(0, -wrap.getBoundingClientRect().top / total)) : 0;
-      const t = Math.min(1, Math.max(0, (p - 0.1) / 0.8));
-      const e = t * t * (3 - 2 * t);
+      const rect = wrap.getBoundingClientRect();
+      const scrolled = Math.max(0, -rect.top);
+
+      // Непрерывный прогресс раскрытия Business от rect.top = preTrigger (0) до rect.top = preTrigger - revealDist (1).
+      const rOffset = Math.max(0, preTrigger - rect.top);
+      const pReveal = Math.min(1, Math.max(0, rOffset / Math.max(1, revealDist)));
+      const re = pReveal * pReveal * (3 - 2 * pReveal);
+
+      const slot = bizSlotRef.current;
+      const inner = bizInnerRef.current;
+      if (slot && inner) {
+        const fullH = inner.offsetHeight;
+        slot.style.height = `${Math.round(fullH * re)}px`;
+        inner.style.opacity = `${re.toFixed(3)}`;
+        inner.style.transform = `translate3d(0, ${((1 - re) * 100).toFixed(2)}%, 0)`;
+        inner.style.pointerEvents = re > 0.6 ? 'auto' : 'none';
+      }
+
+      const hProg = size.w > 0 ? Math.min(1, Math.max(0, (scrolled - hStart) / Math.max(1, totalScroll - hStart))) : 0;
+      const e = hProg * hProg * (3 - 2 * hProg);
       track.style.transform = `translate3d(${-e * 50}%,0,0)`;
     };
     const onScroll = () => { if (!raf) raf = requestAnimationFrame(update); };
     update();
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onScroll);
-    return () => { window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); if (raf) cancelAnimationFrame(raf); };
-  }, [rail, size.w, size.h]);
+    const mo = new MutationObserver(onScroll);
+    mo.observe(wrap, { childList: true, subtree: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+      mo.disconnect();
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [rail, size.w, size.h, preTrigger, revealDist, hStart, totalScroll]);
 
   return (
-    <div ref={wrapRef} className="relative" style={rail ? { height: size.h + size.w } : undefined}>
+    <div ref={wrapRef} className="relative" style={rail ? { height: size.h + totalScroll } : undefined}>
       {rail && (
         <>
           {/* Якоря меню: #pricing — начало рельса, #education — конец горизонтального хода */}
           <div id="pricing" aria-hidden="true" className="absolute left-0 top-0 h-px w-px pointer-events-none" />
-          <div id="education" aria-hidden="true" className="absolute left-0 h-px w-px pointer-events-none" style={{ top: size.w }} />
+          <div id="education" aria-hidden="true" className="absolute left-0 h-px w-px pointer-events-none" style={{ top: totalScroll }} />
         </>
       )}
       <div className={rail ? 'sticky top-0 overflow-hidden' : undefined} style={rail ? { height: size.h } : undefined}>
         <div ref={trackRef} className={rail ? 'flex h-full w-[200%] will-change-transform' : undefined}>
-          <Pricing rail={rail} />
+          <Pricing rail={rail} bizSlotRef={bizSlotRef} bizInnerRef={bizInnerRef} />
           <Education rail={rail} />
         </div>
       </div>

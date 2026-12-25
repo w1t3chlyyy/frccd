@@ -8,13 +8,15 @@ import type { AppConfig } from './types';
 type Model = { id: string; title: string; averageRub: number; lessThan: boolean; vision: boolean };
 type Account = {
   enabled: boolean;
+  unifiedMode?: boolean;
   balanceKopecks: number;
   unifiedBalanceKopecks?: number;
+  legacyMarketBalanceKopecks?: number;
   spentTodayKopecks?: number;
   spentTotalKopecks?: number;
   reservedPendingKopecks?: number;
   requestsTotal?: number;
-  history: { id: string; amountKopecks: number; kind: string; createdAt: string }[];
+  history: { id: string; amountKopecks: number; kind: string; title?: string; createdAt: string }[];
 };
 type PendingTopup = { type: 'manual' } | { type: 'online'; method: 'cryptobot' | 'xrocket' } | null;
 
@@ -30,11 +32,13 @@ export default function Market({
   showBalance = false,
   unifiedBalanceKopecks,
   onBalanceChange,
+  onOpenWallet,
 }: {
   config: AppConfig;
   showBalance?: boolean;
   unifiedBalanceKopecks?: number;
   onBalanceChange?: () => void;
+  onOpenWallet?: () => void;
 }) {
   const [models, setModels] = useState<Model[]>([]);
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -104,29 +108,6 @@ export default function Market({
     setError('');
     setBalanceNotice('');
     setPendingTopup({ type: 'online', method });
-  };
-
-  const payFromUnifiedBalance = async () => {
-    const value = amount.trim();
-    if (!/^\d{1,7}$/.test(value) || !isMarketTopupAmount(Number(value) * 100)) {
-      setError('Укажите целую сумму от 300 до 1 000 000 ₽.');
-      return;
-    }
-    setBusy(true);
-    setError('');
-    setBalanceNotice('');
-    setManual(null);
-    setInvoice('');
-    try {
-      await api.walletPay(`market_topup_${Number(value)}`);
-      setBalanceNotice(`Баланс API пополнен на ${Number(value).toLocaleString('ru-RU')} ₽ с основного баланса.`);
-      await loadAccount();
-      onBalanceChange?.();
-    } catch (e: any) {
-      setError(e.message || 'Не удалось пополнить API с баланса.');
-    } finally {
-      setBusy(false);
-    }
   };
 
   const confirmTopupAction = async () => {
@@ -283,7 +264,7 @@ export default function Market({
           <section className="rounded-xl border border-white/[0.1] bg-black p-5">
             <div className="flex items-center justify-between gap-2">
               <span className="flex items-center gap-2 text-[13px] font-medium text-[#ff6b00]">
-                <Wallet size={15} /> Баланс API
+                <Wallet size={15} /> {showBalance ? 'Основной баланс' : 'Баланс API'}
               </span>
               <button
                 type="button"
@@ -294,11 +275,20 @@ export default function Market({
               </button>
             </div>
             <div className="mt-2.5 text-[34px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-white">
-              {account?.enabled ? `${rub(account.balanceKopecks / 100)} ₽` : '—'}
+              {showBalance
+                ? `${rub((account?.unifiedBalanceKopecks ?? unifiedBalanceKopecks ?? account?.balanceKopecks ?? 0) / 100)} ₽`
+                : account?.enabled ? `${rub(account.balanceKopecks / 100)} ₽` : '—'}
             </div>
             <p className="mt-2.5 text-[12.5px] leading-relaxed text-[#a3a3a3]">
-              Списание идёт автоматически по фактическому числу токенов.
+              {showBalance
+                ? 'Все запросы API списываются напрямую с общего баланса по фактическому числу токенов.'
+                : 'Списание идёт автоматически по фактическому числу токенов.'}
             </p>
+            {showBalance && (account?.legacyMarketBalanceKopecks ?? 0) > 0 && (
+              <p className="mt-2 text-[12px] text-[#8a8a8a] tabular-nums">
+                Архивный баланс API: {rub((account?.legacyMarketBalanceKopecks ?? 0) / 100)} ₽
+              </p>
+            )}
 
             {account?.enabled && (
               <dl className="mt-4 divide-y divide-white/[0.08] border-t border-white/[0.1] text-[13px]">
@@ -323,7 +313,22 @@ export default function Market({
               </dl>
             )}
 
-            {account?.enabled && (
+            {showBalance ? (
+              <div className="mt-4 pt-4 border-t border-white/[0.1] space-y-2">
+                {onOpenWallet && (
+                  <button
+                    type="button"
+                    onClick={onOpenWallet}
+                    className="min-h-10 w-full rounded-lg bg-[#F26522] px-3 text-[13.5px] font-semibold text-white hover:bg-[#ff6b00] cursor-pointer flex items-center justify-center gap-2"
+                  >
+                    <Wallet size={14} /> Пополнить основной баланс
+                  </button>
+                )}
+                <p className="text-[12px] leading-relaxed text-[#8a8a8a]">
+                  Отдельный перевод на API не нужен — используется единый баланс профиля.
+                </p>
+              </div>
+            ) : account?.enabled && (
               <>
                 <div className="my-4 h-px bg-white/[0.1]" />
                 <label className="block text-[13px] font-medium text-white">
@@ -368,26 +373,11 @@ export default function Market({
                   </div>
                 ) : (
                   <div className="mt-4 space-y-2">
-                    {showBalance && (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void payFromUnifiedBalance()}
-                        className="min-h-10 w-full rounded-lg bg-[#F26522] px-3 text-[13.5px] font-semibold text-white hover:bg-[#ff6b00] disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
-                      >
-                        {busy ? <Loader2 size={14} className="animate-spin" /> : <Wallet size={14} />}
-                        С баланса ({rub((account.unifiedBalanceKopecks ?? unifiedBalanceKopecks ?? 0) / 100)} ₽)
-                      </button>
-                    )}
                     <button
                       type="button"
                       disabled={busy}
                       onClick={requestManualTopup}
-                      className={
-                        showBalance
-                          ? 'min-h-10 w-full rounded-lg border border-white/[0.14] px-3 text-[13px] font-medium text-white hover:border-[#ff6b00] disabled:opacity-50 cursor-pointer'
-                          : 'min-h-10 w-full rounded-lg bg-[#F26522] px-3 text-[13.5px] font-semibold text-white hover:bg-[#ff6b00] disabled:opacity-50 cursor-pointer'
-                      }
+                      className="min-h-10 w-full rounded-lg bg-[#F26522] px-3 text-[13.5px] font-semibold text-white hover:bg-[#ff6b00] disabled:opacity-50 cursor-pointer"
                     >
                       Пополнить по реквизитам
                     </button>
@@ -472,7 +462,7 @@ export default function Market({
                       </span>
                       <div className="min-w-0 flex-1">
                         <div className="text-white">
-                          {h.kind === 'usage_debit' ? 'Списание API' : h.kind === 'usage_refund' ? 'Возврат резерва' : 'Пополнение'}
+                          {h.title || (h.kind === 'usage_debit' ? 'Списание API' : h.kind === 'usage_refund' ? 'Возврат резерва' : 'Пополнение')}
                         </div>
                         <div className="mt-0.5 text-[12px] tabular-nums text-[#a3a3a3]">
                           {new Date(h.createdAt).toLocaleString('ru-RU')}
