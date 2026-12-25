@@ -131,7 +131,7 @@ export default function PlansModal({
 
   const requisitesHref = selectedPlan
     ? `https://t.me/${supportUser}?text=${encodeURIComponent(
-        `Здравствуйте! Хочу оплатить подписку Fracs по реквизитам: ${selectedPlan.title} (${selectedPlan.priceRub.toLocaleString('ru-RU')} ₽ / ${selectedPlan.days} дн.).`,
+        `Здравствуйте! Хочу оплатить подписку Fracs по реквизитам: ${selectedPlan.title} (${finalPriceRub.toLocaleString('ru-RU')} ₽ / ${selectedPlan.days} дн.${promoCode ? `, промокод ${promoCode}` : ''}).`,
       )}`
     : `https://t.me/${supportUser}`;
 

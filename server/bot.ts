@@ -9,6 +9,7 @@ import {
   hasPotokAccess, setPotokAccess, getPublicationCredits, grantPublicationCredits, listMarketBalances,
   type User,
 } from './db.ts';
+import { creditWallet, getBonusQuotaToday, getWallet } from './wallet.ts';
 import { onStarsPaid, onOwnerHeartPaid, OWNER_HEART_PAYLOAD, giftEligible, maybeSendGift } from './gifts.ts';
 import { randomToken, safeEqual, sleep } from './util.ts';
 import { handleTaskCallback, handleTaskRejectionText } from './tasks.ts';
@@ -685,6 +686,7 @@ const ADMIN_HELP = `Админ-панель Fracs
 /grant <@username|id> [дней] [тариф] — выдать или продлить подписку (по умолчанию 30 дней, тариф month)
 /grantpaid <@username|id|email> <дней> <тариф> — подтвердить оплату по реквизитам и выдать подписку с подарком
 /giftretry <@username|id> — повторить только отклонённую Telegram отправку подарка
+/grantbalance <@username|id|email> <сумма ₽> — пополнить основной баланс Fracs
 /granttokens <@username|id|email> <токены|packId> — выдать лимиты Fracs AI (напр. 25000, 25k, tokens_25k)
 /grantpub <@username|id|email> [кол-во] — выдать публикации сайта на 30 дней (по умолчанию 1)
 /grantpotok <@username|id|email> [on|off] — выдать или снять доступ к Потоку V2
@@ -724,7 +726,7 @@ const ADMIN_HELP = `Админ-панель Fracs
 Откройте нишу, введите город…`;
 
 const ADMIN_CMDS = [
-  '/admin', '/grant', '/grantpaid', '/giftretry', '/granttokens', '/grantpub', '/grantpotok', '/revoke', '/user', '/users',
+  '/admin', '/grant', '/grantpaid', '/giftretry', '/grantbalance', '/granttokens', '/grantpub', '/grantpotok', '/revoke', '/user', '/users',
   '/plans', '/setprice', '/setdesc', '/settitle', '/setbadge', '/setdays', '/resetplans',
   '/training', '/addlesson', '/setlesson', '/dellesson',
   '/texts', '/rev', '/cancel',
@@ -778,18 +780,23 @@ async function renderUserView(chatId: number, messageId: number, tgId: number) {
     await editMsg(chatId, messageId, 'Пользователь не найден — пусть сначала войдёт в кабинет через бота.', backKb('adm:users'));
     return;
   }
-  const [bal, pubCredits, potok, apiBalances] = await Promise.all([
+  const [bal, pubCredits, potok, apiBalances, wallet, bonusQuota] = await Promise.all([
     aiTokensGet(u.id).catch(() => 0),
     getPublicationCredits(u.id).catch(() => 0),
     hasPotokAccess(u.id).catch(() => false),
     listMarketBalances([u.id]).catch(() => new Map<string, number>()),
+    getWallet(u.id).catch(() => ({ balanceKopecks: 0 })),
+    getBonusQuotaToday(u.id).catch(() => 0),
   ]);
+  const walletRub = (wallet.balanceKopecks / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const apiRub = ((apiBalances.get(u.id) ?? 0) / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const text =
     `👤 ${who(u)}\n` +
     `Подписка: ${isSubscribed(u) ? 'до ' + fmt(u.subscriptionUntil) : 'нет'}${u.planId ? ` (${u.planId})` : ''}\n` +
+    `Основной баланс: ${walletRub} ₽\n` +
+    `Доп. лимит поиска сегодня: +${bonusQuota}\n` +
     `Токены Fracs AI: ${bal.toLocaleString('ru-RU')}\n` +
-    `Баланс API: ${apiRub} ₽\n` +
+    `Баланс API (старый): ${apiRub} ₽\n` +
     `Публикаций: ${pubCredits}\n` +
     `Поток V2: ${potok ? 'открыт' : 'нет'}\n` +
     `Регистрация: ${fmt(u.createdAt)}`;
@@ -1145,17 +1152,39 @@ async function handleAdmin(chatId: number, text: string, messageId: number): Pro
   }
 
   if (cmd === '/user') {
-    const [bal, pubCredits, potok, apiBalances] = await Promise.all([
+    const [bal, pubCredits, potok, apiBalances, wallet, bonusQuota] = await Promise.all([
       aiTokensGet(user.id).catch(() => 0),
       getPublicationCredits(user.id).catch(() => 0),
       hasPotokAccess(user.id).catch(() => false),
       listMarketBalances([user.id]).catch(() => new Map<string, number>()),
+      getWallet(user.id).catch(() => ({ balanceKopecks: 0 })),
+      getBonusQuotaToday(user.id).catch(() => 0),
     ]);
+    const walletRub = (wallet.balanceKopecks / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const apiRub = ((apiBalances.get(user.id) ?? 0) / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     await notify(
       chatId,
-      `${who(user)}\nПодписка: ${isSubscribed(user) ? 'до ' + fmt(user.subscriptionUntil) : 'нет'}\nТокены Fracs AI: ${bal.toLocaleString('ru-RU')}\nБаланс API: ${apiRub} ₽\nПубликаций: ${pubCredits}\nПоток V2: ${potok ? 'открыт' : 'нет'}\nРегистрация: ${fmt(user.createdAt)}`,
+      `${who(user)}\nПодписка: ${isSubscribed(user) ? 'до ' + fmt(user.subscriptionUntil) : 'нет'}\nОсновной баланс: ${walletRub} ₽\nДоп. лимит поиска сегодня: +${bonusQuota}\nТокены Fracs AI: ${bal.toLocaleString('ru-RU')}\nБаланс API (старый): ${apiRub} ₽\nПубликаций: ${pubCredits}\nПоток V2: ${potok ? 'открыт' : 'нет'}\nРегистрация: ${fmt(user.createdAt)}`,
     );
+  } else if (cmd === '/grantbalance') {
+    const rawAmt = (args[1] || '').replace(',', '.').trim();
+    const rub = Number(rawAmt);
+    const kopecks = Math.round(rub * 100);
+    if (!Number.isSafeInteger(kopecks) || kopecks < 100 || kopecks > 100_000_000) {
+      await notify(chatId, 'Формат: /grantbalance <@username|id|email> <сумма ₽ от 1 до 1 000 000>');
+      return true;
+    }
+    const resBal = await creditWallet(user.id, kopecks, 'admin_adjust', 'Пополнение через бота', `bot-bal:${chatId}:${messageId}`);
+    const addStr = (kopecks / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const balStr = (resBal.wallet.balanceKopecks / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    if (!resBal.applied) {
+      await notify(chatId, 'Эта операция пополнения баланса уже была выполнена.');
+    } else {
+      await notify(chatId, `✅ ${who(user)}: основной баланс +${addStr} ₽ (итого: ${balStr} ₽)`);
+      if (user.tgId) {
+        await notify(user.tgId, `✅ Основной баланс Fracs пополнен на ${addStr} ₽ (текущий баланс: ${balStr} ₽).\nКабинет: ${config.appUrl}/app`).catch(() => {});
+      }
+    }
   } else if (cmd === '/giftretry') {
     if (!user.tgId || !(await giftRetryFailed(user.tgId))) { await notify(chatId, 'Нет отклонённой отправки. Статусы sending/uncertain нельзя повторять автоматически — сначала проверьте Telegram.'); return true; }
     const result = await maybeSendGift(user);
@@ -1194,7 +1223,7 @@ async function handleAdmin(chatId: number, text: string, messageId: number): Pro
     const {user:u} = await adminGrantAtomic(`message:${chatId}:${messageId}`,user,days,planId,days === 30 && giftEligible(user));
     if (days === 30) await maybeSendGift(u).catch((e) => console.error('[gifts] admin grant:', e));
     await notify(chatId, `✅ ${who(u)}: подписка до ${fmt(u.subscriptionUntil)}` + (u.planId ? ` (тариф ${u.planId})` : ''));
-    await sendBotText(u.tgId, 'active', { until: fmt(u.subscriptionUntil), url: `${config.appUrl}/app` });
+    await sendBotText(u.tgId, 'active', { until: fmt(u.subscriptionUntil), url: `${config.appUrl}/app` }).catch(() => {});
   } else if (cmd === '/granttokens') {
     const arg = (args[1] || '').trim().toLowerCase();
     const pack = loadTokenPacks().find((p) => p.id.toLowerCase() === arg);
@@ -1220,7 +1249,7 @@ async function handleAdmin(chatId: number, text: string, messageId: number): Pro
     ]).catch(() => {});
     const bal = await aiTokensGet(user.id).catch(() => tokens);
     await notify(chatId, `⚡️ ${who(user)}: +${tokens.toLocaleString('ru-RU')} токенов Fracs AI (баланс: ${bal.toLocaleString('ru-RU')})`);
-    await sendBotText(user.tgId, 'limits_topup', {tokens:tokens.toLocaleString('ru-RU'),balance:bal.toLocaleString('ru-RU'),url:`${config.appUrl}/app`});
+    await sendBotText(user.tgId, 'limits_topup', {tokens:tokens.toLocaleString('ru-RU'),balance:bal.toLocaleString('ru-RU'),url:`${config.appUrl}/app`}).catch(() => {});
   } else if (cmd === '/grantpub') {
     const count = args[1] == null ? 1 : Math.round(Number(args[1]));
     if (!Number.isInteger(count) || count < 1 || count > 50) {

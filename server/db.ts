@@ -1161,19 +1161,27 @@ function saveLocalPlans(plans: Plan[]) {
   }
 }
 
+const mergeMissingPlans = (list: Plan[]): Plan[] => {
+  const out = clonePlans(list);
+  for (const def of PLANS) {
+    if (!out.some((p) => p.id === def.id)) out.push({ ...def });
+  }
+  return out;
+};
+
 export async function getPlans(): Promise<Plan[]> {
   if (useSupabase) {
     try {
       const r = await sb().from('app_settings').select('value').eq('key', 'plans').maybeSingle();
       if (!r.error && Array.isArray(r.data?.value) && r.data.value.length) {
-        memPlans = clonePlans(r.data.value as Plan[]);
+        memPlans = mergeMissingPlans(r.data.value as Plan[]);
         return clonePlans(memPlans);
       }
     } catch {
       /* таблица может быть ещё не создана — используем кэш/дефолт */
     }
   }
-  return loadLocalPlans();
+  return mergeMissingPlans(loadLocalPlans());
 }
 
 export async function savePlans(plans: Plan[]): Promise<void> {

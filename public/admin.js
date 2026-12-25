@@ -232,8 +232,11 @@
     uModalSub.textContent = subParts.join(' · ') || (isEmail ? 'Вход по почте' : 'Telegram-аккаунт');
 
     var aiBal = Number(u.tokenBalance || 0).toLocaleString('ru-RU');
+    var walletBalRub = (Number(u.walletBalanceKopecks || 0) / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    var bonusQuota = Number(u.bonusQuotaToday || 0);
     var apiBalRub = (Number(u.marketBalanceKopecks || 0) / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     var pubBal = Number(u.publicationCredits || 0);
+    var sites = Array.isArray(u.publishedSites) ? u.publishedSites : [];
     var planButtons = PLANS.length
       ? PLANS.map(function (p) {
           return '<button class="btn primary sm" data-mact="g" data-plan="' + esc(p.id) + '" data-days="' + esc(p.days || 30) + '">' + esc(p.title) + '</button>';
@@ -247,18 +250,43 @@
       return '<option value="' + esc(p.tokens) + '" data-pack="' + esc(p.id) + '">' + esc(p.title) + ' (' + Number(p.tokens).toLocaleString('ru-RU') + ' ток.)</option>';
     }).join('');
 
+    var sitesHtml = sites.length
+      ? sites.map(function (s) {
+          return '<div class="act-inline" style="margin-top:8px;align-items:center">' +
+            '<span style="flex:1 1 auto;font-size:13px">' + esc(s.slug) + '.fracs.pro · до ' + fmt(s.expiresAt) + '</span>' +
+            '<button class="btn sm" data-mact="pub-renew" data-slug="' + esc(s.slug) + '">+30 дн.</button>' +
+            '</div>';
+        }).join('')
+      : '';
+
     uModalBody.innerHTML =
       '<div class="info-list">' +
       (u.username ? '<div class="info-row"><span class="info-k">Username</span><span class="info-v">@' + esc(u.username) + '</span></div>' : '') +
       (u.email ? '<div class="info-row"><span class="info-k">Эл. почта</span><span class="info-v">' + esc(u.email) + '</span></div>' : '') +
       (!isEmail ? '<div class="info-row"><span class="info-k">Telegram ID</span><span class="info-v">' + esc(u.tgId) + '</span></div>' : '') +
+      '<div class="info-row"><span class="info-k">Основной баланс</span><span class="info-v accent">' + esc(walletBalRub) + ' ₽</span></div>' +
       '<div class="info-row"><span class="info-k">Подписка</span><span class="info-v' + (on ? ' accent' : '') + '">' +
         (on ? 'до ' + fmt(u.subscriptionUntil) + (u.planId ? ' · ' + esc(u.planId) : '') : 'нет подписки') +
       '</span></div>' +
+      '<div class="info-row"><span class="info-k">Доп. лимит сегодня</span><span class="info-v">' + (bonusQuota > 0 ? '+' + esc(bonusQuota) + ' запр.' : '0') + '</span></div>' +
       '<div class="info-row"><span class="info-k">Лимиты Fracs AI</span><span class="info-v">' + esc(aiBal) + ' ток.</span></div>' +
-      '<div class="info-row"><span class="info-k">Баланс API</span><span class="info-v">' + esc(apiBalRub) + ' ₽</span></div>' +
-      '<div class="info-row"><span class="info-k">Публикации сайтов</span><span class="info-v">' + esc(pubBal) + '</span></div>' +
+      '<div class="info-row"><span class="info-k">Баланс API (старый)</span><span class="info-v">' + esc(apiBalRub) + ' ₽</span></div>' +
+      '<div class="info-row"><span class="info-k">Публикации сайтов</span><span class="info-v">' + esc(pubBal) + (sites.length ? ' (сайтов: ' + sites.length + ')' : '') + '</span></div>' +
       '<div class="info-row"><span class="info-k">Поток V2</span><span class="info-v' + (u.potokAccess ? ' accent' : '') + '">' + (u.potokAccess ? 'доступ открыт' : 'нет доступа') + '</span></div>' +
+      '</div>' +
+
+      '<div class="act-sec">' +
+      '<h4>Основной баланс Fracs (₽)</h4>' +
+      '<div class="act-grid">' +
+      '<button class="btn sm" data-mact="wal-quick" data-rub="500">+500 ₽</button>' +
+      '<button class="btn sm" data-mact="wal-quick" data-rub="1000">+1 000 ₽</button>' +
+      '<button class="btn sm" data-mact="wal-quick" data-rub="3000">+3 000 ₽</button>' +
+      '</div>' +
+      '<div class="act-inline">' +
+      '<input id="um-wal-amount" type="text" inputmode="decimal" placeholder="Сумма, ₽">' +
+      '<button class="btn primary sm" data-mact="wal-credit">+ Начислить</button>' +
+      '<button class="btn danger sm" data-mact="wal-debit">− Списать</button>' +
+      '</div>' +
       '</div>' +
 
       '<div class="act-sec">' +
@@ -268,6 +296,19 @@
       '<span style="font-size:13px;color:var(--muted)">дн. при выдаче</span>' +
       '</div>' +
       '<div class="act-grid">' + planButtons + '<button class="btn danger sm" data-mact="r">Снять</button></div>' +
+      '</div>' +
+
+      '<div class="act-sec">' +
+      '<h4>Доп. запросы поиска (сегодня)</h4>' +
+      '<div class="act-grid">' +
+      '<button class="btn sm" data-mact="glim" data-extra="20">+20</button>' +
+      '<button class="btn sm" data-mact="glim" data-extra="50">+50</button>' +
+      '<button class="btn sm" data-mact="glim" data-extra="100">+100</button>' +
+      '</div>' +
+      '<div class="act-inline">' +
+      '<input id="um-lim-extra" type="number" inputmode="numeric" min="1" max="1000" placeholder="Своё число запросов">' +
+      '<button class="btn primary sm" data-mact="glim-custom">Выдать</button>' +
+      '</div>' +
       '</div>' +
 
       '<div class="act-sec">' +
@@ -290,10 +331,11 @@
       '<input id="um-pub-count" type="number" inputmode="numeric" value="1" min="1" max="50" style="max-width:96px" aria-label="Количество публикаций">' +
       '<button class="btn primary sm" data-mact="gpub-custom">Выдать</button>' +
       '</div>' +
+      sitesHtml +
       '</div>' +
 
       '<div class="act-sec">' +
-      '<h4>Баланс API (₽)</h4>' +
+      '<h4>Баланс API (старый, ₽)</h4>' +
       '<div class="act-inline" style="margin-top:0">' +
       '<input id="um-api-amount" type="text" inputmode="decimal" placeholder="Сумма, ₽">' +
       '<button class="btn primary sm" data-mact="api-credit">Начислить</button>' +
@@ -408,24 +450,143 @@
           USERS[idx].marketBalanceKopecks = dc.balanceKopecks;
           renderUsers(); renderUserModal(USERS[idx]);
           toast('Баланс API: ' + (dc.balanceKopecks / 100).toLocaleString('ru-RU') + ' ₽');
+        } else if (act === 'wal-quick' || act === 'wal-credit' || act === 'wal-debit') {
+          var sign = act === 'wal-debit' ? -1 : 1;
+          var kopecks = 0;
+          if (act === 'wal-quick') {
+            kopecks = Math.round(Number(b.dataset.rub || 0) * 100);
+          } else {
+            var rawW = ((document.getElementById('um-wal-amount') || {}).value || '').trim();
+            var matchW = rawW.match(/^(\d{1,7})(?:[.,](\d{1,2}))?$/);
+            if (!matchW) { toast('Введите сумму в рублях', true); return; }
+            kopecks = Number(matchW[1]) * 100 + Number((matchW[2] || '').padEnd(2, '0'));
+          }
+          if (!Number.isSafeInteger(kopecks) || kopecks < 100 || kopecks > 100000000) { toast('Сумма: от 1 до 1 000 000 ₽', true); return; }
+          var signedKopecks = kopecks * sign;
+          var verb = sign > 0 ? 'Начислить ' : 'Списать ';
+          if (!confirm(verb + (kopecks / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2 }) + ' ₽ с основного баланса?\n\n' + primaryIdent(USERS[idx]))) return;
+          var walOp = operationId('wal-adj', { id: uid, amountKopecks: signedKopecks });
+          var dw = await api('/wallet/adjust', { id: uid, amountKopecks: signedKopecks, requestId: walOp.id });
+          operationDone(walOp);
+          USERS[idx].walletBalanceKopecks = dw.balanceKopecks;
+          renderUsers(); renderUserModal(USERS[idx]);
+          toast('Основной баланс: ' + (dw.balanceKopecks / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2 }) + ' ₽');
+        } else if (act === 'glim' || act === 'glim-custom') {
+          var extraL = act === 'glim'
+            ? Number(b.dataset.extra || 0)
+            : Math.floor(Number((document.getElementById('um-lim-extra') || {}).value || 0));
+          if (!(extraL >= 1 && extraL <= 1000)) { toast('Запросов: 1–1000', true); return; }
+          var limBody = { id: uid, extraSearches: extraL };
+          var limOp = operationId('lim', limBody); limBody.requestId = limOp.id;
+          var dl = await api('/limits/grant', limBody); operationDone(limOp);
+          USERS[idx].bonusQuotaToday = dl.bonusQuotaToday;
+          renderUsers(); renderUserModal(USERS[idx]);
+          toast(dl.alreadyProcessed ? 'Лимит уже выдан' : 'Выдано +' + Number(dl.granted || extraL) + ' доп. запросов сегодня');
+        } else if (act === 'pub-renew') {
+          var slug = (b.dataset.slug || '').trim();
+          if (!slug) return;
+          if (!confirm('Продлить сайт ' + slug + '.fracs.pro на 30 дней?')) return;
+          var renBody = { slug: slug, days: 30 };
+          var renOp = operationId('pub-renew', renBody); renBody.requestId = renOp.id;
+          var dr = await api('/publication/renew', renBody); operationDone(renOp);
+          var listS = Array.isArray(USERS[idx].publishedSites) ? USERS[idx].publishedSites : [];
+          var sIdx = listS.findIndex(function (x) { return x.slug === slug; });
+          if (sIdx >= 0 && dr.expiresAt) listS[sIdx].expiresAt = dr.expiresAt;
+          renderUsers(); renderUserModal(USERS[idx]);
+          toast('Сайт ' + slug + '.fracs.pro продлён до ' + fmt(dr.expiresAt));
         }
       } catch (err) { toast(err.message, true); }
       finally { b.disabled = false; }
     });
   }
 
-  // Выдача по Telegram ID или email (форма)
+  function parseRubToKopecks(raw) {
+    var m = String(raw || '').trim().match(/^(\d{1,7})(?:[.,](\d{1,2}))?$/);
+    if (!m) return 0;
+    var k = Number(m[1]) * 100 + Number((m[2] || '').padEnd(2, '0'));
+    return Number.isSafeInteger(k) && k >= 100 && k <= 100000000 ? k : 0;
+  }
+
+  function whoBody(who, extra) {
+    var clean = String(who || '').trim();
+    if (!clean) return null;
+    var out = Object.assign({}, extra || {});
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(clean.toLowerCase())) out.email = clean.toLowerCase();
+    else if (/^\d+$/.test(clean) && Number(clean) > 0) out.tgId = Number(clean);
+    else out.identifier = clean;
+    return out;
+  }
+
+  // Ручной баланс (по @username / ID / email)
+  async function adjustManualWallet(sign, button) {
+    var who = (document.getElementById('wal-who').value || '').trim();
+    var kopecks = parseRubToKopecks(document.getElementById('wal-amount').value);
+    var body = whoBody(who, {});
+    if (!body) { toast('Укажите @username, Telegram ID или email', true); return; }
+    if (!kopecks) { toast('Введите сумму от 1 до 1 000 000 ₽', true); return; }
+    body.amountKopecks = kopecks * sign;
+    var verb = sign > 0 ? 'Начислить ' : 'Списать ';
+    if (!confirm(verb + (kopecks / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2 }) + ' ₽ (' + who + ')?')) return;
+    button.disabled = true;
+    try {
+      var op = operationId('wal-adj', body); body.requestId = op.id;
+      var dw = await api('/wallet/adjust', body); operationDone(op);
+      toast('Основной баланс: ' + (dw.balanceKopecks / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2 }) + ' ₽');
+      await loadUsers((document.getElementById('u-search').value || '').trim()).catch(function () {});
+    } catch (err) { toast(err.message, true); }
+    finally { button.disabled = false; }
+  }
+  var walCreditBtn = document.getElementById('wal-credit');
+  var walDebitBtn = document.getElementById('wal-debit');
+  if (walCreditBtn) walCreditBtn.addEventListener('click', function () { adjustManualWallet(1, this); });
+  if (walDebitBtn) walDebitBtn.addEventListener('click', function () { adjustManualWallet(-1, this); });
+
+  // Ручная выдача доп. лимитов поиска сегодня
+  var limGoBtn = document.getElementById('lim-go');
+  if (limGoBtn) limGoBtn.addEventListener('click', async function () {
+    var who = (document.getElementById('lim-who').value || '').trim();
+    var extra = Math.floor(Number((document.getElementById('lim-extra').value) || 0));
+    var body = whoBody(who, { extraSearches: extra });
+    if (!body) { toast('Укажите @username, Telegram ID или email', true); return; }
+    if (!(extra >= 1 && extra <= 1000)) { toast('Запросов: 1–1000', true); return; }
+    var b = this; b.disabled = true;
+    try {
+      var op = operationId('lim', body); body.requestId = op.id;
+      var dl = await api('/limits/grant', body); operationDone(op);
+      toast(dl.alreadyProcessed ? 'Лимит уже выдан' : 'Выдано +' + Number(dl.granted || extra) + ' запросов (сегодня: +' + Number(dl.bonusQuotaToday || extra) + ')');
+      await loadUsers((document.getElementById('u-search').value || '').trim()).catch(function () {});
+    } catch (err) { toast(err.message, true); }
+    finally { b.disabled = false; }
+  });
+
+  // Ручное продление опубликованного сайта
+  var pubRenBtn = document.getElementById('pub-ren-go');
+  if (pubRenBtn) pubRenBtn.addEventListener('click', async function () {
+    var slug = (document.getElementById('pub-ren-slug').value || '').trim().toLowerCase().replace(/\.fracs\.pro.*$/, '');
+    var days = Math.floor(Number((document.getElementById('pub-ren-days').value) || 30));
+    if (!/^[a-z0-9][a-z0-9-]{1,46}[a-z0-9]$/.test(slug)) { toast('Введите корректный поддомен (slug)', true); return; }
+    if (!(days >= 1 && days <= 365)) { toast('Дней: 1–365', true); return; }
+    var b = this; b.disabled = true;
+    try {
+      var body = { slug: slug, days: days };
+      var op = operationId('pub-renew', body); body.requestId = op.id;
+      var dr = await api('/publication/renew', body); operationDone(op);
+      toast('Сайт ' + slug + '.fracs.pro продлён до ' + fmt(dr.expiresAt));
+      await loadUsers((document.getElementById('u-search').value || '').trim()).catch(function () {});
+    } catch (err) { toast(err.message, true); }
+    finally { b.disabled = false; }
+  });
+
+  // Выдача подписки по @username, Telegram ID или email (форма)
   document.getElementById('g-go').addEventListener('click', async function () {
     var who = (document.getElementById('g-who').value || '').trim();
     var days = Number(document.getElementById('g-days').value);
     var planId = document.getElementById('g-plan').value;
-    var isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(who.toLowerCase());
-    var isTg = /^\d+$/.test(who) && Number(who) > 0;
-    if (!isEmail && !isTg) { toast('Введите числовой Telegram ID или адрес эл. почты', true); return; }
+    var body = whoBody(who, { days: days, planId: planId });
+    if (!body) { toast('Введите @username, Telegram ID или эл. почту', true); return; }
     if (!(days > 0 && days <= 3650)) { toast('Дней: 1–3650', true); return; }
     var b = this; b.disabled = true;
     try {
-      var body = isEmail ? { email: who.toLowerCase(), days: days, planId: planId } : { tgId: Number(who), days: days, planId: planId };
       var grantOp = operationId('grant', body); body.requestId = grantOp.id;
       var data = await api('/grant', body); operationDone(grantOp);
       var idx = USERS.findIndex(function (u) { return u.id === data.user.id; });
@@ -438,16 +599,86 @@
 
   async function courseByIdentifier(enabled, button) {
     var who = (document.getElementById('course-who').value || '').trim();
-    var isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(who.toLowerCase());
-    var isTg = /^\d+$/.test(who) && Number(who) > 0;
-    if (!isEmail && !isTg) { toast('Введите Telegram ID или адрес эл. почты', true); return; }
+    var body = whoBody(who, { enabled: enabled });
+    if (!body) { toast('Введите @username, Telegram ID или эл. почту', true); return; }
     if (!enabled && !confirm('Снять доступ к Потоку V2?')) return;
     button.disabled = true;
-    try { var body = isEmail ? {email:who.toLowerCase(), enabled:enabled} : {tgId:Number(who), enabled:enabled}; await api('/potok/access',body); await loadUsers(); toast(enabled ? 'Доступ к Потоку V2 выдан' : 'Доступ к Потоку V2 снят'); }
-    catch (err) { toast(err.message, true); } finally { button.disabled=false; }
+    try { await api('/potok/access', body); await loadUsers(); toast(enabled ? 'Доступ к Потоку V2 выдан' : 'Доступ к Потоку V2 снят'); }
+    catch (err) { toast(err.message, true); } finally { button.disabled = false; }
   }
-  document.getElementById('course-grant').addEventListener('click',function(){courseByIdentifier(true,this);});
-  document.getElementById('course-revoke').addEventListener('click',function(){courseByIdentifier(false,this);});
+  document.getElementById('course-grant').addEventListener('click', function () { courseByIdentifier(true, this); });
+  document.getElementById('course-revoke').addEventListener('click', function () { courseByIdentifier(false, this); });
+
+  /* ── Единая очередь заявок по реквизитам ── */
+  var reqPendingMeta = document.getElementById('req-pending-meta');
+  var reqListBox = document.getElementById('requisites-list');
+  var reqLoadBtn = document.getElementById('req-load');
+  var reqDrawer = document.getElementById('d-requisites-pending');
+  var REQ_KIND_LABEL = {
+    wallet_topup: 'Баланс Fracs',
+    subscription: 'Подписка',
+    tokens: 'Токены AI',
+    publication: 'Публикация',
+    publication_renew: 'Продление сайта',
+    limits: 'Доп. лимит',
+  };
+  async function loadRequisites(silent) {
+    if (!reqListBox) return;
+    try {
+      var data = await api('/requisites');
+      var list = data.requests || [];
+      if (reqPendingMeta) {
+        reqPendingMeta.textContent = list.length > 0 ? 'Ожидают: ' + list.length : 'Пусто';
+        reqPendingMeta.classList.toggle('hot', list.length > 0);
+      }
+      if (list.length > 0 && reqDrawer && silent) reqDrawer.open = true;
+      reqListBox.innerHTML = list.map(function (r) {
+        var u = r.user || {};
+        var label = (u.firstName || 'Пользователь') + (u.username ? ' · @' + u.username : '') + (u.tgId ? ' · ID ' + u.tgId : '') + (u.email ? ' · ' + u.email : '');
+        var kindLabel = REQ_KIND_LABEL[r.kind] || r.kind;
+        var dt = r.createdAt ? new Date(r.createdAt).toLocaleString('ru-RU') : '';
+        return '<div class="row" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);align-items:center">' +
+          '<span><strong>' + esc(kindLabel) + ': ' + esc(r.title) + '</strong> (' + Number(r.amountRub || 0).toLocaleString('ru-RU') + ' ₽)<br>' +
+          esc(label) + (dt ? ' · ' + esc(dt) : '') + '<br>Код заявки: ' + esc(r.id) + '</span>' +
+          '<div style="display:flex;gap:6px;flex:0 0 auto">' +
+          '<button class="btn primary sm req-approve" data-id="' + esc(r.id) + '" data-label="' + esc(label) + '" data-title="' + esc(r.title) + '" data-amount="' + esc(r.amountRub) + '">Выдать</button>' +
+          '<button class="btn danger sm req-decline" data-id="' + esc(r.id) + '" data-label="' + esc(label) + '" data-title="' + esc(r.title) + '" data-amount="' + esc(r.amountRub) + '">Отклонить</button>' +
+          '</div></div>';
+      }).join('') || 'Пока нет переходов по кнопке «Реквизиты» — все услуги и баланс можно выдать вручную в карточке пользователя или в блоке ниже.';
+    } catch (err) {
+      if (reqPendingMeta) { reqPendingMeta.textContent = 'Ошибка'; reqPendingMeta.classList.remove('hot'); }
+      if (!silent) toast(err.message, true);
+    }
+  }
+  if (reqLoadBtn && reqListBox) {
+    reqLoadBtn.addEventListener('click', async function () {
+      var b = this; b.disabled = true;
+      try { await loadRequisites(false); } finally { b.disabled = false; }
+    });
+    reqListBox.addEventListener('click', async function (e) {
+      var approve = e.target.closest('.req-approve');
+      if (approve) {
+        if (!confirm('Подтвердить оплату и выдать?\n\n' + approve.dataset.title + ' (' + approve.dataset.amount + ' ₽)\n' + approve.dataset.label + '\nКод: ' + approve.dataset.id)) return;
+        approve.disabled = true;
+        try {
+          var res = await api('/requisites/approve', { requestId: approve.dataset.id });
+          toast(res.alreadyProcessed ? 'Заявка уже обработана' : 'Оплата подтверждена и выдана');
+          await Promise.all([loadRequisites(true), loadUsers((document.getElementById('u-search').value || '').trim())]);
+        } catch (err) { toast(err.message, true); approve.disabled = false; }
+        return;
+      }
+      var decline = e.target.closest('.req-decline');
+      if (decline) {
+        if (!confirm('Отклонить заявку по реквизитам?\n\n' + decline.dataset.title + ' (' + decline.dataset.amount + ' ₽)\n' + decline.dataset.label)) return;
+        decline.disabled = true;
+        try {
+          var resD = await api('/requisites/decline', { requestId: decline.dataset.id });
+          toast(resD.declined ? 'Заявка отклонена' : 'Заявка уже обработана');
+          await loadRequisites(true);
+        } catch (err) { toast(err.message, true); decline.disabled = false; }
+      }
+    });
+  }
 
   var marketPendingMeta = document.getElementById('market-pending-meta');
   var marketPendingReviewsCount = 0;
@@ -575,7 +806,7 @@
     } catch (err) { toast(err.message, true); } finally { button.disabled = false; }
   });
 
-  // Выдача токенов Fracs AI по Telegram ID или email (после оплаты по реквизитам)
+  // Выдача токенов Fracs AI (после оплаты по реквизитам)
   var tkPackEl = document.getElementById('tk-pack');
   var tkAmtEl = document.getElementById('tk-amount');
   if (tkPackEl && tkAmtEl) {
@@ -592,13 +823,11 @@
       var who = (document.getElementById('tk-who').value || '').trim();
       var amount = Math.floor(Number((tkAmtEl && tkAmtEl.value) || 0));
       var packVal = tkPackEl ? tkPackEl.value : 'custom';
-      var isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(who.toLowerCase());
-      var isTg = /^\d+$/.test(who) && Number(who) > 0;
-      if (!isEmail && !isTg) { toast('Введите числовой Telegram ID или адрес эл. почты', true); return; }
+      var body = whoBody(who, {});
+      if (!body) { toast('Введите @username, Telegram ID или эл. почту', true); return; }
       if (!(amount >= 1 && amount <= 50000000)) { toast('Токенов: 1–50 000 000', true); return; }
       var b = this; b.disabled = true;
       try {
-        var body = isEmail ? { email: who.toLowerCase() } : { tgId: Number(who) };
         var selPack = TOKEN_PACKS.find(function (x) { return x.id === packVal; });
         if (selPack && selPack.tokens === amount) body.packId = selPack.id;
         else body.tokens = amount;
@@ -613,19 +842,17 @@
     });
   }
 
-  // Выдача публикаций сайтов на 30 дней по Telegram ID или email (после оплаты по реквизитам)
+  // Выдача публикаций сайтов на 30 дней (после оплаты по реквизитам)
   var pubGoEl = document.getElementById('pub-go');
   if (pubGoEl) {
     pubGoEl.addEventListener('click', async function () {
       var who = (document.getElementById('pub-who').value || '').trim();
       var count = Math.floor(Number((document.getElementById('pub-count').value) || 0));
-      var isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(who.toLowerCase());
-      var isTg = /^\d+$/.test(who) && Number(who) > 0;
-      if (!isEmail && !isTg) { toast('Введите числовой Telegram ID или адрес эл. почты', true); return; }
+      var body = whoBody(who, { count: count });
+      if (!body) { toast('Введите @username, Telegram ID или эл. почту', true); return; }
       if (!(count >= 1 && count <= 50)) { toast('Количество публикаций: 1–50', true); return; }
       var b = this; b.disabled = true;
       try {
-        var body = isEmail ? { email: who.toLowerCase(), count: count } : { tgId: Number(who), count: count };
         var pubOp = operationId('pub', body); body.requestId = pubOp.id;
         var data = await api('/publication/grant', body); operationDone(pubOp);
         var idx = USERS.findIndex(function (u) { return u.id === data.user.id; });
@@ -1101,6 +1328,7 @@
     var results = await Promise.allSettled([
       loadTokenPacks(),
       loadUsers(),
+      loadRequisites(true),
       loadMarketRequests(true),
       loadMarketReviews(true),
       loadTraining(),

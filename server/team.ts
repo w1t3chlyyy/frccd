@@ -65,6 +65,21 @@ const memberKey = (userId: string) => `team-member:${userId}`;
 
 const makeInviteCode = () => crypto.randomBytes(6).toString('base64url');
 
+const teamLocks = new Map<string, Promise<unknown>>();
+async function withTeamLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const prev = teamLocks.get(key) ?? Promise.resolve();
+  let release!: () => void;
+  const next = new Promise<void>((resolve) => { release = resolve; });
+  teamLocks.set(key, prev.then(() => next));
+  await prev;
+  try {
+    return await fn();
+  } finally {
+    release();
+    if (teamLocks.get(key) === next) teamLocks.delete(key);
+  }
+}
+
 export const isBusinessOwner = (u: User): boolean =>
   isAdminTg(u.tgId) || (isSubscribed(u) && u.planId === 'business');
 
@@ -112,23 +127,25 @@ export async function getOrCreateTeam(ownerId: string): Promise<TeamRecord> {
 }
 
 export async function regenerateTeamCode(ownerId: string): Promise<TeamRecord> {
-  const team = await getOrCreateTeam(ownerId);
-  const oldCode = team.code;
+  return withTeamLock(`t:${ownerId}`, async () => {
+    const team = await getOrCreateTeam(ownerId);
+    const oldCode = team.code;
 
-  let nextCode = makeInviteCode();
-  for (let i = 0; i < 5; i++) {
-    const taken = await settingsGet<{ ownerId: string }>(codeKey(nextCode));
-    if (!taken && nextCode !== oldCode) break;
-    nextCode = makeInviteCode();
-  }
+    let nextCode = makeInviteCode();
+    for (let i = 0; i < 5; i++) {
+      const taken = await settingsGet<{ ownerId: string }>(codeKey(nextCode));
+      if (!taken && nextCode !== oldCode) break;
+      nextCode = makeInviteCode();
+    }
 
-  const updated: TeamRecord = { ...team, code: nextCode };
-  await settingsSet(teamKey(ownerId), updated);
-  await settingsSet(codeKey(nextCode), { ownerId });
-  if (oldCode && oldCode !== nextCode) {
-    await settingsDelete(codeKey(oldCode));
-  }
-  return updated;
+    const updated: TeamRecord = { ...team, code: nextCode };
+    await settingsSet(teamKey(ownerId), updated);
+    await settingsSet(codeKey(nextCode), { ownerId });
+    if (oldCode && oldCode !== nextCode) {
+      await settingsDelete(codeKey(oldCode));
+    }
+    return updated;
+  });
 }
 
 export async function resolveEffectiveSubscription(u: User): Promise<EffectiveSubscription> {
@@ -157,6 +174,12 @@ export async function resolveEffectiveSubscription(u: User): Promise<EffectiveSu
   }
 
   return { active: ownActive, until: u.subscriptionUntil, planId: u.planId, viaTeam: false };
+}
+
+export async function resolveEffectiveUser(u: User): Promise<{ eff: EffectiveSubscription; user: User }> {
+  const eff = await resolveEffectiveSubscription(u);
+  const user: User = eff.active ? { ...u, subscriptionUntil: eff.until, planId: eff.planId } : u;
+  return { eff, user };
 }
 
 export async function getTeamStatus(u: User, origin: string): Promise<TeamStatus> {
@@ -236,45 +259,47 @@ export async function joinTeamByCode(
     return { ok: false, status: 403, error: 'team_inactive', message: 'Подписка Business у владельца команды не активна.' };
   }
 
-  const team = await loadTeam(owner.id);
-  if (!team || team.code !== code) {
-    return { ok: false, status: 404, error: 'invite_not_found', message: 'Ссылка приглашения устарела. Попросите новую у владельца.' };
-  }
-
-  if (team.members.some((m) => m.userId === user.id)) {
-    return { ok: true, alreadyMember: true, ownerName: owner.username ? `@${owner.username}` : owner.firstName };
-  }
-
-  const existingMembership = await getTeamMembership(user.id);
-  if (existingMembership && existingMembership.ownerId !== owner.id) {
-    const prevOwner = await getUser(existingMembership.ownerId);
-    const prevTeam = prevOwner ? await loadTeam(prevOwner.id) : null;
-    if (prevTeam?.members.some((m) => m.userId === user.id)) {
-      return { ok: false, status: 409, error: 'already_in_team', message: 'Вы уже состоите в другой команде. Сначала выйдите из неё.' };
+  return withTeamLock(`t:${owner.id}`, async () => {
+    const team = await loadTeam(owner.id);
+    if (!team || team.code !== code) {
+      return { ok: false, status: 404, error: 'invite_not_found', message: 'Ссылка приглашения устарела. Попросите новую у владельца.' };
     }
-  }
 
-  if (team.members.length >= TEAM_MAX_MEMBERS) {
-    return { ok: false, status: 409, error: 'team_full', message: `В команде уже максимум участников (${TEAM_MAX_MEMBERS}/${TEAM_MAX_MEMBERS}).` };
-  }
+    if (team.members.some((m) => m.userId === user.id)) {
+      return { ok: true, alreadyMember: true, ownerName: owner.username ? `@${owner.username}` : owner.firstName };
+    }
 
-  const now = new Date().toISOString();
-  const member: TeamMember = {
-    userId: user.id,
-    firstName: user.firstName,
-    username: user.username,
-    email: user.email,
-    joinedAt: now,
-  };
+    const existingMembership = await getTeamMembership(user.id);
+    if (existingMembership && existingMembership.ownerId !== owner.id) {
+      const prevOwner = await getUser(existingMembership.ownerId);
+      const prevTeam = prevOwner ? await loadTeam(prevOwner.id) : null;
+      if (prevTeam?.members.some((m) => m.userId === user.id)) {
+        return { ok: false, status: 409, error: 'already_in_team', message: 'Вы уже состоите в другой команде. Сначала выйдите из неё.' };
+      }
+    }
 
-  const updated: TeamRecord = {
-    ...team,
-    members: [...team.members, member],
-  };
-  await settingsSet(teamKey(owner.id), updated);
-  await settingsSet(memberKey(user.id), { ownerId: owner.id, joinedAt: now } satisfies TeamMembership);
+    if (team.members.length >= TEAM_MAX_MEMBERS) {
+      return { ok: false, status: 409, error: 'team_full', message: `В команде уже максимум участников (${TEAM_MAX_MEMBERS}/${TEAM_MAX_MEMBERS}).` };
+    }
 
-  return { ok: true, ownerName: owner.username ? `@${owner.username}` : owner.firstName };
+    const now = new Date().toISOString();
+    const member: TeamMember = {
+      userId: user.id,
+      firstName: user.firstName,
+      username: user.username,
+      email: user.email,
+      joinedAt: now,
+    };
+
+    const updated: TeamRecord = {
+      ...team,
+      members: [...team.members, member],
+    };
+    await settingsSet(teamKey(owner.id), updated);
+    await settingsSet(memberKey(user.id), { ownerId: owner.id, joinedAt: now } satisfies TeamMembership);
+
+    return { ok: true, ownerName: owner.username ? `@${owner.username}` : owner.firstName };
+  });
 }
 
 export async function removeTeamMember(
@@ -288,18 +313,20 @@ export async function removeTeamMember(
     return { ok: false, status: 400, error: 'bad_member', message: 'Некорректный ID участника.' };
   }
 
-  const team = await getOrCreateTeam(owner.id);
-  const nextMembers = team.members.filter((m) => m.userId !== memberId);
-  if (nextMembers.length === team.members.length) {
-    return { ok: false, status: 404, error: 'member_not_found', message: 'Участник не найден в команде.' };
-  }
+  return withTeamLock(`t:${owner.id}`, async () => {
+    const team = await getOrCreateTeam(owner.id);
+    const nextMembers = team.members.filter((m) => m.userId !== memberId);
+    if (nextMembers.length === team.members.length) {
+      return { ok: false, status: 404, error: 'member_not_found', message: 'Участник не найден в команде.' };
+    }
 
-  await settingsSet(teamKey(owner.id), { ...team, members: nextMembers });
-  const membership = await getTeamMembership(memberId);
-  if (membership?.ownerId === owner.id) {
-    await settingsDelete(memberKey(memberId));
-  }
-  return { ok: true };
+    await settingsSet(teamKey(owner.id), { ...team, members: nextMembers });
+    const membership = await getTeamMembership(memberId);
+    if (membership?.ownerId === owner.id) {
+      await settingsDelete(memberKey(memberId));
+    }
+    return { ok: true };
+  });
 }
 
 export async function leaveTeam(
@@ -310,13 +337,19 @@ export async function leaveTeam(
     return { ok: false, status: 404, error: 'not_in_team', message: 'Вы не состоите в команде.' };
   }
 
-  const team = await loadTeam(membership.ownerId);
-  if (team) {
-    const nextMembers = team.members.filter((m) => m.userId !== user.id);
-    if (nextMembers.length !== team.members.length) {
-      await settingsSet(teamKey(membership.ownerId), { ...team, members: nextMembers });
+  return withTeamLock(`t:${membership.ownerId}`, async () => {
+    const current = await getTeamMembership(user.id);
+    if (!current) {
+      return { ok: false, status: 404, error: 'not_in_team', message: 'Вы не состоите в команде.' };
     }
-  }
-  await settingsDelete(memberKey(user.id));
-  return { ok: true };
+    const team = await loadTeam(current.ownerId);
+    if (team) {
+      const nextMembers = team.members.filter((m) => m.userId !== user.id);
+      if (nextMembers.length !== team.members.length) {
+        await settingsSet(teamKey(current.ownerId), { ...team, members: nextMembers });
+      }
+    }
+    await settingsDelete(memberKey(user.id));
+    return { ok: true };
+  });
 }

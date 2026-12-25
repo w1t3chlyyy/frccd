@@ -5,7 +5,18 @@ import { sendBotText, notify, resolveChannel, ensureInviteLink, tg } from './bot
 import { botTextsList, saveBotText, BOT_TEXTS } from './botTexts.ts';
 import { marketFinanceReady, resolveMarketRecipient, creditMarketWallet } from './marketAdmin.ts';
 import { adminTopUpStars, giftInfo, giftEligible, maybeSendGift } from './gifts.ts';
-import { creditWallet, debitWallet } from './wallet.ts';
+import {
+  creditWallet,
+  debitWallet,
+  getBonusQuotaToday,
+  getRequisitesRequest,
+  getWallet,
+  grantBonusQuotaTodayIdempotent,
+  listRequisitesRequests,
+  resolveRequisitesRequest,
+  withWalletLock,
+  type RequisitesRequest,
+} from './wallet.ts';
 import {
   listPotokAccess, setPotokAccess, extendSubscription, findUser, getUser, getPlans, getPromocodes, savePromoCode, deletePromoCode, togglePromoCode,
   getTraining, addLesson, updateLesson, deleteLesson, aiTokensGet, aiTokensAdd, refundBudgetWindow, sb, useSupabase,
@@ -90,11 +101,37 @@ adminRouter.get('/users', h(async (req, res) => {
   const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
   const users = q ? await searchUsers(q, limit) : await listRecentUsers(limit);
   const ids = users.map((u) => u.id);
-  const [balances, courseAccess, pubCredits, marketBalances] = await Promise.all([
+  const publishedMap = new Map<string, Array<{ slug: string; expiresAt: string }>>();
+  const [balances, courseAccess, pubCredits, marketBalances, wallets, bonusQuotas] = await Promise.all([
     Promise.all(users.map((u) => aiTokensGet(u.id).catch(() => 0))),
     listPotokAccess(ids).catch(() => new Set<string>()),
     listPublicationCredits(ids).catch(() => new Map<string, number>()),
     listMarketBalances(ids).catch(() => new Map<string, number>()),
+    Promise.all(users.map((u) => getWallet(u.id).catch(() => ({ balanceKopecks: 0 })))),
+    Promise.all(users.map((u) => getBonusQuotaToday(u.id).catch(() => 0))),
+    (async () => {
+      if (!useSupabase || !ids.length) return;
+      try {
+        const r = await sb()
+          .from('published_sites')
+          .select('user_id,slug,expires_at')
+          .in('user_id', ids)
+          .order('created_at', { ascending: false })
+          .limit(300);
+        if (r.error || !Array.isArray(r.data)) return;
+        for (const row of r.data as any[]) {
+          const uid = String(row.user_id || '');
+          const slug = String(row.slug || '');
+          const expiresAt = String(row.expires_at || '');
+          if (!uid || !slug) continue;
+          const arr = publishedMap.get(uid) || [];
+          arr.push({ slug, expiresAt });
+          publishedMap.set(uid, arr);
+        }
+      } catch {
+        /* таблица публикаций может отсутствовать в окружении */
+      }
+    })(),
   ]);
   res.json({
     users: users.map((u, i) => ({
@@ -102,11 +139,14 @@ adminRouter.get('/users', h(async (req, res) => {
       potokAccess: courseAccess.has(u.id),
       publicationCredits: pubCredits.get(u.id) ?? 0,
       marketBalanceKopecks: marketBalances.get(u.id) ?? 0,
+      walletBalanceKopecks: wallets[i]?.balanceKopecks ?? 0,
+      bonusQuotaToday: bonusQuotas[i] ?? 0,
+      publishedSites: publishedMap.get(u.id) ?? [],
     })),
   });
 }));
 
-/** Определяет пользователя по любому из идентификаторов: user-id (UUID), Telegram ID или email. */
+/** Определяет пользователя по любому из идентификаторов: user-id (UUID), Telegram ID, email или @username. */
 async function locateUser(body: any): Promise<User | null> {
   const id = typeof body?.id === 'string' ? body.id.trim() : '';
   if (id && UUID_RE.test(id)) return await getUser(id);
@@ -114,6 +154,8 @@ async function locateUser(body: any): Promise<User | null> {
   if (Number.isInteger(tgId) && tgId > 0) return await findUser(String(tgId));
   const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
   if (email) return await findUser(email);
+  const identifier = typeof body?.identifier === 'string' ? body.identifier.trim() : '';
+  if (identifier) return await findUser(identifier);
   return null;
 }
 
@@ -227,22 +269,290 @@ adminRouter.post('/market/topup', h(async (req, res) => {
 adminRouter.post('/wallet/adjust', h(async (req, res) => {
   const user = await locateUser(req.body);
   if (!user) return void res.status(404).json({ error: 'user_not_found', message: 'Пользователь не найден.' });
-  const amountRub = Number(req.body?.amountRub);
-  const amountKopecks = Math.round(amountRub * 100);
+  const rawKopecks = req.body?.amountKopecks;
+  const amountKopecks =
+    rawKopecks != null && Number.isSafeInteger(Number(rawKopecks))
+      ? Number(rawKopecks)
+      : Math.round(Number(req.body?.amountRub) * 100);
   if (!Number.isSafeInteger(amountKopecks) || amountKopecks === 0 || Math.abs(amountKopecks) > 100_000_000) {
     return void res.status(400).json({ error: 'bad_amount', message: 'Укажите ненулевую сумму в рублях (до ±1 000 000 ₽).' });
   }
-  const requestId = typeof req.body?.requestId === 'string' && UUID_RE.test(req.body.requestId) ? req.body.requestId : undefined;
+  const rawReqId = typeof req.body?.requestId === 'string' ? req.body.requestId.trim() : '';
+  if (rawReqId && !UUID_RE.test(rawReqId)) {
+    return void res.status(400).json({ error: 'bad_request_id', message: 'Некорректный идентификатор операции.' });
+  }
+  const requestId = rawReqId || undefined;
   const reason = typeof req.body?.reason === 'string' && req.body.reason.trim() ? req.body.reason.trim().slice(0, 120) : (amountKopecks > 0 ? 'Пополнение администратором' : 'Списание администратором');
   const idemKey = requestId ? `admin-wallet:${requestId}` : undefined;
   try {
     const result = amountKopecks > 0
-      ? await creditWallet(user.id, amountKopecks, 'admin_adjust', reason, idemKey)
-      : await debitWallet(user.id, Math.abs(amountKopecks), 'admin_adjust', reason, idemKey);
-    res.json({ ok: true, applied: result.applied, balanceKopecks: result.wallet.balanceKopecks });
+      ? await creditWallet(user.id, amountKopecks, 'admin_adjust', reason, idemKey, requestId)
+      : await debitWallet(user.id, Math.abs(amountKopecks), 'admin_adjust', reason, idemKey, requestId);
+    if (amountKopecks > 0 && result.applied && user.tgId) {
+      const addStr = (amountKopecks / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const balStr = (result.wallet.balanceKopecks / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      await notify(user.tgId, `✅ Основной баланс Fracs пополнен на ${addStr} ₽ (текущий баланс: ${balStr} ₽).\nКабинет: ${config.appUrl}/app`).catch(() => {});
+    }
+    res.json({
+      ok: true,
+      applied: result.applied,
+      balanceKopecks: result.wallet.balanceKopecks,
+      walletBalanceKopecks: result.wallet.balanceKopecks,
+      user: { id: user.id, walletBalanceKopecks: result.wallet.balanceKopecks },
+    });
   } catch (e: any) {
     res.status(e.status || 400).json({ error: e.code || 'adjust_failed', message: e.message || 'Не удалось изменить баланс.' });
   }
+}));
+
+adminRouter.post('/limits/grant', h(async (req, res) => {
+  const user = await locateUser(req.body);
+  if (!user) return void res.status(404).json({ error: 'user_not_found', message: 'Пользователь не найден — пусть сначала войдёт в кабинет.' });
+  const extraSearches = Math.round(Number(req.body?.extraSearches));
+  if (!Number.isInteger(extraSearches) || extraSearches < 1 || extraSearches > 1000) {
+    return void res.status(400).json({ error: 'bad_limits', message: 'Укажите количество доп. запросов от 1 до 1000.' });
+  }
+  const rawReqId = typeof req.body?.requestId === 'string' ? req.body.requestId.trim() : '';
+  if (rawReqId && !UUID_RE.test(rawReqId)) {
+    return void res.status(400).json({ error: 'bad_request_id', message: 'Некорректный идентификатор операции.' });
+  }
+  const requestId = rawReqId || undefined;
+  try {
+    const result = await grantBonusQuotaTodayIdempotent(user.id, extraSearches, requestId);
+    if (!result.alreadyProcessed && user.tgId) {
+      await notify(user.tgId, `⚡️ Начислено +${result.granted} доп. запросов поиска на сегодня (итого доп. лимит: +${result.bonusQuotaToday}).\nКабинет: ${config.appUrl}/app`).catch(() => {});
+    }
+    res.json({
+      ok: true,
+      granted: result.granted,
+      alreadyProcessed: result.alreadyProcessed,
+      bonusQuotaToday: result.bonusQuotaToday,
+      user: { id: user.id, bonusQuotaToday: result.bonusQuotaToday },
+    });
+  } catch (e: any) {
+    res.status(e.status || 400).json({ error: e.code || 'limits_grant_failed', message: e.message || 'Не удалось выдать лимиты.' });
+  }
+}));
+
+adminRouter.post('/publication/renew', h(async (req, res) => {
+  if (!useSupabase) return void res.status(503).json({ error: 'unavailable', message: 'База опубликованных сайтов недоступна в этом режиме.' });
+  const slug = typeof req.body?.slug === 'string' ? req.body.slug.trim().toLowerCase() : '';
+  if (!/^[a-z0-9][a-z0-9-]{1,46}[a-z0-9]$/.test(slug)) {
+    return void res.status(400).json({ error: 'invalid_slug', message: 'Некорректный адрес сайта.' });
+  }
+  const days = req.body?.days == null ? 30 : Math.round(Number(req.body.days));
+  if (!Number.isInteger(days) || days < 1 || days > 365) {
+    return void res.status(400).json({ error: 'bad_days', message: 'Срок продления: от 1 до 365 дней.' });
+  }
+  const rawReqId = typeof req.body?.requestId === 'string' ? req.body.requestId.trim() : '';
+  if (rawReqId && !UUID_RE.test(rawReqId)) {
+    return void res.status(400).json({ error: 'bad_request_id', message: 'Некорректный идентификатор операции.' });
+  }
+  if (rawReqId) {
+    const idemK = `admin-pub-renew:${rawReqId}`;
+    const prev = await settingsGet<{ slug: string; days: number; expiresAt?: string; status?: string }>(idemK);
+    if (prev) {
+      if (prev.slug !== slug || prev.days !== days) {
+        return void res.status(409).json({ error: 'request_mismatch', message: 'Идентификатор операции уже использован с другими параметрами.' });
+      }
+      if (prev.status === 'pending') {
+        return void res.status(409).json({ error: 'request_in_progress', message: 'Продление уже выполняется.' });
+      }
+      return void res.json({ ok: true, slug, expiresAt: prev.expiresAt || '', alreadyProcessed: true });
+    }
+    const claimed = await settingsInsertIfAbsent(idemK, { slug, days, status: 'pending', at: Date.now() });
+    if (!claimed) {
+      return void res.status(409).json({ error: 'request_in_progress', message: 'Продление уже выполняется.' });
+    }
+  }
+  const existing = await sb().from('published_sites').select('slug,user_id,expires_at').eq('slug', slug).maybeSingle();
+  if (existing.error) throw new Error('publication lookup failed');
+  if (!existing.data) return void res.status(404).json({ error: 'not_found', message: 'Опубликованный сайт не найден.' });
+  const baseMs = Math.max(Date.now(), Date.parse(String(existing.data.expires_at || '')) || Date.now());
+  const nextExpires = new Date(baseMs + days * 86400_000).toISOString();
+  const upd = await sb().from('published_sites').update({ expires_at: nextExpires }).eq('slug', slug);
+  if (upd.error) throw new Error('publication renew failed');
+  if (rawReqId) {
+    await settingsSet(`admin-pub-renew:${rawReqId}`, { slug, days, expiresAt: nextExpires, status: 'done', at: Date.now() });
+  }
+  const ownerId = String(existing.data.user_id || '');
+  if (ownerId) {
+    const owner = await getUser(ownerId).catch(() => null);
+    if (owner?.tgId) {
+      await notify(owner.tgId, `🌐 Сайт ${slug}.fracs.pro продлён на ${days} дн. (до ${new Date(nextExpires).toLocaleDateString('ru-RU')}).\nКабинет: ${config.appUrl}/app`).catch(() => {});
+    }
+  }
+  res.json({ ok: true, slug, expiresAt: nextExpires, alreadyProcessed: false });
+}));
+
+async function fulfillRequisitesRequest(item: RequisitesRequest, user: User): Promise<void> {
+  if (item.kind === 'wallet_topup') {
+    const amountKopecks = Math.round(Number(item.amountRub) * 100);
+    if (!Number.isSafeInteger(amountKopecks) || amountKopecks <= 0) {
+      throw Object.assign(new Error('Некорректная сумма пополнения.'), { status: 400 });
+    }
+    const res = await creditWallet(
+      user.id,
+      amountKopecks,
+      'topup',
+      item.title || `Пополнение баланса на ${item.amountRub.toLocaleString('ru-RU')} ₽`,
+      `req-topup:${item.id}`,
+      item.id,
+    );
+    if (res.applied && user.tgId) {
+      const addStr = (amountKopecks / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const balStr = (res.wallet.balanceKopecks / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      await notify(user.tgId, `✅ Заявка по реквизитам подтверждена!\nОсновной баланс Fracs пополнен на ${addStr} ₽ (текущий баланс: ${balStr} ₽).\nКабинет: ${config.appUrl}/app`).catch(() => {});
+    }
+    return;
+  }
+  if (item.kind === 'subscription') {
+    const days = Math.max(1, Math.min(3650, Math.round(Number(item.meta?.days || 30))));
+    const planId = item.meta?.planId || item.itemId || undefined;
+    const { user: updated, created } = await adminGrantAtomic(`req-sub:${item.id}`, user, days, planId, days === 30 && giftEligible(user));
+    if (days === 30) await maybeSendGift(updated).catch((e) => console.error('[gifts] req grant:', e));
+    if (created) {
+      await sendBotText(updated.tgId, 'subscription_active', {
+        until: new Date(updated.subscriptionUntil!).toLocaleDateString('ru-RU'),
+        url: `${config.appUrl}/app`,
+      }).catch(() => {});
+    }
+    return;
+  }
+  if (item.kind === 'tokens') {
+    const tokens = Math.round(Number(item.meta?.tokens || 0));
+    if (!Number.isSafeInteger(tokens) || tokens < 1) {
+      throw Object.assign(new Error('Некорректное количество токенов в заявке.'), { status: 400 });
+    }
+    const idemKey = `admin-tokens:${item.id}`;
+    const inserted = await settingsInsertIfAbsent(idemKey, { userId: user.id, tokens, status: 'pending', at: Date.now() });
+    if (inserted) {
+      try {
+        await aiTokensAdd(user.id, tokens);
+        await settingsSet(idemKey, { userId: user.id, tokens, status: 'done', at: Date.now() });
+      } catch (e) {
+        await settingsSet(idemKey, { userId: user.id, tokens, status: 'done_error_check', at: Date.now() }).catch(() => {});
+        throw e;
+      }
+      await Promise.all([
+        refundBudgetWindow(`ai-cx-day:${user.id}`, 10_000),
+        refundBudgetWindow(`ai-phrase-day:${user.id}`, 10_000),
+      ]).catch(() => {});
+      const balance = await aiTokensGet(user.id).catch(() => tokens);
+      await sendBotText(user.tgId, 'limits_topup', {
+        tokens: tokens.toLocaleString('ru-RU'),
+        balance: balance.toLocaleString('ru-RU'),
+        url: `${config.appUrl}/app`,
+      }).catch(() => {});
+    }
+    return;
+  }
+  if (item.kind === 'publication') {
+    const count = Math.max(1, Math.min(50, Math.round(Number(item.meta?.count || 1))));
+    const res = await grantPublicationCredits(user.id, count, item.id);
+    if (!res.alreadyProcessed && user.tgId) {
+      await notify(user.tgId, `🌐 Оплата подтверждена! Начислено публикаций сайтов на 30 дней: +${res.granted} (доступно: ${res.balance}).\nКабинет: ${config.appUrl}/app`).catch(() => {});
+    }
+    return;
+  }
+  if (item.kind === 'publication_renew') {
+    const slug = typeof item.meta?.slug === 'string' ? item.meta.slug.trim().toLowerCase() : '';
+    const days = Math.max(1, Math.min(365, Math.round(Number(item.meta?.days || 30))));
+    if (slug && useSupabase && /^[a-z0-9][a-z0-9-]{1,46}[a-z0-9]$/.test(slug)) {
+      const idemKey = `req-pub-renew:${item.id}`;
+      const inserted = await settingsInsertIfAbsent(idemKey, { userId: user.id, slug, days, at: Date.now() });
+      if (inserted) {
+        const existing = await sb().from('published_sites').select('slug,expires_at').eq('slug', slug).eq('user_id', user.id).maybeSingle();
+        if (!existing.error && existing.data) {
+          const baseMs = Math.max(Date.now(), Date.parse(String(existing.data.expires_at || '')) || Date.now());
+          const nextExpires = new Date(baseMs + days * 86400_000).toISOString();
+          const upd = await sb().from('published_sites').update({ expires_at: nextExpires }).eq('slug', slug).eq('user_id', user.id);
+          if (upd.error) throw new Error('Не удалось продлить сайт');
+          if (user.tgId) {
+            await notify(user.tgId, `🌐 Оплата подтверждена! Сайт ${slug}.fracs.pro продлён на ${days} дн. (до ${new Date(nextExpires).toLocaleDateString('ru-RU')}).\nКабинет: ${config.appUrl}/app`).catch(() => {});
+          }
+          return;
+        }
+      } else {
+        return;
+      }
+    }
+    // Если slug не указан — выдаём 1 публикацию на 30 дней в запас
+    const res = await grantPublicationCredits(user.id, 1, item.id);
+    if (!res.alreadyProcessed && user.tgId) {
+      await notify(user.tgId, `🌐 Оплата продления подтверждена! Начислена +1 публикация сайта на 30 дней (доступно: ${res.balance}).\nКабинет: ${config.appUrl}/app`).catch(() => {});
+    }
+    return;
+  }
+  if (item.kind === 'limits') {
+    const extra = Math.max(1, Math.min(1000, Math.round(Number(item.meta?.extraSearches || 20))));
+    const res = await grantBonusQuotaTodayIdempotent(user.id, extra, item.id);
+    if (!res.alreadyProcessed && user.tgId) {
+      await notify(user.tgId, `⚡️ Оплата подтверждена! Начислено +${res.granted} доп. запросов поиска на сегодня (итого доп. лимит: +${res.bonusQuotaToday}).\nКабинет: ${config.appUrl}/app`).catch(() => {});
+    }
+  }
+}
+
+adminRouter.get('/requisites', h(async (req, res) => {
+  const filter = req.query.status === 'all' ? 'all' : 'pending';
+  const list = await listRequisitesRequests(filter);
+  const uniqueIds = [...new Set(list.map((r) => r.userId))];
+  const usersArr = await Promise.all(uniqueIds.map((id) => getUser(id).catch(() => null)));
+  const userMap = new Map<string, User>();
+  usersArr.forEach((u, i) => { if (u) userMap.set(uniqueIds[i], u); });
+  res.json({
+    requests: list.map((r) => {
+      const u = userMap.get(r.userId);
+      return {
+        ...r,
+        user: u
+          ? {
+              id: u.id,
+              firstName: u.firstName,
+              username: u.username,
+              tgId: u.tgId,
+              email: u.email,
+            }
+          : null,
+      };
+    }),
+  });
+}));
+
+adminRouter.post('/requisites/approve', h(async (req, res) => {
+  const requestId = typeof req.body?.requestId === 'string' ? req.body.requestId.trim() : '';
+  if (!UUID_RE.test(requestId)) {
+    return void res.status(400).json({ error: 'bad_request_id', message: 'Некорректный идентификатор заявки.' });
+  }
+  const out = await withWalletLock(`req-app:${requestId}`, async () => {
+    const item = await getRequisitesRequest(requestId);
+    if (!item) {
+      throw Object.assign(new Error('Заявка не найдена.'), { status: 404, code: 'not_found' });
+    }
+    if (item.status !== 'pending') {
+      return { approved: false, alreadyProcessed: true, item };
+    }
+    const user = await getUser(item.userId);
+    if (!user) {
+      throw Object.assign(new Error('Пользователь не найден.'), { status: 404, code: 'user_not_found' });
+    }
+    await fulfillRequisitesRequest(item, user);
+    const resolved = await resolveRequisitesRequest(item.id, 'approved');
+    return { approved: resolved.changed, alreadyProcessed: !resolved.changed, item: resolved.item || item };
+  });
+  res.json({ ok: true, ...out });
+}));
+
+adminRouter.post('/requisites/decline', h(async (req, res) => {
+  const requestId = typeof req.body?.requestId === 'string' ? req.body.requestId.trim() : '';
+  if (!UUID_RE.test(requestId)) {
+    return void res.status(400).json({ error: 'bad_request_id', message: 'Некорректный идентификатор заявки.' });
+  }
+  const resDecline = await resolveRequisitesRequest(requestId, 'declined');
+  if (!resDecline.item) {
+    return void res.status(404).json({ error: 'not_found', message: 'Заявка не найдена.' });
+  }
+  res.json({ ok: true, declined: resDecline.changed, item: resDecline.item });
 }));
 
 adminRouter.post('/publication/grant', h(async (req, res) => {
@@ -595,8 +905,8 @@ adminRouter.get('/emoji-pack', h(async (_req, res) => {
 /** Server-internal dispatcher. The Telegram workflow authenticates the owner and confirms writes. */
 export async function invokeConfirmedAdminOperation(method:'get'|'post', route:string, body:Record<string,unknown> = {}):Promise<{status:number;data:any}> {
   const allowed:Record<string,string[]> = {
-    get:['/tasks','/users','/token-packs','/plans','/training','/channels','/promocodes','/stars','/texts','/emoji-pack','/broadcast/audience','/market/topups','/market/payment-reviews'],
-    post:['/publication/grant','/potok/access','/market/lookup','/market/topup','/market/topups/approve','/market/topups/decline','/market/payment-reviews/resolve','/tasks/create','/tasks/active','/grant','/revoke','/tokens/grant','/plan','/plans/reset','/training/save','/training/delete','/channels','/channels/check','/promocodes/save','/promocodes/delete','/promocodes/toggle','/stars/topup','/texts/save'],
+    get:['/tasks','/users','/token-packs','/plans','/training','/channels','/promocodes','/stars','/texts','/emoji-pack','/broadcast/audience','/market/topups','/market/payment-reviews','/requisites'],
+    post:['/wallet/adjust','/limits/grant','/publication/grant','/publication/renew','/potok/access','/requisites/approve','/requisites/decline','/market/lookup','/market/topup','/market/topups/approve','/market/topups/decline','/market/payment-reviews/resolve','/tasks/create','/tasks/active','/grant','/revoke','/tokens/grant','/plan','/plans/reset','/training/save','/training/delete','/channels','/channels/check','/promocodes/save','/promocodes/delete','/promocodes/toggle','/stars/topup','/texts/save'],
   };
   if (!allowed[method]?.includes(route)) throw new Error('Недопустимая операция');
   const layer=(adminRouter as any).stack.find((x:any)=>x.route?.path===route && x.route.methods[method]);

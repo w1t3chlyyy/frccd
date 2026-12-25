@@ -76,6 +76,34 @@ export interface ReferralStatus {
   referrals: ReferralEntry[];
 }
 
+export type RequisitesRequestKind =
+  | 'wallet_topup'
+  | 'subscription'
+  | 'tokens'
+  | 'publication'
+  | 'publication_renew'
+  | 'limits';
+
+export interface RequisitesRequest {
+  id: string;
+  userId: string;
+  kind: RequisitesRequestKind;
+  itemId: string;
+  title: string;
+  amountRub: number;
+  meta?: {
+    days?: number;
+    planId?: string;
+    tokens?: number;
+    count?: number;
+    extraSearches?: number;
+    slug?: string;
+  };
+  status: 'pending' | 'approved' | 'declined';
+  createdAt: string;
+  resolvedAt?: string;
+}
+
 const REF_CODE_RE = /^[A-Za-z0-9_-]{6,32}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -86,16 +114,19 @@ const refCodeKey = (code: string) => `ref-code:${code}`;
 const refByKey = (inviteeId: string) => `ref-by:${inviteeId}`;
 const refListKey = (referrerId: string) => `ref-list:${referrerId}`;
 const bonusQuotaKey = (userId: string, day: string) => `bonus-quota:${userId}:${day}`;
+const bonusQuotaIdemKey = (requestId: string) => `bonus-quota-idem:${requestId}`;
 const localPubCreditsKey = (userId: string) => `local-pub-credits:${userId}`;
 const localMarketWalletKey = (userId: string) => `local-market-wallet:${userId}`;
 const unifiedApiResKey = (reservationId: string) => `market-uni-res:${reservationId}`;
+const REQ_LIST_KEY = 'requisites_requests';
+const MAX_REQUISITES_REQUESTS = 200;
 
 const todayUtc = () => new Date().toISOString().slice(0, 10);
 const makeRefCode = () => crypto.randomBytes(6).toString('base64url');
 
 // Per-user async mutex to prevent concurrent balance/quota/referral race conditions in-process.
 const locks = new Map<string, Promise<unknown>>();
-async function withLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
+export async function withWalletLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
   const prev = locks.get(key) ?? Promise.resolve();
   let release!: () => void;
   const next = new Promise<void>((resolve) => { release = resolve; });
@@ -108,6 +139,7 @@ async function withLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
     if (locks.get(key) === next) locks.delete(key);
   }
 }
+const withLock = withWalletLock;
 
 function emptyWallet(): WalletRecord {
   return {
@@ -154,8 +186,20 @@ export async function creditWallet(
   }
   return withLock(`w:${userId}`, async () => {
     if (idempotencyKey) {
-      const claimed = await settingsInsertIfAbsent(walletIdemKey(idempotencyKey), { userId, amt, kind, at: Date.now() });
+      const idemK = walletIdemKey(idempotencyKey);
+      const prev = await settingsGet<{ userId: string; amt: number; kind?: string }>(idemK);
+      if (prev) {
+        if (prev.userId !== userId || prev.amt !== amt) {
+          throw Object.assign(new Error('Идентификатор операции уже использован с другими параметрами.'), { status: 409, code: 'request_mismatch' });
+        }
+        return { wallet: await getWallet(userId), applied: false, tx: null };
+      }
+      const claimed = await settingsInsertIfAbsent(idemK, { userId, amt, kind, at: Date.now() });
       if (!claimed) {
+        const again = await settingsGet<{ userId: string; amt: number }>(idemK);
+        if (!again || again.userId !== userId || again.amt !== amt) {
+          throw Object.assign(new Error('Идентификатор операции уже использован с другими параметрами.'), { status: 409, code: 'request_mismatch' });
+        }
         return { wallet: await getWallet(userId), applied: false, tx: null };
       }
     }
@@ -194,8 +238,11 @@ export async function debitWallet(
   }
   return withLock(`w:${userId}`, async () => {
     if (idempotencyKey) {
-      const prev = await settingsGet<{ userId: string }>(walletIdemKey(idempotencyKey));
+      const prev = await settingsGet<{ userId: string; amt: number }>(walletIdemKey(idempotencyKey));
       if (prev) {
+        if (prev.userId !== userId || prev.amt !== -amt) {
+          throw Object.assign(new Error('Идентификатор операции уже использован с другими параметрами.'), { status: 409, code: 'request_mismatch' });
+        }
         return { wallet: await getWallet(userId), applied: false, tx: null };
       }
     }
@@ -209,8 +256,13 @@ export async function debitWallet(
       );
     }
     if (idempotencyKey) {
-      const claimed = await settingsInsertIfAbsent(walletIdemKey(idempotencyKey), { userId, amt: -amt, kind, at: Date.now() });
+      const idemK = walletIdemKey(idempotencyKey);
+      const claimed = await settingsInsertIfAbsent(idemK, { userId, amt: -amt, kind, at: Date.now() });
       if (!claimed) {
+        const again = await settingsGet<{ userId: string; amt: number }>(idemK);
+        if (!again || again.userId !== userId || again.amt !== -amt) {
+          throw Object.assign(new Error('Идентификатор операции уже использован с другими параметрами.'), { status: 409, code: 'request_mismatch' });
+        }
         return { wallet: await getWallet(userId), applied: false, tx: null };
       }
     }
@@ -234,7 +286,7 @@ export async function debitWallet(
   });
 }
 
-/* ── Ежедневные дополнительные запросы (продление лимитов с баланса) ── */
+/* ── Ежедневные дополнительные запросы (продление лимитов с баланса / выдача в админке) ── */
 
 export async function getBonusQuotaToday(userId: string): Promise<number> {
   if (!UUID_RE.test(userId)) return 0;
@@ -249,6 +301,102 @@ export async function addBonusQuotaToday(userId: string, extra: number): Promise
     const next = cur + Math.max(0, Math.round(extra));
     await settingsSet(key, { extra: next });
     return next;
+  });
+}
+
+export async function grantBonusQuotaTodayIdempotent(
+  userId: string,
+  extra: number,
+  requestId?: string,
+): Promise<{ bonusQuotaToday: number; granted: number; alreadyProcessed: boolean }> {
+  const amt = Math.round(Number(extra));
+  if (!UUID_RE.test(userId) || !Number.isSafeInteger(amt) || amt < 1 || amt > 1000) {
+    throw Object.assign(new Error('Укажите число запросов от 1 до 1000.'), { status: 400 });
+  }
+  return withLock(`q:${userId}`, async () => {
+    if (requestId) {
+      const idemK = bonusQuotaIdemKey(requestId);
+      const prev = await settingsGet<{ userId: string; extra: number }>(idemK);
+      if (prev) {
+        if (prev.userId !== userId || prev.extra !== amt) {
+          throw Object.assign(new Error('Идентификатор операции уже использован с другими параметрами.'), { status: 409, code: 'request_mismatch' });
+        }
+        return { bonusQuotaToday: await getBonusQuotaToday(userId), granted: 0, alreadyProcessed: true };
+      }
+      const claimed = await settingsInsertIfAbsent(idemK, { userId, extra: amt, at: Date.now() });
+      if (!claimed) {
+        const again = await settingsGet<{ userId: string; extra: number }>(idemK);
+        if (!again || again.userId !== userId || again.extra !== amt) {
+          throw Object.assign(new Error('Идентификатор операции уже использован с другими параметрами.'), { status: 409, code: 'request_mismatch' });
+        }
+        return { bonusQuotaToday: await getBonusQuotaToday(userId), granted: 0, alreadyProcessed: true };
+      }
+    }
+    const key = bonusQuotaKey(userId, todayUtc());
+    const cur = await getBonusQuotaToday(userId);
+    const next = cur + amt;
+    await settingsSet(key, { extra: next });
+    return { bonusQuotaToday: next, granted: amt, alreadyProcessed: false };
+  });
+}
+
+/* ── Единая очередь заявок на оплату по реквизитам ── */
+
+export async function createRequisitesRequest(input: {
+  userId: string;
+  kind: RequisitesRequestKind;
+  itemId: string;
+  title: string;
+  amountRub: number;
+  meta?: RequisitesRequest['meta'];
+}): Promise<RequisitesRequest> {
+  return withLock('req-list', async () => {
+    const list = (await settingsGet<RequisitesRequest[]>(REQ_LIST_KEY)) ?? [];
+    const entry: RequisitesRequest = {
+      id: crypto.randomUUID(),
+      userId: input.userId,
+      kind: input.kind,
+      itemId: input.itemId,
+      title: input.title.slice(0, 140),
+      amountRub: Math.max(0, Math.round(Number(input.amountRub) || 0)),
+      ...(input.meta ? { meta: input.meta } : {}),
+      status: 'pending',
+      createdAt: new Date().toISOString(),
+    };
+    await settingsSet(REQ_LIST_KEY, [entry, ...list].slice(0, MAX_REQUISITES_REQUESTS));
+    return entry;
+  });
+}
+
+export async function listRequisitesRequests(statusFilter: 'pending' | 'all' = 'pending'): Promise<RequisitesRequest[]> {
+  const list = (await settingsGet<RequisitesRequest[]>(REQ_LIST_KEY)) ?? [];
+  const arr = Array.isArray(list) ? list : [];
+  if (statusFilter === 'all') return arr;
+  return arr.filter((r) => r && r.status === 'pending');
+}
+
+export async function getRequisitesRequest(id: string): Promise<RequisitesRequest | null> {
+  if (!UUID_RE.test(id)) return null;
+  const list = (await settingsGet<RequisitesRequest[]>(REQ_LIST_KEY)) ?? [];
+  return (Array.isArray(list) ? list : []).find((r) => r && r.id === id) ?? null;
+}
+
+export async function resolveRequisitesRequest(
+  id: string,
+  nextStatus: 'approved' | 'declined',
+): Promise<{ changed: boolean; item: RequisitesRequest | null }> {
+  if (!UUID_RE.test(id)) return { changed: false, item: null };
+  return withLock('req-list', async () => {
+    const list = (await settingsGet<RequisitesRequest[]>(REQ_LIST_KEY)) ?? [];
+    const arr = Array.isArray(list) ? [...list] : [];
+    const idx = arr.findIndex((r) => r && r.id === id);
+    if (idx < 0) return { changed: false, item: null };
+    const cur = arr[idx];
+    if (cur.status !== 'pending') return { changed: false, item: cur };
+    const updated: RequisitesRequest = { ...cur, status: nextStatus, resolvedAt: new Date().toISOString() };
+    arr[idx] = updated;
+    await settingsSet(REQ_LIST_KEY, arr);
+    return { changed: true, item: updated };
   });
 }
 

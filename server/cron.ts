@@ -6,6 +6,7 @@ import {
   getPlans,
   getUser,
   isAdminTg,
+  isSubscribed,
   markReminded,
   sb,
   settingsInsertIfAbsent,
@@ -150,12 +151,14 @@ async function processUnifiedSubscriptionWarningsAndRenewals(): Promise<{ warned
       const tgId = row.tg_id != null ? Number(row.tg_id) : null;
       if (isAdminTg(tgId)) continue;
       const user = await getUser(String(row.id));
-      if (!user || !user.tgId || !canAccessNewFeatures(user)) continue;
-      const until = String(row.subscription_until || '');
-      const rawPlanId = row.plan_id || user.planId || 'start';
+      if (!user || isAdminTg(user.tgId) || !user.tgId || !canAccessNewFeatures(user) || !isSubscribed(user)) continue;
+      const until = user.subscriptionUntil || '';
+      const untilMs = Date.parse(until);
+      if (!Number.isFinite(untilMs) || untilMs <= nowMs || untilMs > nowMs + 86400_000) continue;
+      const rawPlanId = user.planId || row.plan_id || 'start';
       const resolvedPlanId = rawPlanId === 'month' || rawPlanId === 'quarter' ? 'start' : rawPlanId;
       const plan = plans.find((p) => p.id === resolvedPlanId);
-      if (!plan || !until) continue;
+      if (!plan) continue;
       const claimed = await settingsInsertIfAbsent(`sub-warn-24h:${user.id}:${until}`, { at: nowMs });
       if (!claimed) continue;
       const wallet = await getWallet(user.id);
@@ -189,9 +192,10 @@ async function processUnifiedSubscriptionWarningsAndRenewals(): Promise<{ warned
       const tgId = row.tg_id != null ? Number(row.tg_id) : null;
       if (isAdminTg(tgId)) continue;
       const user = await getUser(String(row.id));
-      if (!user || !canAccessNewFeatures(user)) continue;
-      const until = String(row.subscription_until || '');
-      const rawPlanId = row.plan_id || user.planId || 'start';
+      // getUser может активировать отложенную награду; если подписка уже активна — не списываем повторно.
+      if (!user || isAdminTg(user.tgId) || !canAccessNewFeatures(user) || isSubscribed(user)) continue;
+      const until = String(user.subscriptionUntil || row.subscription_until || '');
+      const rawPlanId = user.planId || row.plan_id || 'start';
       const resolvedPlanId = rawPlanId === 'month' || rawPlanId === 'quarter' ? 'start' : rawPlanId;
       const plan = plans.find((p) => p.id === resolvedPlanId);
       if (!plan || !until) continue;
@@ -279,6 +283,6 @@ export async function runCronJobs(): Promise<{ reminded: number; blocked: number
 export async function cronHandler(req: Request, res: Response) {
   const got = (req.get('authorization') || '').replace(/^Bearer\s+/i, '');
   if (!config.cronSecret || !safeEqual(got, config.cronSecret)) return void res.status(401).json({ error: 'unauthorized' });
-  const { reminded, blocked } = await runCronJobs();
-  res.json({ ok: true, reminded, blocked });
+  const { reminded, blocked, warned24h, renewed } = await runCronJobs();
+  res.json({ ok: true, reminded, blocked, warned24h, renewed });
 }

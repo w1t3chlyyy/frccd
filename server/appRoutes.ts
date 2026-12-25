@@ -2,13 +2,14 @@ import crypto from 'node:crypto';
 import { Router, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
 import { config, loadTokenPacks } from './config.ts';
 import { parseCooldownMessage } from './parseCooldown.ts';
-import { resolveEffectiveSubscription } from './team.ts';
+import { resolveEffectiveSubscription, resolveEffectiveUser } from './team.ts';
 import { getUser, isAdminTg, getActiveFeatures, getTraining, isSubscribed, rateLimit, consumeBudgetWindow, getBudgetWindow, refundBudgetWindow, aiUsageToday, aiUsageAdd, aiTokensGet, aiTokensSpend, demoCreate, demoGet, demoCounts, cardSave, cardList, cardGet, cardDelete, cardSetPostcard, getBusinessConnection, resolveBusinessChat, claimParseSlot, finishParseSlot, sb, useSupabase } from './db.ts';
 import { requireAuth } from './auth.ts';
 import { searchTg } from './providers.ts';
 import { cleanText } from './util.ts';
 import { checkChannelSubs, businessSendPhoto, businessSendMessage, notify, sendBotText, publicUrl } from './bot.ts';
 import { createPayment, type PaymentMethod } from './payments.ts';
+import { createRequisitesRequest } from './wallet.ts';
 import { DESIGN_VERSION, DESIGN_LIBRARIES, FRACS_DESIGN_SYSTEM } from './aiDesign.ts';
 import { signLicenseResponse } from './license-signing.ts';
 
@@ -76,11 +77,12 @@ const needSub = (res: Response) => res.status(402).json({ error: 'subscription_r
 
 appRouter.get('/info', requireAuth, h(async (req, res) => {
   const u = req.user!;
-  if (!isSubscribed(u)) return void needSub(res);
+  const eff = await resolveEffectiveSubscription(u);
+  if (!eff.active) return void needSub(res);
   const rel = await release().catch(() => null);
   res.json({
     key: licenseKey(u.id),
-    until: u.subscriptionUntil,
+    until: eff.until,
     version: rel?.tag ?? null,
     platforms: PLATFORMS.map((p) => ({ id: p.id, label: p.label, available: Boolean(env[p.envUrl] || assetFor(rel, p.match)) })),
   });
@@ -88,7 +90,8 @@ appRouter.get('/info', requireAuth, h(async (req, res) => {
 
 appRouter.get('/download/:platform', requireAuth, h(async (req, res) => {
   const u = req.user!;
-  if (!isSubscribed(u)) return void needSub(res);
+  const eff = await resolveEffectiveSubscription(u);
+  if (!eff.active) return void needSub(res);
   const p = PLATFORMS.find((x) => x.id === req.params.platform);
   if (!p) return void res.status(404).json({ error: 'not_found' });
 
@@ -179,9 +182,10 @@ appRouter.post('/training', h(async (req, res) => {
     return void res.status(429).json({ ok: false, error: 'Слишком часто. Подождите.' });
   }
   const uid = parseKey(req.body?.key);
-  const user = uid ? await getUser(uid) : null;
-  if (!user) return void res.status(401).json({ ok: false, error: 'Неверный ключ лицензии' });
-  if (!isSubscribed(user)) return void res.status(402).json({ ok: false, error: 'Подписка закончилась' });
+  const rawUser = uid ? await getUser(uid) : null;
+  if (!rawUser) return void res.status(401).json({ ok: false, error: 'Неверный ключ лицензии' });
+  const { eff, user } = await resolveEffectiveUser(rawUser);
+  if (!eff.active) return void res.status(402).json({ ok: false, error: 'Подписка закончилась' });
   if (!(await checkChannelSubs(user.tgId))) return void res.status(403).json({ ok: false, error: 'channels_required', message: 'Подпишитесь на обязательные каналы в боте Fracs.' });
   const features = await getActiveFeatures(user);
   if (!features.includes('training')) {
@@ -225,9 +229,10 @@ appRouter.post('/parse-finish', h(async (req, res) => {
 appRouter.post('/tg-search', h(async (req, res) => {
   if (!(await rateLimit(`app-tg-ip:${req.ip}`, 60, 10 * 60_000))) return void res.status(429).json({ ok: false, error: 'Слишком часто. Подождите.' });
   const uid = parseKey(req.body?.key);
-  const user = uid ? await getUser(uid) : null;
-  if (!user) return void res.status(401).json({ ok: false, reason: 'invalid', error: 'Неверный ключ лицензии' });
-  if (!isSubscribed(user)) return void res.status(402).json({ ok: false, reason: 'expired', error: 'Подписка закончилась' });
+  const rawUser = uid ? await getUser(uid) : null;
+  if (!rawUser) return void res.status(401).json({ ok: false, reason: 'invalid', error: 'Неверный ключ лицензии' });
+  const { eff, user } = await resolveEffectiveUser(rawUser);
+  if (!eff.active) return void res.status(402).json({ ok: false, reason: 'expired', error: 'Подписка закончилась' });
   if (!(await checkChannelSubs(user.tgId))) return void res.status(403).json({ ok: false, error: 'channels_required', message: 'Подпишитесь на обязательные каналы в боте Fracs.' });
   const feats = await getActiveFeatures(user);
   if (!feats.includes('telegram')) return void res.status(403).json({ ok: false, error: 'plan', message: 'Telegram-поиск доступен с тарифа Start.' });
@@ -269,9 +274,10 @@ async function fracsAiGate(req: any): Promise<{ user: any } | { error: [number, 
   const raw = orAuthKey(req);
   const uid = raw.length <= 256 ? parseKey(raw) : null;
   if (!uid) return { error: [401, { ok: false, reason: 'invalid' }] };
-  const user = await getUser(uid);
-  if (!user) return { error: [401, { ok: false, reason: 'invalid' }] };
-  if (!isSubscribed(user)) return { error: [402, { ok: false, reason: 'expired' }] };
+  const rawUser = await getUser(uid);
+  if (!rawUser) return { error: [401, { ok: false, reason: 'invalid' }] };
+  const { eff, user } = await resolveEffectiveUser(rawUser);
+  if (!eff.active) return { error: [402, { ok: false, reason: 'expired' }] };
   if (!(await checkChannelSubs(user.tgId))) return { error: [403, { ok: false, reason: 'channels_required' }] };
   const features = await getActiveFeatures(user);
   if (!features.includes('fracs_ai') && !features.includes('ai')) {
@@ -1371,6 +1377,14 @@ appRouter.post('/ai/buy', h(async (req, res) => {
   const rawMethod = String(req.body?.method || 'cryptobot');
   const supportUser = (config.supportUsername || 'HelpManage').replace(/^@/, '');
   if (rawMethod === 'requisites') {
+    const createdReq = await createRequisitesRequest({
+      userId: user.id,
+      kind: 'tokens',
+      itemId: pack.id,
+      title: `Токены Fracs AI: ${pack.title}`,
+      amountRub: pack.priceRub,
+      meta: { tokens: pack.tokens },
+    });
     const whoLabel = user.tgId != null
       ? `${user.username ? '@' + user.username : user.firstName} (id ${user.tgId})`
       : `${user.email || user.firstName} (почта)`;
@@ -1385,6 +1399,7 @@ appRouter.post('/ai/buy', h(async (req, res) => {
     return void res.json({
       ok: true,
       method: 'requisites',
+      requestId: createdReq.id,
       confirmationUrl: `https://t.me/${supportUser}?text=${encodeURIComponent(text)}`,
     });
   }
@@ -1442,13 +1457,14 @@ appRouter.post('/demo', h(async (req, res) => {
   if (!uid && !(await rateLimit(`app-ai-bad:${req.ip}`, 60, 10 * 60_000, true))) {
     return void res.status(429).json({ ok: false, error: 'rate_limited', message: 'Слишком часто. Повторите позже.' });
   }
-  const user = uid ? await getUser(uid) : null;
-  if (!user) return void res.status(401).json({ ok: false, reason: 'invalid' });
+  const rawUser = uid ? await getUser(uid) : null;
+  if (!rawUser) return void res.status(401).json({ ok: false, reason: 'invalid' });
+  const { eff, user } = await resolveEffectiveUser(rawUser);
   const isAdmin = isAdminTg(user.tgId);
   if (!isAdmin && !(await rateLimit(`app-demo:${req.ip}`, 60, 3_600_000, true))) {
     return void res.status(429).json({ ok: false, error: 'rate_limited', message: 'Слишком часто. Повторите позже.' });
   }
-  if (!isSubscribed(user)) return void res.status(402).json({ ok: false, reason: 'expired' });
+  if (!eff.active) return void res.status(402).json({ ok: false, reason: 'expired' });
   if (!(await checkChannelSubs(user.tgId))) {
     return void res.status(403).json({ ok: false, error: 'channels_required', message: 'Подпишитесь на обязательные каналы в боте Fracs.' });
   }
@@ -1509,17 +1525,19 @@ async function appAuth(req: any): Promise<{ user: any; features: string[] } | { 
     // Миниапп/кабинет: пользователь уже залогинен через cookie-сессию (attachUser).
     const su = req.user;
     if (!su) return { error: [401, { ok: false, reason: 'invalid' }] };
-    if (!isSubscribed(su)) return { error: [402, { ok: false, reason: 'expired' }] };
+    const { eff, user: effectiveSu } = await resolveEffectiveUser(su);
+    if (!eff.active) return { error: [402, { ok: false, reason: 'expired' }] };
     if (!(await checkChannelSubs(su.tgId))) return { error: [403, { ok: false, reason: 'channels_required' }] };
-    return { user: su, features: await getActiveFeatures(su) };
+    return { user: su, features: await getActiveFeatures(effectiveSu) };
   }
   const uid = raw.length <= 256 ? parseKey(raw) : null;
   if (!uid) return { error: [401, { ok: false, reason: 'invalid' }] };
-  const user = await getUser(uid);
-  if (!user) return { error: [401, { ok: false, reason: 'invalid' }] };
-  if (!isSubscribed(user)) return { error: [402, { ok: false, reason: 'expired' }] };
-  if (!(await checkChannelSubs(user.tgId))) return { error: [403, { ok: false, reason: 'channels_required' }] };
-  return { user, features: await getActiveFeatures(user) };
+  const rawUser = await getUser(uid);
+  if (!rawUser) return { error: [401, { ok: false, reason: 'invalid' }] };
+  const { eff, user: effectiveUser } = await resolveEffectiveUser(rawUser);
+  if (!eff.active) return { error: [402, { ok: false, reason: 'expired' }] };
+  if (!(await checkChannelSubs(rawUser.tgId))) return { error: [403, { ok: false, reason: 'channels_required' }] };
+  return { user: rawUser, features: await getActiveFeatures(effectiveUser) };
 }
 
 const ULTRA_FEATURES = ['business', 'fracs_ai', 'ai'];

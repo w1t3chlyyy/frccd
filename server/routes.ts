@@ -16,6 +16,7 @@ import {
   regenerateTeamCode,
   removeTeamMember,
   resolveEffectiveSubscription,
+  resolveEffectiveUser,
 } from './team.ts';
 import { findCity, searchCities } from './cities.ts';
 import { getRows, headRows, searchMaps, searchTg, summarize } from './providers.ts';
@@ -24,6 +25,7 @@ import { createPayment, handleCryptoBotWebhook, handleXRocketWebhook, payWithBal
 import {
   applyReferralCode,
   awardReferralCommission,
+  createRequisitesRequest,
   creditWallet,
   debitWallet,
   getBonusQuotaToday,
@@ -540,8 +542,7 @@ api.get('/me', h(async (req, res) => {
   const unlimitedParse = admin || (eff.active && (eff.planId === 'business' || features.includes('unlimited_parse')));
   const cooldownHours = admin || unlimitedParse ? 0 : (eff.active ? parseCooldownHours(eff.planId) : 6);
   const planObj = eff.planId ? plans.find((p) => p.id === eff.planId) : undefined;
-  const reqOrigin = `${req.protocol}://${req.get('host') || 'localhost'}`;
-  const origin = /^https?:\/\//i.test(config.appUrl) && !/localhost:3000/i.test(config.appUrl) ? config.appUrl : reqOrigin;
+  const origin = trustedOrigin(req);
   const [team, referral] = showNew
     ? await Promise.all([getTeamStatus(u, origin), getReferralStatus(u, origin)])
     : [undefined, undefined];
@@ -687,10 +688,13 @@ api.get('/me/avatar', requireAuth, h(async (req, res) => {
 }));
 
 /* ── Команда и реферальное приглашение (тариф Business, до 3 участников) ── */
-const teamOrigin = (req: Request) => {
-  const reqOrigin = `${req.protocol}://${req.get('host') || 'localhost'}`;
-  return /^https?:\/\//i.test(config.appUrl) && !/localhost:3000/i.test(config.appUrl) ? config.appUrl : reqOrigin;
-};
+function trustedOrigin(req: Request): string {
+  if (/^https?:\/\//i.test(config.appUrl) && !/localhost:3000/i.test(config.appUrl)) return config.appUrl;
+  const host = String(req.get('host') || '');
+  if (host && config.allowedHosts.includes(host)) return `${req.protocol}://${host}`;
+  return config.appUrl;
+}
+const teamOrigin = trustedOrigin;
 
 api.get('/team', requireAuth, requireNewFeatures, h(async (req, res) => {
   res.json(await getTeamStatus(req.user!, teamOrigin(req)));
@@ -789,6 +793,13 @@ api.post('/wallet/request-topup', requireAuth, requireNewFeatures, h(async (req,
     return void res.status(400).json({ error: 'bad_amount', message: `Сумма: от ${WALLET_TOPUP_MIN_RUB} до ${WALLET_TOPUP_MAX_RUB.toLocaleString('ru-RU')} ₽.` });
   }
   const u = req.user!;
+  const createdReq = await createRequisitesRequest({
+    userId: u.id,
+    kind: 'wallet_topup',
+    itemId: 'wallet_topup',
+    title: `Пополнение основного баланса на ${amountRub.toLocaleString('ru-RU')} ₽`,
+    amountRub,
+  });
   const whoLabel = u.tgId != null
     ? `${u.username ? '@' + u.username : u.firstName} (id ${u.tgId})`
     : `${u.email || u.firstName} (почта)`;
@@ -798,7 +809,7 @@ api.post('/wallet/request-topup', requireAuth, requireNewFeatures, h(async (req,
       `💰 Заявка на пополнение баланса (реквизиты)\n${whoLabel}\nСумма: ${amountRub.toLocaleString('ru-RU')} ₽\nID: ${u.id}`,
     ).catch(() => {});
   }
-  res.json({ ok: true });
+  res.json({ ok: true, requestId: createdReq.id });
 }));
 
 api.get('/referral', requireAuth, requireNewFeatures, h(async (req, res) => {
@@ -824,11 +835,11 @@ api.get('/potok-v2', requireAuth, h(async (req, res) => {
   res.json({lessons: POTOK_LESSONS});
 }));
 
-/** Раздел «Обучение»: только для подписчиков с features.training (тарифы PRO и Ultra). */
+/** Раздел «Обучение»: только для подписчиков с features.training (тарифы PRO, Ultra и Business). */
 api.get('/training', requireAuth, h(async (req, res) => {
-  const u = req.user!;
-  if (!isSubscribed(u)) return void res.status(402).json({ error: 'subscription_required', message: 'Раздел доступен по подписке.' });
-  const features = await getActiveFeatures(u);
+  const { eff, user: effectiveUser } = await resolveEffectiveUser(req.user!);
+  if (!eff.active) return void res.status(402).json({ error: 'subscription_required', message: 'Раздел доступен по подписке.' });
+  const features = await getActiveFeatures(effectiveUser);
   if (!features.includes('training')) {
     return void res.status(402).json({ error: 'training_required', message: 'Раздел «Обучение» доступен на тарифах PRO и Ultra.' });
   }
@@ -905,10 +916,10 @@ function teaser(rec: SearchRecord) {
   }));
 }
 
-const view = (rec: SearchRecord, u: User) => ({
+const view = (rec: SearchRecord, u: User, subscribedOverride?: boolean) => ({
   id: rec.id, kind: rec.kind, createdAt: rec.createdAt, demo: rec.demo, query: rec.query, stats: rec.stats,
   rowsTotal: rec.rowsTotal,
-  teaser: isSubscribed(u) ? [] : teaser(rec),
+  teaser: (subscribedOverride ?? isSubscribed(u)) ? [] : teaser(rec),
 });
 
 async function fullTrialView(rec: SearchRecord, user: User) {
@@ -954,13 +965,12 @@ api.post('/search/maps', requireAuth, h(async (req, res) => {
   if (niche.length < 2) return void res.status(400).json({ error: 'bad_niche', message: 'Укажите нишу — например, «автосервис».' });
   if (!city) return void res.status(400).json({ error: 'bad_city', message: 'Выберите город из списка.' });
 
-  const again = await findRecent(req.user!, 'maps', (s) => s.query.cityId === city.id && norm(s.query.niche || '') === norm(niche));
-  if (again) return void res.json(view(again, req.user!));
-  if (!(await gate(req, res))) return;
-
   const eff = await resolveEffectiveSubscription(req.user!);
   const subscribed = eff.active;
   const effectiveUser: User = subscribed ? { ...req.user!, subscriptionUntil: eff.until, planId: eff.planId } : req.user!;
+  const again = await findRecent(req.user!, 'maps', (s) => s.query.cityId === city.id && norm(s.query.niche || '') === norm(niche));
+  if (again) return void res.json(view(again, req.user!, subscribed));
+  if (!(await gate(req, res))) return;
   if (!subscribed && await hasUsedTrial(req.user!.id, 'maps')) return void trialUsed(res);
   if (subscribed) {
     const feats = await getActiveFeatures(effectiveUser);
@@ -984,7 +994,7 @@ api.post('/search/maps', requireAuth, h(async (req, res) => {
     await insertSearch(rec);
     savedRows = rec.rowsTotal > 0;
     if (parseRunId) await finishParseSlot(req.user!.id, parseRunId, rec.rowsTotal > 0);
-    res.json(view(rec, req.user!));
+    res.json(view(rec, req.user!, subscribed));
   } catch (e: any) {
     // An error while acknowledging a successful, saved search must not release
     // the slot: the first acknowledgement may already have committed.
@@ -997,7 +1007,8 @@ api.post('/search/maps', requireAuth, h(async (req, res) => {
 api.post('/search/maps/trial/start', requireAuth, h(async (req, res) => {
   const user = req.user!;
   const isAdmin = config.adminTgId > 0 && user.tgId === config.adminTgId;
-  if (isSubscribed(user) && !isAdmin) return void res.status(403).json({ error: 'subscription_active', message: 'Пробный запуск доступен только без активной подписки.' });
+  const eff = await resolveEffectiveSubscription(user);
+  if (eff.active && !isAdmin) return void res.status(403).json({ error: 'subscription_active', message: 'Пробный запуск доступен только без активной подписки.' });
   if (await hasUsedTrial(user.id, 'maps')) return void trialUsed(res);
   if (!(await gate(req, res))) return;
   if (!config.mapsWorkerUrl || !config.mapsWorkerToken) {
@@ -1138,14 +1149,15 @@ api.post('/search/tg', requireAuth, h(async (req, res) => {
   const days = Math.min(3, Math.max(1, Math.round(Number(req.body?.days) || 3)));
   if (phrase.length < 3) return void res.status(400).json({ error: 'bad_phrase', message: 'Опишите, кому и что нужно — например, «нужен сайт».' });
 
+  const { eff, user: effectiveUser } = await resolveEffectiveUser(req.user!);
+  const subscribed = eff.active;
   const again = await findRecent(req.user!, 'tg', (s) => norm(s.query.phrase || '') === norm(phrase) && s.query.days === days);
-  if (again) return void res.json(view(again, req.user!));
+  if (again) return void res.json(view(again, req.user!, subscribed));
   if (!(await gate(req, res))) return;
 
-  const subscribed = isSubscribed(req.user!);
   if (!subscribed && await hasUsedTrial(req.user!.id, 'tg')) return void trialUsed(res);
   if (subscribed) {
-    const feats = await getActiveFeatures(req.user!);
+    const feats = await getActiveFeatures(effectiveUser);
     if (!feats.includes('telegram')) return void res.status(403).json({ error: 'plan', message: 'Telegram-поиск недоступен на вашем тарифе.' });
   }
   try {
@@ -1158,7 +1170,7 @@ api.post('/search/tg', requireAuth, h(async (req, res) => {
     };
     if (!subscribed && rec.rowsTotal > 0 && !(await claimTrial(req.user!.id, 'tg'))) return void trialUsed(res);
     await insertSearch(rec);
-    res.json(view(rec, req.user!));
+    res.json(view(rec, req.user!, subscribed));
   } catch (e: any) {
     console.error('[tg]', e);
     res.status(502).json({ error: 'provider', message: 'Не удалось получить данные. Попробуйте позже или измените запрос.' });
@@ -1167,7 +1179,8 @@ api.post('/search/tg', requireAuth, h(async (req, res) => {
 
 api.get('/searches', requireAuth, h(async (req, res) => {
   const kind = req.query.kind === 'tg' ? 'tg' : 'maps';
-  const items = (await listSearches(req.user!.id, kind, 10)).map((s) => view(s, req.user!));
+  const eff = await resolveEffectiveSubscription(req.user!);
+  const items = (await listSearches(req.user!.id, kind, 10)).map((s) => view(s, req.user!, eff.active));
   res.json({ items });
 }));
 
@@ -1179,18 +1192,20 @@ const trialUsed = (res: Response) =>
 api.get('/search/:id', requireAuth, h(async (req, res) => {
   const rec = await getSearch(String(req.params.id), req.user!.id);
   if (!rec) return void res.status(404).json({ error: 'not_found' });
-  res.json(view(rec, req.user!));
+  const eff = await resolveEffectiveSubscription(req.user!);
+  res.json(view(rec, req.user!, eff.active));
 }));
 
 api.get('/search/:id/rows', requireAuth, h(async (req, res) => {
-  if (!isSubscribed(req.user!)) {
+  const eff = await resolveEffectiveSubscription(req.user!);
+  if (!eff.active) {
     const exists = await getSearch(String(req.params.id), req.user!.id);
     return void (exists ? needSub(res) : res.status(404).json({ error: 'not_found' }));
   }
   const rec = await getSearch(String(req.params.id), req.user!.id, true);
   if (!rec) return void res.status(404).json({ error: 'not_found' });
-  const offset = Math.max(0, Number(req.query.offset) || 0);
-  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 50));
+  const offset = Math.max(0, Math.floor(Number(req.query.offset) || 0));
+  const limit = Math.min(100, Math.max(1, Math.floor(Number(req.query.limit) || 50)));
   res.json({ rows: getRows(rec, offset, limit), total: rec.rowsTotal });
 }));
 
@@ -1201,7 +1216,8 @@ const csvCell = (v: unknown) => {
 };
 
 api.get('/search/:id/export.csv', requireAuth, h(async (req, res) => {
-  if (!isSubscribed(req.user!)) {
+  const eff = await resolveEffectiveSubscription(req.user!);
+  if (!eff.active) {
     const exists = await getSearch(String(req.params.id), req.user!.id);
     return void (exists ? needSub(res) : res.status(404).json({ error: 'not_found' }));
   }
@@ -1244,7 +1260,7 @@ api.post('/roulette/spin', requireAuth, h(async (req, res) => {
   }
 }));
 
-/** Заявка на подписку, пакет токенов или публикацию сайта по реквизитам: уведомляем админа в Telegram, клиент переходит в @HelpManage. */
+/** Заявка на подписку, пакет токенов, лимиты или публикацию сайта по реквизитам: фиксируем в единой очереди админки и уведомляем админа. */
 api.post('/payments/request', requireAuth, h(async (req, res) => {
   if (!(await rateLimit(`payreq:${req.user!.id}`, 5, 10 * 60_000))) return void res.status(429).json({ error: 'rate_limited', message: 'Слишком часто. Подождите немного.' });
   const reqPlanId = String(req.body?.planId || '');
@@ -1252,17 +1268,33 @@ api.post('/payments/request', requireAuth, h(async (req, res) => {
     return void res.status(403).json({ error: 'feature_unavailable', message: 'Тариф Business пока доступен только администратору.' });
   }
   const isPublication = reqPlanId === 'publication_30d';
-  const pack = isPublication ? undefined : loadTokenPacks().find((t) => t.id === reqPlanId);
-  const plans = (pack || isPublication) ? [] : await getPlans();
-  const plan = (pack || isPublication) ? undefined : plans.find((p) => p.id === reqPlanId);
-  if (!isPublication && !pack && !plan) return void res.status(400).json({ error: 'bad_plan', message: 'Неизвестный тариф' });
+  const isPublicationRenew = reqPlanId === 'publication_renew';
+  const pack = (isPublication || isPublicationRenew) ? undefined : loadTokenPacks().find((t) => t.id === reqPlanId);
+  const limitPack = (isPublication || isPublicationRenew || pack) ? undefined : LIMIT_PACKS.find((l) => l.id === reqPlanId);
+  const plans = (pack || limitPack || isPublication || isPublicationRenew) ? [] : await getPlans();
+  const plan = (pack || limitPack || isPublication || isPublicationRenew) ? undefined : plans.find((p) => p.id === reqPlanId);
+  if (!isPublication && !isPublicationRenew && !pack && !limitPack && !plan) return void res.status(400).json({ error: 'bad_plan', message: 'Неизвестный тариф' });
   const u = req.user!;
   if (pack) {
-    const feats = await getActiveFeatures(u);
+    const { user: effectiveUser } = await resolveEffectiveUser(u);
+    const feats = await getActiveFeatures(effectiveUser);
     if (!feats.includes('fracs_ai') && !feats.includes('ai')) {
       return void res.status(402).json({ error: 'ultra_required', message: 'Пакеты токенов Fracs AI доступны только на тарифах Ultra и Business.' });
     }
   }
+  const rawSlug = typeof req.body?.slug === 'string' ? req.body.slug.trim().toLowerCase() : '';
+  const slug = /^[a-z0-9][a-z0-9-]{1,46}[a-z0-9]$/.test(rawSlug) ? rawSlug : '';
+  const createdReq = await createRequisitesRequest(
+    isPublication
+      ? { userId: u.id, kind: 'publication', itemId: 'publication_30d', title: 'Публикация сайта на 30 дней', amountRub: PUBLICATION_PRICE_RUB, meta: { count: 1 } }
+      : isPublicationRenew
+        ? { userId: u.id, kind: 'publication_renew', itemId: 'publication_renew', title: slug ? `Продление сайта ${slug}.fracs.pro (30 дн.)` : 'Продление сайта (30 дн.)', amountRub: PUBLICATION_RENEW_PRICE_RUB, meta: { days: 30, ...(slug ? { slug } : {}) } }
+        : pack
+          ? { userId: u.id, kind: 'tokens', itemId: pack.id, title: `Токены Fracs AI: ${pack.title}`, amountRub: pack.priceRub, meta: { tokens: pack.tokens } }
+          : limitPack
+            ? { userId: u.id, kind: 'limits', itemId: limitPack.id, title: `Дневной лимит: ${limitPack.title}`, amountRub: limitPack.priceRub, meta: { extraSearches: limitPack.extraSearches } }
+            : { userId: u.id, kind: 'subscription', itemId: plan!.id, title: `Подписка ${plan!.title} (${plan!.days} дн.)`, amountRub: plan!.priceRub, meta: { planId: plan!.id, days: plan!.days } },
+  );
   const whoLabel = u.tgId != null
     ? `${u.username ? '@' + u.username : u.firstName} (id ${u.tgId})`
     : `${u.email || u.firstName} (почта)`;
@@ -1271,13 +1303,17 @@ api.post('/payments/request', requireAuth, h(async (req, res) => {
     await notify(
       config.adminTgId,
       isPublication
-        ? `🧾 Заявка на публикацию сайта (реквизиты)\n${whoLabel}\nУслуга: Публикация 1 сайта на 30 дней, 300 ₽\n\nВыдать: /grantpub ${targetGrant} 1`
-        : pack
-          ? `🧾 Заявка на токены Fracs AI (реквизиты)\n${whoLabel}\nПакет: ${pack.title}, ${pack.priceRub} ₽\n\nВыдать: /granttokens ${targetGrant} ${pack.tokens}`
-          : `🧾 Заявка на подписку (реквизиты)\n${whoLabel}\nТариф: ${plan!.title}, ${plan!.priceRub} ₽\n\nПосле проверки перевода подтвердить и выдать: /grantpaid ${targetGrant} ${plan!.days} ${plan!.id}`,
-    );
+        ? `🧾 Заявка на публикацию сайта (реквизиты)\n${whoLabel}\nУслуга: Публикация 1 сайта на 30 дней, ${PUBLICATION_PRICE_RUB} ₽\n\nВыдать: /grantpub ${targetGrant} 1`
+        : isPublicationRenew
+          ? `🧾 Заявка на продление сайта (реквизиты)\n${whoLabel}\nУслуга: ${createdReq.title}, ${PUBLICATION_RENEW_PRICE_RUB} ₽\nПодтвердите в админ-панели.`
+          : pack
+            ? `🧾 Заявка на токены Fracs AI (реквизиты)\n${whoLabel}\nПакет: ${pack.title}, ${pack.priceRub} ₽\n\nВыдать: /granttokens ${targetGrant} ${pack.tokens}`
+            : limitPack
+              ? `🧾 Заявка на лимит запросов (реквизиты)\n${whoLabel}\nПакет: ${limitPack.title}, ${limitPack.priceRub} ₽\nПодтвердите в админ-панели.`
+              : `🧾 Заявка на подписку (реквизиты)\n${whoLabel}\nТариф: ${plan!.title}, ${plan!.priceRub} ₽\n\nПосле проверки перевода подтвердить и выдать: /grantpaid ${targetGrant} ${plan!.days} ${plan!.id}`,
+    ).catch(() => {});
   }
-  res.json({ ok: true });
+  res.json({ ok: true, requestId: createdReq.id });
 }));
 
 api.post('/payments/create', requireAuth, h(async (req, res) => {

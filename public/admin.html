@@ -174,6 +174,23 @@
         <div id="u-list" class="u-list"></div>
       </div>
 
+      <details class="drawer-sec" id="d-requisites-pending">
+        <summary>
+          <span>Переходы «По реквизитам» (@HelpManage)</span>
+          <span class="sum-meta" id="req-pending-meta"></span>
+        </summary>
+        <div class="drawer-body">
+          <div class="mini-form">
+            <div class="uhead">
+              <h4>Нажатия кнопки «Реквизиты» в кабинете</h4>
+              <button class="btn sm" id="req-load">Обновить</button>
+            </div>
+            <p class="hint" style="margin-top:0">Когда клиент жмёт «Реквизиты», его переводит в @HelpManage, а переход фиксируется здесь для выдачи в 1 клик. Также всё можно выдать вручную в списке пользователей выше или в блоке ниже.</p>
+            <div id="requisites-list" class="hint">Загружается…</div>
+          </div>
+        </div>
+      </details>
+
       <details class="drawer-sec" id="d-market-pending">
         <summary>
           <span>Заявки и проверки API</span>
@@ -200,23 +217,40 @@
 
       <details class="drawer-sec" id="d-manual-grant">
         <summary>
-          <span>Выдача по ID или email</span>
-          <span class="sum-meta">Если удобнее не искать в списке</span>
+          <span>Ручная выдача (по @username, ID или email)</span>
+          <span class="sum-meta">После оплаты в @HelpManage или по запросу</span>
         </summary>
         <div class="drawer-body">
           <div class="mini-form">
+            <h4>Основной баланс Fracs (₽)</h4>
+            <div class="row">
+              <input id="wal-who" type="text" placeholder="@username, Telegram ID или email">
+              <input id="wal-amount" type="text" inputmode="decimal" placeholder="Сумма, ₽">
+              <button class="btn primary" id="wal-credit">+ Начислить</button>
+              <button class="btn danger" id="wal-debit">− Списать</button>
+            </div>
+          </div>
+          <div class="mini-form">
             <h4>Подписка</h4>
             <div class="row">
-              <input id="g-who" type="text" placeholder="Telegram ID или эл. почта">
+              <input id="g-who" type="text" placeholder="@username, Telegram ID или email">
               <select id="g-plan"></select>
               <input id="g-days" type="number" inputmode="numeric" value="30" min="1" max="3650">
               <button class="btn primary" id="g-go">Выдать</button>
             </div>
           </div>
           <div class="mini-form">
+            <h4>Доп. запросы поиска (сегодня)</h4>
+            <div class="row">
+              <input id="lim-who" type="text" placeholder="@username, Telegram ID или email">
+              <input id="lim-extra" type="number" inputmode="numeric" value="20" min="1" max="1000" placeholder="Кол-во">
+              <button class="btn primary" id="lim-go">Выдать</button>
+            </div>
+          </div>
+          <div class="mini-form">
             <h4>Поток V2</h4>
             <div class="row">
-              <input id="course-who" type="text" placeholder="Telegram ID или эл. почта">
+              <input id="course-who" type="text" placeholder="@username, Telegram ID или email">
               <button class="btn primary" id="course-grant">Выдать доступ</button>
               <button class="btn danger" id="course-revoke">Снять доступ</button>
             </div>
@@ -224,7 +258,7 @@
           <div class="mini-form">
             <h4>Лимиты Fracs AI</h4>
             <div class="row">
-              <input id="tk-who" type="text" placeholder="Telegram ID или эл. почта">
+              <input id="tk-who" type="text" placeholder="@username, Telegram ID или email">
               <select id="tk-pack"></select>
               <input id="tk-amount" type="number" inputmode="numeric" value="25000" min="1" max="50000000" placeholder="Токенов">
               <button class="btn primary" id="tk-go">Выдать</button>
@@ -233,14 +267,22 @@
           <div class="mini-form">
             <h4>Публикация сайта на 30 дней</h4>
             <div class="row">
-              <input id="pub-who" type="text" placeholder="Telegram ID или эл. почта">
+              <input id="pub-who" type="text" placeholder="@username, Telegram ID или email">
               <input id="pub-count" type="number" inputmode="numeric" value="1" min="1" max="50" placeholder="Кол-во">
               <button class="btn primary" id="pub-go">Выдать</button>
             </div>
             <p class="hint">300 ₽ за одну публикацию (179 ₽ при продлении вручную). На тарифе Ultra — бесплатно.</p>
           </div>
           <div class="mini-form">
-            <h4>Баланс API</h4>
+            <h4>Продлить опубликованный сайт fracs.pro</h4>
+            <div class="row">
+              <input id="pub-ren-slug" type="text" placeholder="Поддомен (slug, без .fracs.pro)">
+              <input id="pub-ren-days" type="number" inputmode="numeric" value="30" min="1" max="365" placeholder="Дней">
+              <button class="btn primary" id="pub-ren-go">Продлить</button>
+            </div>
+          </div>
+          <div class="mini-form">
+            <h4>Баланс API (старый)</h4>
             <div class="row">
               <input id="market-credit-who" type="text" placeholder="@username, Telegram ID или email">
               <input id="market-credit-amount" type="text" inputmode="decimal" placeholder="Сумма, ₽">
@@ -378,6 +420,6 @@
 
   <div id="toast"></div>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <script src="/admin.js?v=6"></script>
+  <script src="/admin.js?v=8"></script>
 </body>
 </html>

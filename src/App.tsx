@@ -410,7 +410,7 @@ type SiteConfig = { plans?: Plan[]; education?: EducationCfg; supportUsername?: 
 let configPromise: Promise<SiteConfig> | null = null;
 function loadSiteConfig(): Promise<SiteConfig> {
   if (!configPromise) {
-    configPromise = fetch('/api/config')
+    configPromise = fetch('/api/config', { credentials: 'same-origin' })
       .then((r) => { if (!r.ok) throw new Error('config'); return r.json(); })
       .catch((e) => { configPromise = null; throw e; });
   }
@@ -711,8 +711,8 @@ function PricingEducationRail() {
     return () => { window.removeEventListener('resize', evaluate); reduce.removeEventListener('change', evaluate); };
   }, []);
 
-  const preTrigger = Math.round(size.h * 0.28);
-  const revealDist = Math.round(size.h * 0.6);
+  const preTrigger = Math.round(size.h * 0.34);
+  const revealDist = Math.round(size.h * 0.62);
   const hStart = Math.max(0, revealDist - preTrigger);
   const totalScroll = hStart + size.w;
 
@@ -762,10 +762,14 @@ function PricingEducationRail() {
     window.addEventListener('resize', onScroll);
     const mo = new MutationObserver(onScroll);
     mo.observe(wrap, { childList: true, subtree: true });
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onScroll) : null;
+    if (ro && bizInnerRef.current) ro.observe(bizInnerRef.current);
+    (document as Document & { fonts?: { ready?: Promise<unknown> } }).fonts?.ready?.then(onScroll).catch(() => {});
     return () => {
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onScroll);
       mo.disconnect();
+      ro?.disconnect();
       if (raf) cancelAnimationFrame(raf);
     };
   }, [rail, size.w, size.h, preTrigger, revealDist, hStart, totalScroll]);
@@ -912,11 +916,16 @@ export default function App() {
         </header>
         <HalftoneFlowHero
           title={"Мы знаем кому\n*нужны ваши услуги*"}
-          description="Компании без сайта на картах 2ГИС и люди, которые сегодня ищут подрядчика в Telegram-чатах. Контакты — в личном кабинете, выгрузка в CSV."
-          prompts={['найти клиентов без сайта в Казани…', 'кто ищет подрядчика в Telegram…', 'собрать контакты автосервисов…']}
-          ctaLabel="Попробовать поиск"
+          description="Поиск тёплых лидов в 2ГИС и Telegram, сборка и публикация сайтов с Fracs AI, API нейросетей и рассылки владельцам — в одном кабинете."
+          prompts={[
+            'найти компании без сайта в 2ГИС…',
+            'собрать сайт для клиента через Fracs AI…',
+            'кто сегодня ищет подрядчика в Telegram…',
+            'опубликовать лендинг на .fracs.pro…',
+          ]}
+          ctaLabel="Начать работу"
           onSubmit={() => { window.location.href = '/app'; }}
-          proof="Тысячи контактов еженедельно — карты 2ГИС и Telegram"
+          proof="Поиск лидов, Fracs AI, API нейросетей и хостинг — единая платформа"
           avatars={['АП', 'МК', 'ДВ']}
           palette="ember"
           height="100svh"
