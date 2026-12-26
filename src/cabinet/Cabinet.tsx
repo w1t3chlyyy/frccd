@@ -324,6 +324,12 @@ function ChannelsRequired({ onRetry, botUsername }: { onRetry: () => void; botUs
   );
 }
 
+const SECTIONS: Record<string, [string, string]> = {
+  app: ['Программа', 'Парсер клиентов для Windows, macOS и Linux'], demo: ['Демопоиск', 'Пробный поиск компаний на карте'], base: ['База', 'Ваши лиды и история работы с ними'],
+  traffic: ['Трафик', 'Подписчики для вашего канала или чата'], publication: ['Публикация', 'Сайт из ZIP-архива на адресе .fracs.pro'], market: ['API нейросетей', 'Модели, ключи и расходы с единого баланса'],
+  training: ['Обучение', 'Тренировки переговоров'], tasks: ['Задания', 'Выполняйте и получайте подписку'], bonus: ['Бонусы', 'Подарки и промокоды'],
+};
+
 export default function Cabinet() {
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [me, setMe] = useState<Me | null>(null);
@@ -558,7 +564,12 @@ export default function Cabinet() {
         </nav>
       </aside>
 
-      <main className="lg:ml-60 px-4 sm:px-6 pb-14 pt-6">
+      <main className="lg:ml-60 min-h-screen flex flex-col px-4 sm:px-8 xl:px-12 pt-8 pb-8">
+        <div className="cab-body w-full max-w-6xl mx-auto flex-1 flex flex-col">
+        <header className="mb-8 pb-6 border-b border-white/10">
+          <p className="cab-title text-[32px] sm:text-[40px] font-semibold leading-tight tracking-tight" role="heading" aria-level={1}>{SECTIONS[tab][0]}</p>
+          <p className="mt-2 text-[16px] text-[#a3a3a3]">{SECTIONS[tab][1]}</p>
+        </header>
 
         <div>
           {paidBanner && (
@@ -606,7 +617,7 @@ export default function Cabinet() {
           )}
         </div>
 
-        <footer className="mt-12 border-t border-white/[0.1] pt-6 flex flex-wrap items-center justify-between gap-3 text-[12.5px] text-[#a3a3a3]">
+        <footer className="mt-auto border-t border-white/[0.1] pt-6 flex flex-wrap items-center justify-between gap-3 text-[12.5px] text-[#a3a3a3]">
           <a href="https://t.me/HelpManage" target="_blank" rel="noreferrer" className="hover:text-[#ff6b00] transition-colors">Поддержка: @HelpManage</a>
           <div className="flex flex-wrap items-center gap-5">
             <a href="/privacy" className="hover:text-white transition-colors">Политика</a>
@@ -614,6 +625,7 @@ export default function Cabinet() {
             <a href="/offer" className="hover:text-white transition-colors">Оферта</a>
           </div>
         </footer>
+        </div>
       </main>
 
       {plansOpen && (

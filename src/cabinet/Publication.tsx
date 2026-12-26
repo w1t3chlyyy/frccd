@@ -187,14 +187,8 @@ export default function Publication({
   }
 
   return (
-    <div className="mx-auto max-w-6xl pb-6 text-white">
-      <header className="mb-6 flex flex-wrap items-end justify-between gap-3 border-b border-white/[0.1] pb-5">
-        <div>
-          <h1 className="font-heading text-[28px] font-medium leading-tight tracking-[-0.02em] sm:text-4xl">Публикация сайтов</h1>
-          <p className="mt-2 text-[14px] leading-relaxed text-[#a3a3a3]">
-            Загрузите архив со статическим сайтом и выберите адрес на .fracs.pro.
-          </p>
-        </div>
+    <div className="w-full pb-10 text-white">
+      <header className="mb-4 flex justify-end empty:hidden">
         {status && (
           <span className="shrink-0 text-[13px] font-medium tabular-nums text-[#ff6b00]">
             {status.freeUltra ? 'Включено в подписку' : `Доступно: ${status.credits}`}
