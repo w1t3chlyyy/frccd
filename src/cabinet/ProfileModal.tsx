@@ -794,9 +794,10 @@ export default function ProfileModal({
           </div>
         )}
 
-        </div>
+    </>
+  );
 
-        {/* Низ окна */}
+  const footer = (
         <div className="shrink-0 mt-4 pt-4 border-t border-white/[0.1] flex items-center justify-between gap-3">
           {!sub?.active ? (
             <button
@@ -832,10 +833,11 @@ export default function ProfileModal({
             <LogOut className="w-4 h-4" />
             Выйти
           </button>
-    </>
+        </div>
   );
 
-  if (inline) return <div className="max-w-2xl text-white">{content}</div>;
+  if (inline) return <div className="max-w-2xl text-white">{content}{footer}</div>;
+
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -896,6 +898,7 @@ export default function ProfileModal({
         <div className="flex-1 min-h-0 overflow-y-auto mt-4 pr-1 [scrollbar-width:thin]">
           {content}
         </div>
+        {footer}
       </div>
     </div>
   );
