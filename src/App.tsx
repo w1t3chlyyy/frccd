@@ -943,7 +943,7 @@ export default function App() {
       <HalftoneWordmarkFooter
         wordmark="fracs"
         label="Fracs"
-        meta="Самозанятый Бенаи Тимур Рустамович · ИНН 920159216794"
+        meta="Самозанятый Мурзин Семен Константинович · ИНН 920004048610"
         columns={FOOTER_COLUMNS}
         palette={{ background: '#0b0908', ink: '#f3e6dc', warm: '#F26522' }}
         crop={0}

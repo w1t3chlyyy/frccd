@@ -11,6 +11,7 @@ import Roulette from './Roulette';
 import Tasks from './Tasks';
 import Potok from './Potok';
 import Market from './Market';
+import Traffic from './Traffic';
 import Publication from './Publication';
 
 import type { AppConfig, Me } from './types';
@@ -346,10 +347,10 @@ export default function Cabinet() {
   // Кнопка «Открыть базу» в боте ведёт на /app?tab=base — открываем сразу Базу.
   // ВАЖНО: хук объявлен до любых условных return, иначе число хуков
   // меняется между рендерами → React error #310.
-  const [tab, setTab] = useState<'app' | 'base' | 'bonus' | 'tasks' | 'training' | 'demo' | 'market' | 'publication'>(() => {
+  const [tab, setTab] = useState<'app' | 'base' | 'bonus' | 'tasks' | 'training' | 'demo' | 'market' | 'publication' | 'traffic'>(() => {
     const p = new URLSearchParams(window.location.search);
     const t = p.get('tab');
-    if (t === 'base' || t === 'bonus' || t === 'tasks' || t === 'training' || t === 'market' || t === 'publication') {
+    if (t === 'base' || t === 'bonus' || t === 'tasks' || t === 'training' || t === 'market' || t === 'publication' || t === 'traffic') {
       p.delete('tab');
       const rest = p.toString();
       window.history.replaceState({}, '', '/app' + (rest ? `?${rest}` : ''));
@@ -617,6 +618,7 @@ export default function Cabinet() {
               </button>
             </>
           )}
+          <button onClick={() => setTab('traffic')} className={tabCls(tab === 'traffic')}><Send className="w-4 h-4 shrink-0" /> Трафик</button>
           <button onClick={() => setTab('training')} className={tabCls(tab === 'training')}>
             <GraduationCap className="w-4 h-4 shrink-0" /> Обучение
           </button>
@@ -662,7 +664,7 @@ export default function Cabinet() {
           )}
           {tab === 'market' ? (
             <Market config={config} showBalance={showNew} unifiedBalanceKopecks={balanceKopecks} onBalanceChange={() => { void refresh().catch(() => {}); }} onOpenWallet={showNew ? () => openProfile('balance') : undefined} />
-          ) : tab === 'publication' ? (
+          ) : tab === 'traffic' ? <Traffic userId={me.user.id} bot={config?.botUsername} manager={config?.supportUsername} /> : tab === 'publication' ? (
             <Publication config={config} showBalance={showNew} unifiedBalanceKopecks={balanceKopecks} onBalanceChange={() => { void refresh().catch(() => {}); }} onOpenWallet={showNew ? () => openProfile('balance') : undefined} />
           ) : tab === 'demo' ? <DemoMaps /> : tab === 'training' ? <Potok userId={me.user.id} identity={me.user.username ? '@'+me.user.username : me.user.firstName || me.user.id} /> : tab === 'tasks' ? <Tasks /> : tab === 'bonus' ? (
             <Roulette

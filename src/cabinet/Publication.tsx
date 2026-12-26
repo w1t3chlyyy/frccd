@@ -281,7 +281,7 @@ export default function Publication({
                   onChange={e=>{setAi(e.target.checked);if(selectedFile) void checkArchive(selectedFile,undefined,e.target.checked)}} />
                 Подготовить с FracsAI
               </label>
-              <p className="mt-1 text-xs leading-relaxed text-[#aaa]">{status?.aiAvailable === false ? 'FracsAI пока недоступен. Автоматическая проверка и исправление ссылок работают без модели.' : 'FracsAI выберет главную страницу и режим исправления ссылок. В модель передаются только имена файлов.'}</p>
+              <p className="mt-1 text-xs leading-relaxed text-[#aaa]">{status?.aiAvailable === false ? 'FracsAI пока недоступен. Автоматическая проверка и исправление ссылок работают без модели.' : 'FracsAI выберет главную страницу и режим исправления ссылок. Для выбора используются имена файлов.'}</p>
               <label
                 className={`mt-2 flex min-h-34 cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed border-white/[0.2] bg-black px-4 py-5 text-center transition hover:border-[#ff6b00] focus-within:outline focus-within:outline-2 focus-within:outline-[#ff6b00] ${busy ? 'pointer-events-none opacity-60' : ''}`}
                 onDragOver={(e) => e.preventDefault()}
@@ -321,7 +321,7 @@ export default function Publication({
                     {report.pages.map(page=><option key={page} value={page}>{page}</option>)}
                   </select>
                   <p className="mt-2 text-xs text-[#bbb]">Исправлено ссылок: {report.fixes} · Вне выбранной папки: {report.excluded}</p>
-                  <p className="mt-1 text-xs text-[#bbb]">{report.scanned?'Антивирусная проверка пройдена':'Антивирусная проверка не подключена'}</p>
+                  <p className="mt-1 text-xs text-[#bbb]">{report.scanned?'Антивирусная проверка пройдена':'Перед публикацией FracsAI получит и проверит исходный код сайта.'}</p>
                 </div>
               )}
               {message && (
@@ -508,3 +508,4 @@ export default function Publication({
     </div>
   );
 }
+

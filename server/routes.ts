@@ -53,6 +53,7 @@ import { loadMarketCatalog } from './marketCatalog.ts';
 import { createBetaKey, hashBetaKey } from './marketGateway.ts';
 import { isMarketTopupAmount } from '../shared/marketTopup.ts';
 import { marketFinanceReady } from './marketAdmin.ts';
+import {reviewPublicationCode} from './publicationAi.ts';
 import { preparePublication, decodeArchive } from './preparePublication.ts';
 import { ArchiveError, MAX_ARCHIVE_BYTES } from './publicationArchive.ts';
 import { getSiteReview, listSiteReviews } from './reviews.ts';
@@ -158,7 +159,7 @@ api.post('/publication/sites', requireAuth, h(async (req, res) => {
   if (!(await rateLimit(`publication:${req.user!.id}`,20,86400_000,true))) return void res.status(429).json({error:'rate_limited',message:'Достигнут суточный лимит публикаций.'});
 
   let collected;
-  try { collected = await preparePublication(decodeArchive(raw,MAX_ARCHIVE_BYTES), {entry:req.body.entry, repair:req.body.repair}); }
+  try { collected = await preparePublication(decodeArchive(raw,MAX_ARCHIVE_BYTES), {entry:req.body.entry, repair:req.body.repair}); await reviewPublicationCode(collected.files); }
   catch (e) { if (e instanceof ArchiveError) return void res.status(400).json({error:'invalid_archive',message:e.message}); throw e; }
   const files = collected.files.map(file => ({path:file.path, contentBase64:file.content.toString('base64'), contentType: contentTypeForSitePath(file.path)}));
   const index = collected.files.find(file => file.path.toLowerCase() === 'index.html');
@@ -1340,3 +1341,34 @@ api.post('/payments/create', requireAuth, h(async (req, res) => {
     res.status(e.status || 502).json({ error: e.code || 'payment', message: e.status ? e.message : 'Не удалось создать платёж. Попробуйте позже.' });
   }
 }));
+import {filters as audienceFilters,categories as trafficCategories,placements as trafficPlacements} from '../shared/traffic.ts';
+async function verifyTrafficChat(req:import('express').Request,res:import('express').Response){
+  if(!req.user!.tgId) return void res.status(400).json({message:'Войдите через Telegram.'});
+  if(!(await rateLimit('traffic-check:'+req.user!.id,30,3600000,true))) return void res.status(429).json({message:'Попробуйте позже.'});
+  const chat=String(req.body?.chat||'').trim().replace(/^https:\/\/t\.me\/([\w]+)\/?$/,'@$1');
+  if(!/^(@[a-zA-Z0-9_]{4,32}|-\d{5,20})$/.test(chat))return void res.status(400).json({message:'Укажите @имя канала или числовой ID чата.'});
+  const [bot,group]=await Promise.all([tg('getMe'),tg('getChat',{chat_id:chat})]);
+  if(!bot.ok||!group.ok||!['channel','supergroup','group'].includes(group.result.type))return void res.status(400).json({message:'Бот не видит канал или чат.'});
+  const [member,admin]=await Promise.all([bot.result.id,req.user!.tgId].map(user_id=>tg('getChatMember',{chat_id:group.result.id,user_id})));
+  if(!member.ok||member.result.status!=='administrator'||!member.result.can_invite_users||!admin.ok||!['creator','administrator'].includes(admin.result.status))return void res.status(403).json({message:'Проверьте права своего аккаунта и бота в канале.'});
+  return {title:group.result.title,chatId:String(group.result.id)};
+}
+api.post('/traffic/check-chat',requireAuth,h(async(req,res)=>{const chat=await verifyTrafficChat(req,res);if(chat)res.json(chat)}));
+api.post('/traffic/orders',requireAuth,h(async(req,res)=>{
+  const d=req.body||{};
+  const reject=()=>res.status(400).json({message:'Проверьте параметры заказа.'});
+  if(!useSupabase)return void res.status(503).json({message:'Приём заказов временно недоступен.'});
+  if(typeof d.name!=='string'||!d.name.trim()||d.name.length>100||!/^([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i.test(d.requestId)
+     ||!Number.isInteger(d.total)||d.total<1||d.total>1000000||!Number.isInteger(d.daily)||d.daily<0||d.daily>d.total)return void reject();
+  if(!d.filters||!d.placements||!Array.isArray(d.excluded)||d.excluded.length>trafficCategories.length||d.excluded.some((v:unknown)=>!trafficCategories.includes(String(v))))return void reject();
+  const active=Object.entries(d.filters).filter(([,v])=>typeof v==='string'&&v.trim());
+  if(Object.entries(d.filters).some(([k,v])=>!audienceFilters.includes(k)||typeof v!=='string'||v.length>150)||Object.entries(d.placements).some(([k,v])=>!trafficPlacements.includes(k)||!['Везде','Только свои','Везде, кроме своих','Не показывать'].includes(String(v))))return void reject();
+  if([d.start,d.end].some(v=>typeof v!=='string'||(v&&!Number.isFinite(Date.parse(v))))||(d.start&&d.end&&Date.parse(d.start)>=Date.parse(d.end)))return void reject();
+  const chat=await verifyTrafficChat(req,res);if(!chat)return;
+  const unit=15+active.length;
+  const order={user_id:req.user!.id,request_id:d.requestId,chat_id:chat.chatId,title:d.name.trim(),unit_rub:unit,total_rub:unit*d.total,settings:{total:d.total,daily:d.daily,filters:Object.fromEntries(active),placements:d.placements,excluded:d.excluded,start:d.start,end:d.end,spread:d.spread===true,returns:d.returns===true}};
+  const result=await sb().from('traffic_orders').upsert(order,{onConflict:'user_id,request_id',ignoreDuplicates:true});
+  if(result.error)throw new Error('traffic order storage unavailable');
+  res.json({id:d.requestId});
+}));
+

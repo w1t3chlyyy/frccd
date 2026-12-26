@@ -246,8 +246,8 @@ export default function Offer() {
 
           <section className="space-y-2 border-t border-white/10 pt-6">
             <h2 className="font-heading text-lg sm:text-xl font-semibold text-white mb-3">10. Контакты Исполнителя</h2>
-            <p><strong>Исполнитель:</strong> Самозанятый Бенаи Тимур Рустамович</p>
-            <p><strong>ИНН:</strong> 920159216794</p>
+            <p><strong>Исполнитель:</strong> Самозанятый Мурзин Семен Константинович</p>
+            <p><strong>ИНН:</strong> 920004048610</p>
             <p><strong>Сервис:</strong> Fracs</p>
             <p>
               <strong>Контактный e-mail:</strong>{' '}

@@ -41,6 +41,14 @@
     return data;
   }
 
+  document.getElementById('traffic-refresh').onclick=async function(){
+    var box=document.getElementById('traffic-orders');
+    try{var data=await api('/traffic/orders');box.replaceChildren();
+    data.orders.forEach(function(o){var row=document.createElement('details'), title=document.createElement('summary'),body=document.createElement('pre');
+    title.textContent=o.title+' · '+o.settings.total+' чел. · '+o.total_rub+' ₽';body.style.whiteSpace='pre-wrap';
+    body.textContent=JSON.stringify(o,null,2);row.append(title,body);box.append(row)});
+    if(!data.orders.length)box.textContent='Заказов пока нет';}catch(e){toast(e.message,true)}
+  };
   // Keep the same id across refresh/network retries. A response may be lost after
   // the server has committed the action; a fresh id would duplicate it.
   var localOps = {};
@@ -1345,3 +1353,4 @@
     }
   })();
 })();
+

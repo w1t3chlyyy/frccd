@@ -922,3 +922,8 @@ export async function invokeConfirmedAdminOperation(method:'get'|'post', route:s
     catch(e) { if(!done){done=true;clearTimeout(timer);reject(e);} }
   });
 }
+adminRouter.get('/traffic/orders',h(async(_req,res)=>{
+ const result=await sb().from('traffic_orders').select('request_id,user_id,title,chat_id,settings,unit_rub,total_rub,created_at').order('created_at',{ascending:false}).limit(100);
+ if(result.error)throw new Error('traffic inbox unavailable');
+ res.json({orders:result.data});
+}));
