@@ -129,13 +129,13 @@ export default function Roulette({ onSubscriptionChanged, onUsePromo }: { onSubs
       </header>
 
       {/* Барабаны — чистый чёрный и тонкая обводка */}
-      <div className="grid grid-cols-3 rounded-xl border border-white/[0.1] bg-black overflow-hidden max-w-4xl">
+      <div className="grid grid-cols-3 rounded-xl border border-white/[0.1] bg-black overflow-hidden">
         {reels.map((reel, i) => {
           const n = reel.strip.length;
           return (
             <div
               key={i}
-              className={`relative aspect-square overflow-hidden ${i > 0 ? 'border-l border-white/[0.1]' : ''}`}
+              className={`relative aspect-square sm:aspect-auto sm:h-[336px] overflow-hidden ${i > 0 ? 'border-l border-white/[0.1]' : ''}`}
               style={{ WebkitMaskImage: 'linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent)', maskImage: 'linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent)' }}
             >
               <div
@@ -160,7 +160,7 @@ export default function Roulette({ onSubscriptionChanged, onUsePromo }: { onSubs
       {error && <p role="alert" className="mt-4 text-[13.5px] text-[#f08a80]">{error}</p>}
 
       {result && !spinning && (
-        <div className={`mt-5 max-w-4xl rounded-xl border p-4 sm:p-5 ${result.win ? 'border-[#ff6b00]/55 bg-[#ff6b00]/[.04]' : 'border-white/[0.1] bg-black'}`}>
+        <div className={`mt-5 rounded-xl border p-4 sm:p-5 ${result.win ? 'border-[#ff6b00]/55 bg-[#ff6b00]/[.04]' : 'border-white/[0.1] bg-black'}`}>
           {result.win && result.prize ? (
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -184,7 +184,7 @@ export default function Roulette({ onSubscriptionChanged, onUsePromo }: { onSubs
       )}
 
       {/* Мои бонусы */}
-      <div className="mt-8 max-w-4xl border-t border-white/[0.1] pt-6">
+      <div className="mt-8 border-t border-white/[0.1] pt-6">
         <div className="flex items-baseline justify-between gap-3">
           <div>
             <h2 className="text-[16px] font-semibold text-white">Мои бонусы</h2>
