@@ -119,10 +119,10 @@ function LoginScreen({ onDone, newFeaturesEnabled }: { onDone: () => void; newFe
   };
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row">
-      {/* Левая половина: форма входа (по макету — прижата к левому краю) */}
-      <div className="flex-1 flex items-center px-5 sm:px-10 xl:px-[5vw] py-10">
-        <div className="w-full max-w-[420px]">
+    <div className="min-h-screen flex flex-col lg:flex-row lg:items-center lg:justify-center lg:gap-20">
+      {/* Левая половина: форма входа (на широком экране прижата текстом к видео) */}
+      <div className="flex-1 lg:flex-none flex items-center px-5 sm:px-10 lg:px-0 py-10">
+        <div className="w-full max-w-[420px] mx-auto lg:w-[420px] lg:text-right">
           <h1 className="font-sans text-[34px] sm:text-[42px] leading-[1.08] font-bold tracking-[-0.02em] text-[#ffffff]">
             Личный кабинет
           </h1>
@@ -190,7 +190,7 @@ function LoginScreen({ onDone, newFeaturesEnabled }: { onDone: () => void; newFe
               </button>
 
               <div className="my-5 flex items-center gap-4">
-                <span className="mx-auto text-[14px] tracking-wide text-[#888888]">ИЛИ</span>
+                <span className="mx-auto lg:mr-0 text-[14px] tracking-wide text-[#888888]">ИЛИ</span>
               </div>
 
               {step === 'form' ? (
@@ -278,7 +278,7 @@ function LoginScreen({ onDone, newFeaturesEnabled }: { onDone: () => void; newFe
         </div>
       </div>
 
-      <div className="flex items-center justify-center px-6 pb-8 lg:flex-[1.15] lg:p-10">
+      <div className="flex items-center justify-center px-6 pb-8 lg:p-0 lg:w-[min(680px,75svh,50vw)]">
         <BrandFilm />
       </div>
     </div>
@@ -303,9 +303,9 @@ function BrandFilm() {
     reduced.addEventListener('change', sync);
     return () => { observer.disconnect(); reduced.removeEventListener('change', sync); };
   }, []);
-  return <video ref={ref} muted loop playsInline controls preload="none"
+  return <video ref={ref} muted loop playsInline disablePictureInPicture disableRemotePlayback tabIndex={-1} preload="none"
     aria-label="Фирменный ролик Fracs" poster="/fracs-intro.webp" src="/fracs-intro.mp4"
-    className="aspect-square w-full max-w-[min(680px,75svh)] rounded-[28px] bg-black object-cover ring-1 ring-white/10" />;
+    className="pointer-events-none aspect-square w-full max-w-[min(680px,75svh)] rounded-[28px] bg-black object-cover ring-1 ring-white/10" />;
 }
 
 function ChannelsRequired({ onRetry, botUsername }: { onRetry: () => void; botUsername?: string }) {
