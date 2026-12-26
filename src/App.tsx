@@ -473,7 +473,7 @@ function Pricing({
           <div>
             <Eyebrow>Тарифы</Eyebrow>
             <h2 className="font-heading font-medium mt-2.5 text-white">
-              Выберите <span className="text-[#F26522] italic">тариф</span>
+              Одна подписка и  <span className="text-[#F26522]">море возможностей</span>
             </h2>
           </div>
           <p className="max-w-[26rem] text-[15px] leading-relaxed text-[#8a8a8a]">От поиска первых клиентов до работы всей команды.</p>
