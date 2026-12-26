@@ -313,11 +313,8 @@ async function handleChatMemberUpdate(cm: any): Promise<void> {
     subsCache.delete(userId);
     const what = entry.kind === 'group' ? 'группы' : 'канала';
     const name = entry.title || (entry.chat.startsWith('-') ? '' : '@' + entry.chat);
-    await notify(
-      userId,
-      `⚠️ Вы вышли или отписались от ${what}${name ? ` «${name}»` : ''}.\n\n` +
-        `Доступ к кабинету и боту закрыт, пока вы не подпишетесь снова.\n` +
-        `Подпишитесь кнопкой ниже, затем нажмите «Я подписался — проверить».`,
+    await sendBotText(
+      userId, 'channel_left', { what, name: name ? ` «${name}»` : '' },
       { reply_markup: await subsGateKb('ref', '') },
     );
   } else if (!wasMember && isMember) {
@@ -432,7 +429,7 @@ async function finalizeStart(chatId: number, user: User, intent: 'ref' | 'login'
     const ok = await bindLoginToken(param, user.id);
     if (!ok) {
       await sendBotText(chatId, 'stale', {}, { reply_markup: docsMarkup(true) });
-      return;
+      return false;
     }
     await sendBotText(chatId, 'login_ok', {name: user.firstName || ''}, { reply_markup: docsMarkup(false) });
     return;
@@ -532,7 +529,12 @@ async function textWizardPrompt(chatId: number, idsLeft: string[]) {
   // Шапку склеиваем с текстом, offsets entities сдвигаем на длину шапки — премиум-эмодзи видны в предпросмотре.
   const header = `Сообщения бота (${idx}/${BOT_TEXT_LIST.length}): ${meta.title}\nПеременные: ${meta.vars === '—' ? 'нет' : meta.vars}\n\n`;
   const entities = validEntities(st.entities).map((e: any) => ({ ...e, offset: Number(e.offset) + header.length }));
-  const sent = await notify(chatId, header + st.text, entities.length ? { entities } : {});
+  if (header.length + st.text.length > 4096) {
+    await notify(chatId, header);
+  }
+  const sent = header.length + st.text.length > 4096
+    ? await notify(chatId, st.text, st.entities ? { entities: st.entities } : {})
+    : await notify(chatId, header + st.text, entities.length ? { entities } : {});
   if (!sent) return;
   await notify(
     chatId,
@@ -557,7 +559,11 @@ async function handleTextWizard(msg: any): Promise<boolean> {
   }
   if (t === '/skip') {
     ids.shift();
-  } else if (!t.startsWith('/')) {
+  } else if (!/^\/[a-z0-9_]+(?:\s|$)/i.test(t)) {
+    if (!t || msg.text.length > 4000) {
+      await notify(chatId, 'Введите от 1 до 4000 символов.');
+      return true;
+    }
     // Обычное сообщение — новый текст. Entities берём из сообщения (премиум-эмодзи = custom_emoji).
     const entities = (msg.entities || []).filter((e: any) => e && (e.type !== 'custom_emoji' || e.custom_emoji_id));
     await saveBotText(ids[0], msg.text, entities.length ? entities : undefined);
@@ -1183,7 +1189,7 @@ async function handleAdmin(chatId: number, text: string, messageId: number): Pro
     } else {
       await notify(chatId, `✅ ${who(user)}: основной баланс +${addStr} ₽ (итого: ${balStr} ₽)`);
       if (user.tgId) {
-        await notify(user.tgId, `✅ Основной баланс Fracs пополнен на ${addStr} ₽ (текущий баланс: ${balStr} ₽).\nКабинет: ${config.appUrl}/app`).catch(() => {});
+        await sendBotText(user.tgId, 'wallet_credit', { amount: String(addStr), balance: String(balStr), url: String(config.appUrl) }).catch(() => {});
       }
     }
   } else if (cmd === '/giftretry') {
@@ -1265,7 +1271,7 @@ async function handleAdmin(chatId: number, text: string, messageId: number): Pro
         await notify(chatId, 'Эта выдача публикаций уже обработана.');
       } else {
         await notify(chatId, `🌐 ${who(user)}: +${resPub.granted} публ. сайта на 30 дней (доступно: ${resPub.balance})`);
-        await notify(user.tgId, `🌐 Начислено публикаций сайтов на 30 дней: +${resPub.granted} (доступно: ${resPub.balance}).\nОткрыть кабинет: ${config.appUrl}/app`).catch(() => {});
+        await sendBotText(user.tgId, 'publication_credit', { count: String(resPub.granted), balance: String(resPub.balance), url: String(config.appUrl) }).catch(() => {});
       }
     } catch (e: any) {
       await notify(chatId, `❌ ${e?.message || 'Не удалось выдать публикации.'}`);
@@ -1276,7 +1282,7 @@ async function handleAdmin(chatId: number, text: string, messageId: number): Pro
     await setPotokAccess(user.id, enabled);
     await notify(chatId, enabled ? `🎓 ${who(user)}: доступ к Потоку V2 выдан` : `🚫 ${who(user)}: доступ к Потоку V2 снят`);
     if (enabled && user.tgId) {
-      await notify(user.tgId, `🎓 Вам открыт доступ к курсу «Поток V2»!\nКабинет: ${config.appUrl}/app`).catch(() => {});
+      await sendBotText(user.tgId, 'course_access', { url: String(config.appUrl) }).catch(() => {});
     }
   } else if (cmd === '/revoke') {
     const u = await setSubscription(user.id, null);
@@ -1293,7 +1299,8 @@ async function handleLoginConfirm(cb: any) {
   const cbId = String(cb.id || '');
   if (!chatId) { await answerCb(cbId); return; }
   if (data === 'lt:no') {
-    await editMsg(chatId, cb.message?.message_id, '🛡 Вход отменён. Если вы не инициировали вход — никто не получил доступ к вашему аккаунту.', { reply_markup: { inline_keyboard: [] } });
+    const result = renderBotTemplate(await rawBotText('login_cancel'));
+    await tg('editMessageText', { chat_id: chatId, message_id: cb.message.message_id, ...result, reply_markup: { inline_keyboard: [] } });
     await answerCb(cbId, 'Вход отменён');
     return;
   }
@@ -1304,9 +1311,10 @@ async function handleLoginConfirm(cb: any) {
     await answerCb(cbId);
     return;
   }
-  await finalizeStart(chatId, user, 'login', token);
+  if (await finalizeStart(chatId, user, 'login', token) === false) { await answerCb(cbId); return; }
   if (cb.message?.message_id) {
-    await editMsg(chatId, cb.message.message_id, '✅ Вход подтверждён! Вернитесь в браузер.', { reply_markup: { inline_keyboard: [] } });
+    const result = renderBotTemplate(await rawBotText('login_confirm'));
+    await tg('editMessageText', { chat_id: chatId, message_id: cb.message.message_id, ...result, reply_markup: { inline_keyboard: [] } });
   }
   await answerCb(cbId, 'Вход подтверждён');
 }
@@ -1332,11 +1340,8 @@ async function handleSubCallback(cb: any) {
   if (messageId) await tg('deleteMessage', { chat_id: chatId, message_id: messageId }).catch(() => {});
   if (intent === 'login') {
     // Токен входа с сайта привязываем только после явного подтверждения (анти-угон).
-    await notify(
-      chatId,
-      `🔑 Вы входите на сайт Fracs по ссылке из браузера.\n\nЕсли это ВЫ — подтвердите вход.`,
-      {
-        reply_markup: {
+    await sendBotText(chatId, 'login_prompt', {}, {
+          reply_markup: {
           inline_keyboard: [
             [{ text: 'Это я — подтвердить вход', callback_data: `lt:ok:${param}` }],
             [{ text: 'Это не я — отменить', callback_data: 'lt:no' }],
@@ -1549,12 +1554,7 @@ export async function handleUpdate(update: any) {
         await sendBotText(msg.chat.id, 'gate', {}, { reply_markup: await subsGateKb('login', param) });
         return;
       }
-      await notify(
-        msg.chat.id,
-        `🔑 Вы входите на сайт Fracs по ссылке из браузера.\n\n` +
-        `Если это ВЫ и вы нажимали «Войти через Telegram» на сайте — подтвердите вход. ` +
-        `Если нет: возможно, кто-то пытается получить доступ к вашему аккаунту — нажмите «Отменить».`,
-        {
+      await sendBotText(msg.chat.id, 'login_prompt', {}, {
           reply_markup: {
             inline_keyboard: [
               [{ text: 'Это я — подтвердить вход', callback_data: `lt:ok:${param}` }],
@@ -1588,7 +1588,7 @@ export async function handleUpdate(update: any) {
     return;
   }
   if (cmd === '/offer') {
-    await notify(msg.chat.id, `📑 Публичная оферта Fracs:\n${base}/offer`, { reply_markup: docsMarkup(false) });
+    await sendBotText(msg.chat.id, 'offer', { url: String(base) }, { reply_markup: docsMarkup(false) });
     return;
   }
   if (cmd === '/docs') {

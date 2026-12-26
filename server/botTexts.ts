@@ -107,6 +107,101 @@ export const BOT_TEXTS: Record<string, BotTextDef> = {
     vars: '{slug} — адрес сайта, {until} — дата, {price} — сумма ₽, {url} — кабинет',
     def: '✅ Сайт {slug}.fracs.pro продлён до {until}.\nСписано {price} ₽ с основного баланса.\nКабинет: {url}',
   },
+  channel_left: {
+    title: 'Выход из обязательного канала или группы',
+    vars: '{what}, {name}',
+    def: '⚠️ Вы вышли или отписались от {what}{name}.\n\nЧтобы вернуть доступ к кабинету и боту, подпишитесь снова и нажмите «Я подписался — проверить».',
+  },
+  api_credit: {
+    title: 'Пополнение API',
+    vars: '{amount}, {balance}, {url}',
+    def: `✅ Баланс API пополнен на {amount} ₽ (текущий баланс: {balance} ₽).\nКабинет: {url}/app`,
+  },
+  wallet_credit: {
+    title: 'Пополнение баланса',
+    vars: '{amount}, {balance}, {url}',
+    def: `✅ Основной баланс Fracs пополнен на {amount} ₽ (текущий баланс: {balance} ₽).\nКабинет: {url}/app`,
+  },
+  search_bonus: {
+    title: 'Дополнительные запросы',
+    vars: '{count}, {total}, {url}',
+    def: `⚡️ Начислено +{count} доп. запросов поиска на сегодня (итого доп. лимит: +{total}).\nКабинет: {url}/app`,
+  },
+  site_extension: {
+    title: 'Продление сайта вручную',
+    vars: '{slug}, {days}, {date}, {url}',
+    def: `🌐 Сайт {slug}.fracs.pro продлён на {days} дн. (до {date}).\nКабинет: {url}/app`,
+  },
+  transfer_credit: {
+    title: 'Зачисление по реквизитам',
+    vars: '{amount}, {balance}, {url}',
+    def: `✅ Заявка по реквизитам подтверждена!\nОсновной баланс Fracs пополнен на {amount} ₽ (текущий баланс: {balance} ₽).\nКабинет: {url}/app`,
+  },
+  paid_publications: {
+    title: 'Оплата публикаций',
+    vars: '{count}, {balance}, {url}',
+    def: `🌐 Оплата подтверждена! Начислено публикаций сайтов на 30 дней: +{count} (доступно: {balance}).\nКабинет: {url}/app`,
+  },
+  paid_extension: {
+    title: 'Оплата продления сайта',
+    vars: '{slug}, {days}, {date}, {url}',
+    def: `🌐 Оплата подтверждена! Сайт {slug}.fracs.pro продлён на {days} дн. (до {date}).\nКабинет: {url}/app`,
+  },
+  extension_credit: {
+    title: 'Публикация за продление',
+    vars: '{balance}, {url}',
+    def: `🌐 Оплата продления подтверждена! Начислена +1 публикация сайта на 30 дней (доступно: {balance}).\nКабинет: {url}/app`,
+  },
+  paid_search: {
+    title: 'Оплата запросов',
+    vars: '{count}, {total}, {url}',
+    def: `⚡️ Оплата подтверждена! Начислено +{count} доп. запросов поиска на сегодня (итого доп. лимит: +{total}).\nКабинет: {url}/app`,
+  },
+  publication_credit: {
+    title: 'Начисление публикаций',
+    vars: '{count}, {balance}, {url}',
+    def: `🌐 Начислено публикаций сайтов на 30 дней: +{count} (доступно: {balance}).\nОткрыть кабинет: {url}/app`,
+  },
+  course_access: {
+    title: 'Доступ к Потоку V2',
+    vars: '{url}',
+    def: `🎓 Вам открыт доступ к курсу «Поток V2»!\nКабинет: {url}/app`,
+  },
+  task_ok: {
+    title: 'Задание одобрено',
+    vars: '',
+    def: `✅ Задание одобрено! Награда активируется после окончания текущей подписки.`,
+  },
+  task_no: {
+    title: 'Задание отклонено',
+    vars: '{reason}',
+    def: `Задание отклонено: {reason}\nМожно отправить его повторно.`,
+  },
+  ref_bonus: {
+    title: 'Реферальный бонус',
+    vars: '{amount}, {percent}, {buyer}, {purchase}',
+    def: `💸 Реферальный бонус: +{amount} ₽ ({percent}%)\nПокупка приглашённого друга ({buyer}): {purchase}\nСумма зачислена на ваш баланс Fracs.`,
+  },
+  offer: {
+    title: 'Публичная оферта',
+    vars: '{url}',
+    def: `📑 Публичная оферта Fracs:\n{url}/offer`,
+  },
+  login_prompt: {
+    title: 'Подтверждение входа',
+    vars: '',
+    def: `🔑 Вы входите на сайт Fracs по ссылке из браузера.\n\nПодтвердите вход, только если сами нажали «Войти через Telegram». Иначе нажмите «Отменить».`,
+  },
+  login_cancel: {
+    title: 'Вход отменён',
+    vars: '',
+    def: `🛡 Вход отменён. Если вы не инициировали вход — никто не получил доступ к вашему аккаунту.`,
+  },
+  login_confirm: {
+    title: 'Вход подтверждён',
+    vars: '',
+    def: `✅ Вход подтверждён! Вернитесь в браузер.`,
+  },
 };
 
 const SETTINGS_KEY = 'bot_texts';
@@ -132,12 +227,6 @@ async function readAll(): Promise<Record<string, unknown>> {
   const value=await settingsGet<Record<string, unknown>>(SETTINGS_KEY);
   return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 }
-async function writeAll(value: Record<string, unknown>): Promise<void> {
-  if (useSupabase) {
-    const result=await sb().from('app_settings').upsert({key:SETTINGS_KEY,value,updated_at:new Date().toISOString()},{onConflict:'key'});
-    if (result.error) throw result.error;
-  } else await settingsSet(SETTINGS_KEY, value);
-}
 function pick(all: Record<string, unknown>, key: string): StoredBotText | null {
   const c=canonical(key), old=legacy(c);
   return asStored(all[c]) || (old ? asStored(all[old]) : null);
@@ -148,11 +237,45 @@ export async function getBotTemplate(key: string, fallback?: string): Promise<St
   catch(e) { console.warn('[botTexts] load failed:', String(e).split('\n')[0]); return {text:def}; }
 }
 // Keep old /texts keys and the admin panel keys compatible without deleting unrelated texts.
+let localWrite = Promise.resolve();
 export async function saveBotTemplate(key: string, value: StoredBotText | null): Promise<void> {
-  const c=canonical(key), old=legacy(c), all=await readAll();
-  if (value) { all[c]=value; if(old) all[old]=value; }
-  else { delete all[c]; if(old) delete all[old]; }
-  await writeAll(all);
+  const primary = canonical(key);
+  if (!Object.hasOwn(BOT_TEXTS, primary)) throw new Error('Неизвестный шаблон');
+  const alias = legacy(primary);
+  function merged(current: Record<string, unknown>) {
+    const next = { ...current };
+    for (const id of alias ? [primary, alias] : [primary]) {
+      if (value) next[id] = value;
+      else delete next[id];
+    }
+    return next;
+  }
+  if (!useSupabase) {
+    const pending = localWrite.then(async () => settingsSet(SETTINGS_KEY, merged(await readAll())));
+    localWrite = pending.catch(() => {});
+    return pending;
+  }
+  // Retry against the latest revision if another editor saved a different card.
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const table = sb().from('app_settings');
+    const {data, error} = await table.select('value,updated_at').eq('key', SETTINGS_KEY).maybeSingle();
+    if (error) throw error;
+    const revision = Date.parse(data?.updated_at || '') || 0;
+    const updated_at = new Date(Math.max(Date.now(), revision + 1)).toISOString();
+    const row = { value: merged(data?.value || {}), updated_at };
+    if (!data) {
+      const insert = await sb().from('app_settings').insert({key: SETTINGS_KEY, ...row});
+      if (!insert.error) return;
+      if (insert.error.code === '23505') continue;
+      throw insert.error;
+    }
+    const query = sb().from('app_settings').update(row).eq('key', SETTINGS_KEY);
+    const guarded = data.updated_at == null ? query.is('updated_at', null) : query.eq('updated_at', data.updated_at);
+    const result = await guarded.select('key').maybeSingle();
+    if (result.error) throw result.error;
+    if (result.data) return;
+  }
+  throw new Error('Тексты изменены другим редактором. Повторите сохранение.');
 }
 function adjustEntities(entities: Record<string, unknown>[], edits: {at:number; oldLen:number; newLen:number}[]) {
   return entities.map(original => {

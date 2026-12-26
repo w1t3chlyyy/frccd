@@ -428,3 +428,31 @@ body {
 .traffic-options summary:focus-visible{outline:2px solid #ff7830;outline-offset:4px}
 .traffic-options select:disabled{color:#999;opacity:.8}
 @media(max-width:560px){.section-cover{border-radius:20px;min-height:145px;padding:20px}.section-cover-copy{width:70%}.section-cover img{width:43%;right:-6%}.traffic-options{padding:14px 16px}}
+
+.subscription-promo {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  padding: clamp(22px, 3vw, 42px);
+  border-radius: 24px;
+  border: 1px solid #ffffff16;
+  background: radial-gradient(ellipse at 85% 110%, #8a3613, transparent 55%), #141210;
+}
+.subscription-promo > div { width: 65%; max-width: 540px; }
+.subscription-promo h2 { font-size: clamp(24px, 2.6vw, 38px); line-height: 1.1; letter-spacing: -.035em; font-weight: 650; }
+.subscription-promo p { margin-top: 12px; color: #d6cdc7; font-size: 15px; line-height: 1.5; }
+.subscription-promo img {
+  position: absolute;
+  width: min(40%, 360px);
+  right: 0;
+  bottom: 0;
+  transform: translateY(28%) rotate(-12deg);
+  mix-blend-mode: screen;
+  pointer-events: none;
+}
+@media (max-width: 600px) {
+  .subscription-promo > div { width: 100%; }
+  .subscription-promo p { margin-bottom: 18px; font-size: 14px; }
+  .subscription-promo img { width: 130px; right: -28px; }
+  .subscription-promo button { position: relative; z-index: 1; padding-inline: 12px; }
+}

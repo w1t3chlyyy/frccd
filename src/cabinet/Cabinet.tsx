@@ -654,15 +654,16 @@ export default function Cabinet() {
           ) : subscribed ? (
             tab === 'base' ? <BasePanel /> : <AppPanel />
           ) : (
-            <div className="w-full rounded-xl border border-white/[0.1] bg-black p-6 sm:p-8">
-              <h1 className="font-heading text-2xl sm:text-3xl font-medium tracking-[-0.02em] text-white">Программа Fracs Parser</h1>
-              <p className="mt-2.5 text-[14px] leading-relaxed text-[#a3a3a3]">
-                Скачивание программы для Windows, macOS и Linux, ключ лицензии и раздел «База» открываются после оформления подписки.
-              </p>
-              <button onClick={openPlans} className="mt-5 inline-flex min-h-11 items-center gap-2 px-5 rounded-lg bg-[#F26522] hover:bg-[#ff6b00] text-white text-[14px] font-semibold transition-colors cursor-pointer whitespace-nowrap">
-                Оформить подписку
-              </button>
-            </div>
+            <section className="subscription-promo">
+              <div>
+                <h2>Откройте полный доступ</h2>
+                <p>С подпиской вы получите ключ лицензии, доступ к «Базе» и Fracs Parser для Windows, macOS и Linux.</p>
+                <button onClick={openPlans} className="mt-5 min-h-11 px-5 rounded-xl bg-[#F26522] hover:bg-[#ff782f] text-white text-sm font-semibold cursor-pointer">
+                  Оформить подписку
+                </button>
+              </div>
+              <img src="/cabinet-art/bonus.webp" alt="" />
+            </section>
           )}
           </>)}
         </div>

@@ -3793,11 +3793,10 @@ async function awardReferralCommission(buyerId, purchaseAmountKopecks, purchaseT
   });
   if (referrer?.tgId && config.botToken) {
     const rubStr = (bonusKopecks / 100).toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    await notify(
+    await sendBotText(
       referrer.tgId,
-      `\u{1F4B8} \u0420\u0435\u0444\u0435\u0440\u0430\u043B\u044C\u043D\u044B\u0439 \u0431\u043E\u043D\u0443\u0441: +${rubStr} \u20BD (${REFERRAL_PERCENT}%)
-\u041F\u043E\u043A\u0443\u043F\u043A\u0430 \u043F\u0440\u0438\u0433\u043B\u0430\u0448\u0451\u043D\u043D\u043E\u0433\u043E \u0434\u0440\u0443\u0433\u0430 (${buyerLabel}): ${purchaseTitle}
-\u0421\u0443\u043C\u043C\u0430 \u0437\u0430\u0447\u0438\u0441\u043B\u0435\u043D\u0430 \u043D\u0430 \u0432\u0430\u0448 \u0431\u0430\u043B\u0430\u043D\u0441 Fracs.`
+      "ref_bonus",
+      { amount: String(rubStr), percent: String(REFERRAL_PERCENT), buyer: String(buyerLabel), purchase: String(purchaseTitle) }
     ).catch(() => {
     });
   }
@@ -4104,7 +4103,7 @@ async function handleTaskCallback(cb) {
     await tg("answerCallbackQuery", { callback_query_id: cb.id, text: result.changed ? "\u041E\u0434\u043E\u0431\u0440\u0435\u043D\u043E" : "\u0423\u0436\u0435 \u0440\u0430\u0441\u0441\u043C\u043E\u0442\u0440\u0435\u043D\u043E" });
     if (result.changed) {
       const u = await getUser(result.submission.user_id);
-      await notify(u?.tgId || null, "\u2705 \u0417\u0430\u0434\u0430\u043D\u0438\u0435 \u043E\u0434\u043E\u0431\u0440\u0435\u043D\u043E! \u041D\u0430\u0433\u0440\u0430\u0434\u0430 \u0430\u043A\u0442\u0438\u0432\u0438\u0440\u0443\u0435\u0442\u0441\u044F \u043F\u043E\u0441\u043B\u0435 \u043E\u043A\u043E\u043D\u0447\u0430\u043D\u0438\u044F \u0442\u0435\u043A\u0443\u0449\u0435\u0439 \u043F\u043E\u0434\u043F\u0438\u0441\u043A\u0438.");
+      await sendBotText(u?.tgId || null, "task_ok");
     }
   }
   return true;
@@ -4127,8 +4126,7 @@ async function handleTaskRejectionText(chatId, text) {
   await settingsDelete(rejectKey(chatId));
   if (result.changed) {
     const u = await getUser(result.submission.user_id);
-    await notify(u?.tgId || null, `\u0417\u0430\u0434\u0430\u043D\u0438\u0435 \u043E\u0442\u043A\u043B\u043E\u043D\u0435\u043D\u043E: ${reason}
-\u041C\u043E\u0436\u043D\u043E \u043E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u044C \u0435\u0433\u043E \u043F\u043E\u0432\u0442\u043E\u0440\u043D\u043E.`);
+    await sendBotText(u?.tgId || null, "task_no", { reason: String(reason) });
   }
   await notify(chatId, result.changed ? "\u0417\u0430\u0434\u0430\u043D\u0438\u0435 \u043E\u0442\u043A\u043B\u043E\u043D\u0435\u043D\u043E." : "\u0417\u0430\u044F\u0432\u043A\u0430 \u0443\u0436\u0435 \u0440\u0430\u0441\u0441\u043C\u043E\u0442\u0440\u0435\u043D\u0430.");
   return true;
@@ -4450,6 +4448,119 @@ var BOT_TEXTS = {
     title: "\u0421\u0430\u0439\u0442 \u0430\u0432\u0442\u043E\u043C\u0430\u0442\u0438\u0447\u0435\u0441\u043A\u0438 \u043F\u0440\u043E\u0434\u043B\u0451\u043D \u0441 \u0431\u0430\u043B\u0430\u043D\u0441\u0430",
     vars: "{slug} \u2014 \u0430\u0434\u0440\u0435\u0441 \u0441\u0430\u0439\u0442\u0430, {until} \u2014 \u0434\u0430\u0442\u0430, {price} \u2014 \u0441\u0443\u043C\u043C\u0430 \u20BD, {url} \u2014 \u043A\u0430\u0431\u0438\u043D\u0435\u0442",
     def: "\u2705 \u0421\u0430\u0439\u0442 {slug}.fracs.pro \u043F\u0440\u043E\u0434\u043B\u0451\u043D \u0434\u043E {until}.\n\u0421\u043F\u0438\u0441\u0430\u043D\u043E {price} \u20BD \u0441 \u043E\u0441\u043D\u043E\u0432\u043D\u043E\u0433\u043E \u0431\u0430\u043B\u0430\u043D\u0441\u0430.\n\u041A\u0430\u0431\u0438\u043D\u0435\u0442: {url}"
+  },
+  channel_left: {
+    title: "\u0412\u044B\u0445\u043E\u0434 \u0438\u0437 \u043E\u0431\u044F\u0437\u0430\u0442\u0435\u043B\u044C\u043D\u043E\u0433\u043E \u043A\u0430\u043D\u0430\u043B\u0430 \u0438\u043B\u0438 \u0433\u0440\u0443\u043F\u043F\u044B",
+    vars: "{what}, {name}",
+    def: "\u26A0\uFE0F \u0412\u044B \u0432\u044B\u0448\u043B\u0438 \u0438\u043B\u0438 \u043E\u0442\u043F\u0438\u0441\u0430\u043B\u0438\u0441\u044C \u043E\u0442 {what}{name}.\n\n\u0427\u0442\u043E\u0431\u044B \u0432\u0435\u0440\u043D\u0443\u0442\u044C \u0434\u043E\u0441\u0442\u0443\u043F \u043A \u043A\u0430\u0431\u0438\u043D\u0435\u0442\u0443 \u0438 \u0431\u043E\u0442\u0443, \u043F\u043E\u0434\u043F\u0438\u0448\u0438\u0442\u0435\u0441\u044C \u0441\u043D\u043E\u0432\u0430 \u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 \xAB\u042F \u043F\u043E\u0434\u043F\u0438\u0441\u0430\u043B\u0441\u044F \u2014 \u043F\u0440\u043E\u0432\u0435\u0440\u0438\u0442\u044C\xBB."
+  },
+  api_credit: {
+    title: "\u041F\u043E\u043F\u043E\u043B\u043D\u0435\u043D\u0438\u0435 API",
+    vars: "{amount}, {balance}, {url}",
+    def: `\u2705 \u0411\u0430\u043B\u0430\u043D\u0441 API \u043F\u043E\u043F\u043E\u043B\u043D\u0435\u043D \u043D\u0430 {amount} \u20BD (\u0442\u0435\u043A\u0443\u0449\u0438\u0439 \u0431\u0430\u043B\u0430\u043D\u0441: {balance} \u20BD).
+\u041A\u0430\u0431\u0438\u043D\u0435\u0442: {url}/app`
+  },
+  wallet_credit: {
+    title: "\u041F\u043E\u043F\u043E\u043B\u043D\u0435\u043D\u0438\u0435 \u0431\u0430\u043B\u0430\u043D\u0441\u0430",
+    vars: "{amount}, {balance}, {url}",
+    def: `\u2705 \u041E\u0441\u043D\u043E\u0432\u043D\u043E\u0439 \u0431\u0430\u043B\u0430\u043D\u0441 Fracs \u043F\u043E\u043F\u043E\u043B\u043D\u0435\u043D \u043D\u0430 {amount} \u20BD (\u0442\u0435\u043A\u0443\u0449\u0438\u0439 \u0431\u0430\u043B\u0430\u043D\u0441: {balance} \u20BD).
+\u041A\u0430\u0431\u0438\u043D\u0435\u0442: {url}/app`
+  },
+  search_bonus: {
+    title: "\u0414\u043E\u043F\u043E\u043B\u043D\u0438\u0442\u0435\u043B\u044C\u043D\u044B\u0435 \u0437\u0430\u043F\u0440\u043E\u0441\u044B",
+    vars: "{count}, {total}, {url}",
+    def: `\u26A1\uFE0F \u041D\u0430\u0447\u0438\u0441\u043B\u0435\u043D\u043E +{count} \u0434\u043E\u043F. \u0437\u0430\u043F\u0440\u043E\u0441\u043E\u0432 \u043F\u043E\u0438\u0441\u043A\u0430 \u043D\u0430 \u0441\u0435\u0433\u043E\u0434\u043D\u044F (\u0438\u0442\u043E\u0433\u043E \u0434\u043E\u043F. \u043B\u0438\u043C\u0438\u0442: +{total}).
+\u041A\u0430\u0431\u0438\u043D\u0435\u0442: {url}/app`
+  },
+  site_extension: {
+    title: "\u041F\u0440\u043E\u0434\u043B\u0435\u043D\u0438\u0435 \u0441\u0430\u0439\u0442\u0430 \u0432\u0440\u0443\u0447\u043D\u0443\u044E",
+    vars: "{slug}, {days}, {date}, {url}",
+    def: `\u{1F310} \u0421\u0430\u0439\u0442 {slug}.fracs.pro \u043F\u0440\u043E\u0434\u043B\u0451\u043D \u043D\u0430 {days} \u0434\u043D. (\u0434\u043E {date}).
+\u041A\u0430\u0431\u0438\u043D\u0435\u0442: {url}/app`
+  },
+  transfer_credit: {
+    title: "\u0417\u0430\u0447\u0438\u0441\u043B\u0435\u043D\u0438\u0435 \u043F\u043E \u0440\u0435\u043A\u0432\u0438\u0437\u0438\u0442\u0430\u043C",
+    vars: "{amount}, {balance}, {url}",
+    def: `\u2705 \u0417\u0430\u044F\u0432\u043A\u0430 \u043F\u043E \u0440\u0435\u043A\u0432\u0438\u0437\u0438\u0442\u0430\u043C \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043D\u0430!
+\u041E\u0441\u043D\u043E\u0432\u043D\u043E\u0439 \u0431\u0430\u043B\u0430\u043D\u0441 Fracs \u043F\u043E\u043F\u043E\u043B\u043D\u0435\u043D \u043D\u0430 {amount} \u20BD (\u0442\u0435\u043A\u0443\u0449\u0438\u0439 \u0431\u0430\u043B\u0430\u043D\u0441: {balance} \u20BD).
+\u041A\u0430\u0431\u0438\u043D\u0435\u0442: {url}/app`
+  },
+  paid_publications: {
+    title: "\u041E\u043F\u043B\u0430\u0442\u0430 \u043F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u0439",
+    vars: "{count}, {balance}, {url}",
+    def: `\u{1F310} \u041E\u043F\u043B\u0430\u0442\u0430 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043D\u0430! \u041D\u0430\u0447\u0438\u0441\u043B\u0435\u043D\u043E \u043F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u0439 \u0441\u0430\u0439\u0442\u043E\u0432 \u043D\u0430 30 \u0434\u043D\u0435\u0439: +{count} (\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u043E: {balance}).
+\u041A\u0430\u0431\u0438\u043D\u0435\u0442: {url}/app`
+  },
+  paid_extension: {
+    title: "\u041E\u043F\u043B\u0430\u0442\u0430 \u043F\u0440\u043E\u0434\u043B\u0435\u043D\u0438\u044F \u0441\u0430\u0439\u0442\u0430",
+    vars: "{slug}, {days}, {date}, {url}",
+    def: `\u{1F310} \u041E\u043F\u043B\u0430\u0442\u0430 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043D\u0430! \u0421\u0430\u0439\u0442 {slug}.fracs.pro \u043F\u0440\u043E\u0434\u043B\u0451\u043D \u043D\u0430 {days} \u0434\u043D. (\u0434\u043E {date}).
+\u041A\u0430\u0431\u0438\u043D\u0435\u0442: {url}/app`
+  },
+  extension_credit: {
+    title: "\u041F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u044F \u0437\u0430 \u043F\u0440\u043E\u0434\u043B\u0435\u043D\u0438\u0435",
+    vars: "{balance}, {url}",
+    def: `\u{1F310} \u041E\u043F\u043B\u0430\u0442\u0430 \u043F\u0440\u043E\u0434\u043B\u0435\u043D\u0438\u044F \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043D\u0430! \u041D\u0430\u0447\u0438\u0441\u043B\u0435\u043D\u0430 +1 \u043F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u044F \u0441\u0430\u0439\u0442\u0430 \u043D\u0430 30 \u0434\u043D\u0435\u0439 (\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u043E: {balance}).
+\u041A\u0430\u0431\u0438\u043D\u0435\u0442: {url}/app`
+  },
+  paid_search: {
+    title: "\u041E\u043F\u043B\u0430\u0442\u0430 \u0437\u0430\u043F\u0440\u043E\u0441\u043E\u0432",
+    vars: "{count}, {total}, {url}",
+    def: `\u26A1\uFE0F \u041E\u043F\u043B\u0430\u0442\u0430 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043D\u0430! \u041D\u0430\u0447\u0438\u0441\u043B\u0435\u043D\u043E +{count} \u0434\u043E\u043F. \u0437\u0430\u043F\u0440\u043E\u0441\u043E\u0432 \u043F\u043E\u0438\u0441\u043A\u0430 \u043D\u0430 \u0441\u0435\u0433\u043E\u0434\u043D\u044F (\u0438\u0442\u043E\u0433\u043E \u0434\u043E\u043F. \u043B\u0438\u043C\u0438\u0442: +{total}).
+\u041A\u0430\u0431\u0438\u043D\u0435\u0442: {url}/app`
+  },
+  publication_credit: {
+    title: "\u041D\u0430\u0447\u0438\u0441\u043B\u0435\u043D\u0438\u0435 \u043F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u0439",
+    vars: "{count}, {balance}, {url}",
+    def: `\u{1F310} \u041D\u0430\u0447\u0438\u0441\u043B\u0435\u043D\u043E \u043F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u0439 \u0441\u0430\u0439\u0442\u043E\u0432 \u043D\u0430 30 \u0434\u043D\u0435\u0439: +{count} (\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u043E: {balance}).
+\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u043A\u0430\u0431\u0438\u043D\u0435\u0442: {url}/app`
+  },
+  course_access: {
+    title: "\u0414\u043E\u0441\u0442\u0443\u043F \u043A \u041F\u043E\u0442\u043E\u043A\u0443 V2",
+    vars: "{url}",
+    def: `\u{1F393} \u0412\u0430\u043C \u043E\u0442\u043A\u0440\u044B\u0442 \u0434\u043E\u0441\u0442\u0443\u043F \u043A \u043A\u0443\u0440\u0441\u0443 \xAB\u041F\u043E\u0442\u043E\u043A V2\xBB!
+\u041A\u0430\u0431\u0438\u043D\u0435\u0442: {url}/app`
+  },
+  task_ok: {
+    title: "\u0417\u0430\u0434\u0430\u043D\u0438\u0435 \u043E\u0434\u043E\u0431\u0440\u0435\u043D\u043E",
+    vars: "",
+    def: `\u2705 \u0417\u0430\u0434\u0430\u043D\u0438\u0435 \u043E\u0434\u043E\u0431\u0440\u0435\u043D\u043E! \u041D\u0430\u0433\u0440\u0430\u0434\u0430 \u0430\u043A\u0442\u0438\u0432\u0438\u0440\u0443\u0435\u0442\u0441\u044F \u043F\u043E\u0441\u043B\u0435 \u043E\u043A\u043E\u043D\u0447\u0430\u043D\u0438\u044F \u0442\u0435\u043A\u0443\u0449\u0435\u0439 \u043F\u043E\u0434\u043F\u0438\u0441\u043A\u0438.`
+  },
+  task_no: {
+    title: "\u0417\u0430\u0434\u0430\u043D\u0438\u0435 \u043E\u0442\u043A\u043B\u043E\u043D\u0435\u043D\u043E",
+    vars: "{reason}",
+    def: `\u0417\u0430\u0434\u0430\u043D\u0438\u0435 \u043E\u0442\u043A\u043B\u043E\u043D\u0435\u043D\u043E: {reason}
+\u041C\u043E\u0436\u043D\u043E \u043E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u044C \u0435\u0433\u043E \u043F\u043E\u0432\u0442\u043E\u0440\u043D\u043E.`
+  },
+  ref_bonus: {
+    title: "\u0420\u0435\u0444\u0435\u0440\u0430\u043B\u044C\u043D\u044B\u0439 \u0431\u043E\u043D\u0443\u0441",
+    vars: "{amount}, {percent}, {buyer}, {purchase}",
+    def: `\u{1F4B8} \u0420\u0435\u0444\u0435\u0440\u0430\u043B\u044C\u043D\u044B\u0439 \u0431\u043E\u043D\u0443\u0441: +{amount} \u20BD ({percent}%)
+\u041F\u043E\u043A\u0443\u043F\u043A\u0430 \u043F\u0440\u0438\u0433\u043B\u0430\u0448\u0451\u043D\u043D\u043E\u0433\u043E \u0434\u0440\u0443\u0433\u0430 ({buyer}): {purchase}
+\u0421\u0443\u043C\u043C\u0430 \u0437\u0430\u0447\u0438\u0441\u043B\u0435\u043D\u0430 \u043D\u0430 \u0432\u0430\u0448 \u0431\u0430\u043B\u0430\u043D\u0441 Fracs.`
+  },
+  offer: {
+    title: "\u041F\u0443\u0431\u043B\u0438\u0447\u043D\u0430\u044F \u043E\u0444\u0435\u0440\u0442\u0430",
+    vars: "{url}",
+    def: `\u{1F4D1} \u041F\u0443\u0431\u043B\u0438\u0447\u043D\u0430\u044F \u043E\u0444\u0435\u0440\u0442\u0430 Fracs:
+{url}/offer`
+  },
+  login_prompt: {
+    title: "\u041F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043D\u0438\u0435 \u0432\u0445\u043E\u0434\u0430",
+    vars: "",
+    def: `\u{1F511} \u0412\u044B \u0432\u0445\u043E\u0434\u0438\u0442\u0435 \u043D\u0430 \u0441\u0430\u0439\u0442 Fracs \u043F\u043E \u0441\u0441\u044B\u043B\u043A\u0435 \u0438\u0437 \u0431\u0440\u0430\u0443\u0437\u0435\u0440\u0430.
+
+\u041F\u043E\u0434\u0442\u0432\u0435\u0440\u0434\u0438\u0442\u0435 \u0432\u0445\u043E\u0434, \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0441\u043B\u0438 \u0441\u0430\u043C\u0438 \u043D\u0430\u0436\u0430\u043B\u0438 \xAB\u0412\u043E\u0439\u0442\u0438 \u0447\u0435\u0440\u0435\u0437 Telegram\xBB. \u0418\u043D\u0430\u0447\u0435 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 \xAB\u041E\u0442\u043C\u0435\u043D\u0438\u0442\u044C\xBB.`
+  },
+  login_cancel: {
+    title: "\u0412\u0445\u043E\u0434 \u043E\u0442\u043C\u0435\u043D\u0451\u043D",
+    vars: "",
+    def: `\u{1F6E1} \u0412\u0445\u043E\u0434 \u043E\u0442\u043C\u0435\u043D\u0451\u043D. \u0415\u0441\u043B\u0438 \u0432\u044B \u043D\u0435 \u0438\u043D\u0438\u0446\u0438\u0438\u0440\u043E\u0432\u0430\u043B\u0438 \u0432\u0445\u043E\u0434 \u2014 \u043D\u0438\u043A\u0442\u043E \u043D\u0435 \u043F\u043E\u043B\u0443\u0447\u0438\u043B \u0434\u043E\u0441\u0442\u0443\u043F \u043A \u0432\u0430\u0448\u0435\u043C\u0443 \u0430\u043A\u043A\u0430\u0443\u043D\u0442\u0443.`
+  },
+  login_confirm: {
+    title: "\u0412\u0445\u043E\u0434 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0451\u043D",
+    vars: "",
+    def: `\u2705 \u0412\u0445\u043E\u0434 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0451\u043D! \u0412\u0435\u0440\u043D\u0438\u0442\u0435\u0441\u044C \u0432 \u0431\u0440\u0430\u0443\u0437\u0435\u0440.`
   }
 };
 var SETTINGS_KEY = "bot_texts";
@@ -4474,12 +4585,6 @@ async function readAll() {
   const value = await settingsGet(SETTINGS_KEY);
   return value && typeof value === "object" && !Array.isArray(value) ? value : {};
 }
-async function writeAll(value) {
-  if (useSupabase) {
-    const result = await sb().from("app_settings").upsert({ key: SETTINGS_KEY, value, updated_at: (/* @__PURE__ */ new Date()).toISOString() }, { onConflict: "key" });
-    if (result.error) throw result.error;
-  } else await settingsSet(SETTINGS_KEY, value);
-}
 function pick(all, key5) {
   const c = canonical(key5), old = legacy(c);
   return asStored(all[c]) || (old ? asStored(all[old]) : null);
@@ -4493,16 +4598,45 @@ async function getBotTemplate(key5, fallback) {
     return { text: def };
   }
 }
+var localWrite = Promise.resolve();
 async function saveBotTemplate(key5, value) {
-  const c = canonical(key5), old = legacy(c), all = await readAll();
-  if (value) {
-    all[c] = value;
-    if (old) all[old] = value;
-  } else {
-    delete all[c];
-    if (old) delete all[old];
+  const primary = canonical(key5);
+  if (!Object.hasOwn(BOT_TEXTS, primary)) throw new Error("\u041D\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043D\u044B\u0439 \u0448\u0430\u0431\u043B\u043E\u043D");
+  const alias = legacy(primary);
+  function merged(current) {
+    const next = { ...current };
+    for (const id of alias ? [primary, alias] : [primary]) {
+      if (value) next[id] = value;
+      else delete next[id];
+    }
+    return next;
   }
-  await writeAll(all);
+  if (!useSupabase) {
+    const pending = localWrite.then(async () => settingsSet(SETTINGS_KEY, merged(await readAll())));
+    localWrite = pending.catch(() => {
+    });
+    return pending;
+  }
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const table = sb().from("app_settings");
+    const { data, error } = await table.select("value,updated_at").eq("key", SETTINGS_KEY).maybeSingle();
+    if (error) throw error;
+    const revision = Date.parse(data?.updated_at || "") || 0;
+    const updated_at = new Date(Math.max(Date.now(), revision + 1)).toISOString();
+    const row = { value: merged(data?.value || {}), updated_at };
+    if (!data) {
+      const insert = await sb().from("app_settings").insert({ key: SETTINGS_KEY, ...row });
+      if (!insert.error) return;
+      if (insert.error.code === "23505") continue;
+      throw insert.error;
+    }
+    const query = sb().from("app_settings").update(row).eq("key", SETTINGS_KEY);
+    const guarded = data.updated_at == null ? query.is("updated_at", null) : query.eq("updated_at", data.updated_at);
+    const result = await guarded.select("key").maybeSingle();
+    if (result.error) throw result.error;
+    if (result.data) return;
+  }
+  throw new Error("\u0422\u0435\u043A\u0441\u0442\u044B \u0438\u0437\u043C\u0435\u043D\u0435\u043D\u044B \u0434\u0440\u0443\u0433\u0438\u043C \u0440\u0435\u0434\u0430\u043A\u0442\u043E\u0440\u043E\u043C. \u041F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u0435 \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u0438\u0435.");
 }
 function adjustEntities(entities, edits) {
   return entities.map((original) => {
@@ -4748,8 +4882,7 @@ adminRouter.post("/market/topups/approve", h(async (req, res) => {
       if (recipient?.tgId) {
         const amountRub = (Number(reqRow.data.amount_kopecks) / 100).toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         const nextRub = (Number(result.data.balance_kopecks || 0) / 100).toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-        await notify(recipient.tgId, `\u2705 \u0411\u0430\u043B\u0430\u043D\u0441 API \u043F\u043E\u043F\u043E\u043B\u043D\u0435\u043D \u043D\u0430 ${amountRub} \u20BD (\u0442\u0435\u043A\u0443\u0449\u0438\u0439 \u0431\u0430\u043B\u0430\u043D\u0441: ${nextRub} \u20BD).
-\u041A\u0430\u0431\u0438\u043D\u0435\u0442: ${config.appUrl}/app`);
+        await sendBotText(recipient.tgId, "api_credit", { amount: String(amountRub), balance: String(nextRub), url: String(config.appUrl) });
       }
     } catch {
     }
@@ -4807,8 +4940,7 @@ adminRouter.post("/market/topup", h(async (req, res) => {
     try {
       const amountRub = (amountKopecks / 100).toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       const nextRub = (Number(result.balance_kopecks || 0) / 100).toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-      await notify(user.tgId, `\u2705 \u0411\u0430\u043B\u0430\u043D\u0441 API \u043F\u043E\u043F\u043E\u043B\u043D\u0435\u043D \u043D\u0430 ${amountRub} \u20BD (\u0442\u0435\u043A\u0443\u0449\u0438\u0439 \u0431\u0430\u043B\u0430\u043D\u0441: ${nextRub} \u20BD).
-\u041A\u0430\u0431\u0438\u043D\u0435\u0442: ${config.appUrl}/app`);
+      await sendBotText(user.tgId, "api_credit", { amount: String(amountRub), balance: String(nextRub), url: String(config.appUrl) });
     } catch {
     }
   }
@@ -4834,8 +4966,7 @@ adminRouter.post("/wallet/adjust", h(async (req, res) => {
     if (amountKopecks > 0 && result.applied && user.tgId) {
       const addStr = (amountKopecks / 100).toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       const balStr = (result.wallet.balanceKopecks / 100).toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-      await notify(user.tgId, `\u2705 \u041E\u0441\u043D\u043E\u0432\u043D\u043E\u0439 \u0431\u0430\u043B\u0430\u043D\u0441 Fracs \u043F\u043E\u043F\u043E\u043B\u043D\u0435\u043D \u043D\u0430 ${addStr} \u20BD (\u0442\u0435\u043A\u0443\u0449\u0438\u0439 \u0431\u0430\u043B\u0430\u043D\u0441: ${balStr} \u20BD).
-\u041A\u0430\u0431\u0438\u043D\u0435\u0442: ${config.appUrl}/app`).catch(() => {
+      await sendBotText(user.tgId, "wallet_credit", { amount: String(addStr), balance: String(balStr), url: String(config.appUrl) }).catch(() => {
       });
     }
     res.json({
@@ -4864,8 +4995,7 @@ adminRouter.post("/limits/grant", h(async (req, res) => {
   try {
     const result = await grantBonusQuotaTodayIdempotent(user.id, extraSearches, requestId);
     if (!result.alreadyProcessed && user.tgId) {
-      await notify(user.tgId, `\u26A1\uFE0F \u041D\u0430\u0447\u0438\u0441\u043B\u0435\u043D\u043E +${result.granted} \u0434\u043E\u043F. \u0437\u0430\u043F\u0440\u043E\u0441\u043E\u0432 \u043F\u043E\u0438\u0441\u043A\u0430 \u043D\u0430 \u0441\u0435\u0433\u043E\u0434\u043D\u044F (\u0438\u0442\u043E\u0433\u043E \u0434\u043E\u043F. \u043B\u0438\u043C\u0438\u0442: +${result.bonusQuotaToday}).
-\u041A\u0430\u0431\u0438\u043D\u0435\u0442: ${config.appUrl}/app`).catch(() => {
+      await sendBotText(user.tgId, "search_bonus", { count: String(result.granted), total: String(result.bonusQuotaToday), url: String(config.appUrl) }).catch(() => {
       });
     }
     res.json({
@@ -4924,8 +5054,7 @@ adminRouter.post("/publication/renew", h(async (req, res) => {
   if (ownerId) {
     const owner = await getUser(ownerId).catch(() => null);
     if (owner?.tgId) {
-      await notify(owner.tgId, `\u{1F310} \u0421\u0430\u0439\u0442 ${slug}.fracs.pro \u043F\u0440\u043E\u0434\u043B\u0451\u043D \u043D\u0430 ${days} \u0434\u043D. (\u0434\u043E ${new Date(nextExpires).toLocaleDateString("ru-RU")}).
-\u041A\u0430\u0431\u0438\u043D\u0435\u0442: ${config.appUrl}/app`).catch(() => {
+      await sendBotText(owner.tgId, "site_extension", { slug: String(slug), days: String(days), date: String(new Date(nextExpires).toLocaleDateString("ru-RU")), url: String(config.appUrl) }).catch(() => {
       });
     }
   }
@@ -4948,9 +5077,7 @@ async function fulfillRequisitesRequest(item, user) {
     if (res.applied && user.tgId) {
       const addStr = (amountKopecks / 100).toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       const balStr = (res.wallet.balanceKopecks / 100).toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-      await notify(user.tgId, `\u2705 \u0417\u0430\u044F\u0432\u043A\u0430 \u043F\u043E \u0440\u0435\u043A\u0432\u0438\u0437\u0438\u0442\u0430\u043C \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043D\u0430!
-\u041E\u0441\u043D\u043E\u0432\u043D\u043E\u0439 \u0431\u0430\u043B\u0430\u043D\u0441 Fracs \u043F\u043E\u043F\u043E\u043B\u043D\u0435\u043D \u043D\u0430 ${addStr} \u20BD (\u0442\u0435\u043A\u0443\u0449\u0438\u0439 \u0431\u0430\u043B\u0430\u043D\u0441: ${balStr} \u20BD).
-\u041A\u0430\u0431\u0438\u043D\u0435\u0442: ${config.appUrl}/app`).catch(() => {
+      await sendBotText(user.tgId, "transfer_credit", { amount: String(addStr), balance: String(balStr), url: String(config.appUrl) }).catch(() => {
       });
     }
     return;
@@ -5004,8 +5131,7 @@ async function fulfillRequisitesRequest(item, user) {
     const count = Math.max(1, Math.min(50, Math.round(Number(item.meta?.count || 1))));
     const res = await grantPublicationCredits(user.id, count, item.id);
     if (!res.alreadyProcessed && user.tgId) {
-      await notify(user.tgId, `\u{1F310} \u041E\u043F\u043B\u0430\u0442\u0430 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043D\u0430! \u041D\u0430\u0447\u0438\u0441\u043B\u0435\u043D\u043E \u043F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u0439 \u0441\u0430\u0439\u0442\u043E\u0432 \u043D\u0430 30 \u0434\u043D\u0435\u0439: +${res.granted} (\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u043E: ${res.balance}).
-\u041A\u0430\u0431\u0438\u043D\u0435\u0442: ${config.appUrl}/app`).catch(() => {
+      await sendBotText(user.tgId, "paid_publications", { count: String(res.granted), balance: String(res.balance), url: String(config.appUrl) }).catch(() => {
       });
     }
     return;
@@ -5024,8 +5150,7 @@ async function fulfillRequisitesRequest(item, user) {
           const upd = await sb().from("published_sites").update({ expires_at: nextExpires }).eq("slug", slug).eq("user_id", user.id);
           if (upd.error) throw new Error("\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043F\u0440\u043E\u0434\u043B\u0438\u0442\u044C \u0441\u0430\u0439\u0442");
           if (user.tgId) {
-            await notify(user.tgId, `\u{1F310} \u041E\u043F\u043B\u0430\u0442\u0430 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043D\u0430! \u0421\u0430\u0439\u0442 ${slug}.fracs.pro \u043F\u0440\u043E\u0434\u043B\u0451\u043D \u043D\u0430 ${days} \u0434\u043D. (\u0434\u043E ${new Date(nextExpires).toLocaleDateString("ru-RU")}).
-\u041A\u0430\u0431\u0438\u043D\u0435\u0442: ${config.appUrl}/app`).catch(() => {
+            await sendBotText(user.tgId, "paid_extension", { slug: String(slug), days: String(days), date: String(new Date(nextExpires).toLocaleDateString("ru-RU")), url: String(config.appUrl) }).catch(() => {
             });
           }
           return;
@@ -5036,8 +5161,7 @@ async function fulfillRequisitesRequest(item, user) {
     }
     const res = await grantPublicationCredits(user.id, 1, item.id);
     if (!res.alreadyProcessed && user.tgId) {
-      await notify(user.tgId, `\u{1F310} \u041E\u043F\u043B\u0430\u0442\u0430 \u043F\u0440\u043E\u0434\u043B\u0435\u043D\u0438\u044F \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043D\u0430! \u041D\u0430\u0447\u0438\u0441\u043B\u0435\u043D\u0430 +1 \u043F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u044F \u0441\u0430\u0439\u0442\u0430 \u043D\u0430 30 \u0434\u043D\u0435\u0439 (\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u043E: ${res.balance}).
-\u041A\u0430\u0431\u0438\u043D\u0435\u0442: ${config.appUrl}/app`).catch(() => {
+      await sendBotText(user.tgId, "extension_credit", { balance: String(res.balance), url: String(config.appUrl) }).catch(() => {
       });
     }
     return;
@@ -5046,8 +5170,7 @@ async function fulfillRequisitesRequest(item, user) {
     const extra = Math.max(1, Math.min(1e3, Math.round(Number(item.meta?.extraSearches || 20))));
     const res = await grantBonusQuotaTodayIdempotent(user.id, extra, item.id);
     if (!res.alreadyProcessed && user.tgId) {
-      await notify(user.tgId, `\u26A1\uFE0F \u041E\u043F\u043B\u0430\u0442\u0430 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043D\u0430! \u041D\u0430\u0447\u0438\u0441\u043B\u0435\u043D\u043E +${res.granted} \u0434\u043E\u043F. \u0437\u0430\u043F\u0440\u043E\u0441\u043E\u0432 \u043F\u043E\u0438\u0441\u043A\u0430 \u043D\u0430 \u0441\u0435\u0433\u043E\u0434\u043D\u044F (\u0438\u0442\u043E\u0433\u043E \u0434\u043E\u043F. \u043B\u0438\u043C\u0438\u0442: +${res.bonusQuotaToday}).
-\u041A\u0430\u0431\u0438\u043D\u0435\u0442: ${config.appUrl}/app`).catch(() => {
+      await sendBotText(user.tgId, "paid_search", { count: String(res.granted), total: String(res.bonusQuotaToday), url: String(config.appUrl) }).catch(() => {
       });
     }
   }
@@ -5129,8 +5252,7 @@ adminRouter.post("/publication/grant", h(async (req, res) => {
     const aiBalance = await aiTokensGet(user.id).catch(() => 0);
     if (!result.alreadyProcessed && user.tgId) {
       try {
-        await notify(user.tgId, `\u{1F310} \u041D\u0430\u0447\u0438\u0441\u043B\u0435\u043D\u043E \u043F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u0439 \u0441\u0430\u0439\u0442\u043E\u0432 \u043D\u0430 30 \u0434\u043D\u0435\u0439: +${result.granted} (\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u043E: ${result.balance}).
-\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u043A\u0430\u0431\u0438\u043D\u0435\u0442: ${config.appUrl}/app`);
+        await sendBotText(user.tgId, "publication_credit", { count: String(result.granted), balance: String(result.balance), url: String(config.appUrl) });
       } catch {
       }
     }
@@ -5153,8 +5275,7 @@ adminRouter.post("/potok/access", h(async (req, res) => {
   await setPotokAccess(user.id, req.body.enabled);
   if (req.body.enabled && user.tgId) {
     try {
-      await notify(user.tgId, `\u{1F393} \u0412\u0430\u043C \u043E\u0442\u043A\u0440\u044B\u0442 \u0434\u043E\u0441\u0442\u0443\u043F \u043A \u043A\u0443\u0440\u0441\u0443 \xAB\u041F\u043E\u0442\u043E\u043A V2\xBB!
-\u041A\u0430\u0431\u0438\u043D\u0435\u0442: ${config.appUrl}/app`);
+      await sendBotText(user.tgId, "course_access", { url: String(config.appUrl) });
     } catch {
     }
   }
@@ -5993,12 +6114,10 @@ async function handleChatMemberUpdate(cm) {
     subsCache.delete(userId);
     const what = entry.kind === "group" ? "\u0433\u0440\u0443\u043F\u043F\u044B" : "\u043A\u0430\u043D\u0430\u043B\u0430";
     const name = entry.title || (entry.chat.startsWith("-") ? "" : "@" + entry.chat);
-    await notify(
+    await sendBotText(
       userId,
-      `\u26A0\uFE0F \u0412\u044B \u0432\u044B\u0448\u043B\u0438 \u0438\u043B\u0438 \u043E\u0442\u043F\u0438\u0441\u0430\u043B\u0438\u0441\u044C \u043E\u0442 ${what}${name ? ` \xAB${name}\xBB` : ""}.
-
-\u0414\u043E\u0441\u0442\u0443\u043F \u043A \u043A\u0430\u0431\u0438\u043D\u0435\u0442\u0443 \u0438 \u0431\u043E\u0442\u0443 \u0437\u0430\u043A\u0440\u044B\u0442, \u043F\u043E\u043A\u0430 \u0432\u044B \u043D\u0435 \u043F\u043E\u0434\u043F\u0438\u0448\u0435\u0442\u0435\u0441\u044C \u0441\u043D\u043E\u0432\u0430.
-\u041F\u043E\u0434\u043F\u0438\u0448\u0438\u0442\u0435\u0441\u044C \u043A\u043D\u043E\u043F\u043A\u043E\u0439 \u043D\u0438\u0436\u0435, \u0437\u0430\u0442\u0435\u043C \u043D\u0430\u0436\u043C\u0438\u0442\u0435 \xAB\u042F \u043F\u043E\u0434\u043F\u0438\u0441\u0430\u043B\u0441\u044F \u2014 \u043F\u0440\u043E\u0432\u0435\u0440\u0438\u0442\u044C\xBB.`,
+      "channel_left",
+      { what, name: name ? ` \xAB${name}\xBB` : "" },
       { reply_markup: await subsGateKb("ref", "") }
     );
   } else if (!wasMember && isMember) {
@@ -6089,7 +6208,7 @@ async function finalizeStart(chatId, user, intent, param) {
     const ok = await bindLoginToken(param, user.id);
     if (!ok) {
       await sendBotText(chatId, "stale", {}, { reply_markup: docsMarkup(true) });
-      return;
+      return false;
     }
     await sendBotText(chatId, "login_ok", { name: user.firstName || "" }, { reply_markup: docsMarkup(false) });
     return;
@@ -6163,7 +6282,10 @@ async function textWizardPrompt(chatId, idsLeft) {
 
 `;
   const entities = validEntities(st.entities).map((e) => ({ ...e, offset: Number(e.offset) + header.length }));
-  const sent = await notify(chatId, header + st.text, entities.length ? { entities } : {});
+  if (header.length + st.text.length > 4096) {
+    await notify(chatId, header);
+  }
+  const sent = header.length + st.text.length > 4096 ? await notify(chatId, st.text, st.entities ? { entities: st.entities } : {}) : await notify(chatId, header + st.text, entities.length ? { entities } : {});
   if (!sent) return;
   await notify(
     chatId,
@@ -6185,7 +6307,11 @@ async function handleTextWizard(msg) {
   }
   if (t === "/skip") {
     ids.shift();
-  } else if (!t.startsWith("/")) {
+  } else if (!/^\/[a-z0-9_]+(?:\s|$)/i.test(t)) {
+    if (!t || msg.text.length > 4e3) {
+      await notify(chatId, "\u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u043E\u0442 1 \u0434\u043E 4000 \u0441\u0438\u043C\u0432\u043E\u043B\u043E\u0432.");
+      return true;
+    }
     const entities = (msg.entities || []).filter((e) => e && (e.type !== "custom_emoji" || e.custom_emoji_id));
     await saveBotText2(ids[0], msg.text, entities.length ? entities : void 0);
     const done = BOT_TEXT_LIST.find((x) => x.id === ids[0]);
@@ -6787,8 +6913,7 @@ ${cmd} \u0417\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A
     } else {
       await notify(chatId, `\u2705 ${who(user)}: \u043E\u0441\u043D\u043E\u0432\u043D\u043E\u0439 \u0431\u0430\u043B\u0430\u043D\u0441 +${addStr} \u20BD (\u0438\u0442\u043E\u0433\u043E: ${balStr} \u20BD)`);
       if (user.tgId) {
-        await notify(user.tgId, `\u2705 \u041E\u0441\u043D\u043E\u0432\u043D\u043E\u0439 \u0431\u0430\u043B\u0430\u043D\u0441 Fracs \u043F\u043E\u043F\u043E\u043B\u043D\u0435\u043D \u043D\u0430 ${addStr} \u20BD (\u0442\u0435\u043A\u0443\u0449\u0438\u0439 \u0431\u0430\u043B\u0430\u043D\u0441: ${balStr} \u20BD).
-\u041A\u0430\u0431\u0438\u043D\u0435\u0442: ${config.appUrl}/app`).catch(() => {
+        await sendBotText(user.tgId, "wallet_credit", { amount: String(addStr), balance: String(balStr), url: String(config.appUrl) }).catch(() => {
         });
       }
     }
@@ -6886,8 +7011,7 @@ ${cmd} \u0417\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A
         await notify(chatId, "\u042D\u0442\u0430 \u0432\u044B\u0434\u0430\u0447\u0430 \u043F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u0439 \u0443\u0436\u0435 \u043E\u0431\u0440\u0430\u0431\u043E\u0442\u0430\u043D\u0430.");
       } else {
         await notify(chatId, `\u{1F310} ${who(user)}: +${resPub.granted} \u043F\u0443\u0431\u043B. \u0441\u0430\u0439\u0442\u0430 \u043D\u0430 30 \u0434\u043D\u0435\u0439 (\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u043E: ${resPub.balance})`);
-        await notify(user.tgId, `\u{1F310} \u041D\u0430\u0447\u0438\u0441\u043B\u0435\u043D\u043E \u043F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u0439 \u0441\u0430\u0439\u0442\u043E\u0432 \u043D\u0430 30 \u0434\u043D\u0435\u0439: +${resPub.granted} (\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u043E: ${resPub.balance}).
-\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u043A\u0430\u0431\u0438\u043D\u0435\u0442: ${config.appUrl}/app`).catch(() => {
+        await sendBotText(user.tgId, "publication_credit", { count: String(resPub.granted), balance: String(resPub.balance), url: String(config.appUrl) }).catch(() => {
         });
       }
     } catch (e) {
@@ -6899,8 +7023,7 @@ ${cmd} \u0417\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A
     await setPotokAccess(user.id, enabled);
     await notify(chatId, enabled ? `\u{1F393} ${who(user)}: \u0434\u043E\u0441\u0442\u0443\u043F \u043A \u041F\u043E\u0442\u043E\u043A\u0443 V2 \u0432\u044B\u0434\u0430\u043D` : `\u{1F6AB} ${who(user)}: \u0434\u043E\u0441\u0442\u0443\u043F \u043A \u041F\u043E\u0442\u043E\u043A\u0443 V2 \u0441\u043D\u044F\u0442`);
     if (enabled && user.tgId) {
-      await notify(user.tgId, `\u{1F393} \u0412\u0430\u043C \u043E\u0442\u043A\u0440\u044B\u0442 \u0434\u043E\u0441\u0442\u0443\u043F \u043A \u043A\u0443\u0440\u0441\u0443 \xAB\u041F\u043E\u0442\u043E\u043A V2\xBB!
-\u041A\u0430\u0431\u0438\u043D\u0435\u0442: ${config.appUrl}/app`).catch(() => {
+      await sendBotText(user.tgId, "course_access", { url: String(config.appUrl) }).catch(() => {
       });
     }
   } else if (cmd === "/revoke") {
@@ -6918,7 +7041,8 @@ async function handleLoginConfirm(cb) {
     return;
   }
   if (data === "lt:no") {
-    await editMsg(chatId, cb.message?.message_id, "\u{1F6E1} \u0412\u0445\u043E\u0434 \u043E\u0442\u043C\u0435\u043D\u0451\u043D. \u0415\u0441\u043B\u0438 \u0432\u044B \u043D\u0435 \u0438\u043D\u0438\u0446\u0438\u0438\u0440\u043E\u0432\u0430\u043B\u0438 \u0432\u0445\u043E\u0434 \u2014 \u043D\u0438\u043A\u0442\u043E \u043D\u0435 \u043F\u043E\u043B\u0443\u0447\u0438\u043B \u0434\u043E\u0441\u0442\u0443\u043F \u043A \u0432\u0430\u0448\u0435\u043C\u0443 \u0430\u043A\u043A\u0430\u0443\u043D\u0442\u0443.", { reply_markup: { inline_keyboard: [] } });
+    const result = renderBotTemplate(await rawBotText("login_cancel"));
+    await tg("editMessageText", { chat_id: chatId, message_id: cb.message.message_id, ...result, reply_markup: { inline_keyboard: [] } });
     await answerCb(cbId, "\u0412\u0445\u043E\u0434 \u043E\u0442\u043C\u0435\u043D\u0451\u043D");
     return;
   }
@@ -6929,9 +7053,13 @@ async function handleLoginConfirm(cb) {
     await answerCb(cbId);
     return;
   }
-  await finalizeStart(chatId, user, "login", token);
+  if (await finalizeStart(chatId, user, "login", token) === false) {
+    await answerCb(cbId);
+    return;
+  }
   if (cb.message?.message_id) {
-    await editMsg(chatId, cb.message.message_id, "\u2705 \u0412\u0445\u043E\u0434 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0451\u043D! \u0412\u0435\u0440\u043D\u0438\u0442\u0435\u0441\u044C \u0432 \u0431\u0440\u0430\u0443\u0437\u0435\u0440.", { reply_markup: { inline_keyboard: [] } });
+    const result = renderBotTemplate(await rawBotText("login_confirm"));
+    await tg("editMessageText", { chat_id: chatId, message_id: cb.message.message_id, ...result, reply_markup: { inline_keyboard: [] } });
   }
   await answerCb(cbId, "\u0412\u0445\u043E\u0434 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0451\u043D");
 }
@@ -6966,11 +7094,10 @@ async function handleSubCallback(cb) {
   if (messageId) await tg("deleteMessage", { chat_id: chatId, message_id: messageId }).catch(() => {
   });
   if (intent === "login") {
-    await notify(
+    await sendBotText(
       chatId,
-      `\u{1F511} \u0412\u044B \u0432\u0445\u043E\u0434\u0438\u0442\u0435 \u043D\u0430 \u0441\u0430\u0439\u0442 Fracs \u043F\u043E \u0441\u0441\u044B\u043B\u043A\u0435 \u0438\u0437 \u0431\u0440\u0430\u0443\u0437\u0435\u0440\u0430.
-
-\u0415\u0441\u043B\u0438 \u044D\u0442\u043E \u0412\u042B \u2014 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0434\u0438\u0442\u0435 \u0432\u0445\u043E\u0434.`,
+      "login_prompt",
+      {},
       {
         reply_markup: {
           inline_keyboard: [
@@ -7210,11 +7337,10 @@ async function handleUpdate(update) {
         await sendBotText(msg.chat.id, "gate", {}, { reply_markup: await subsGateKb("login", param) });
         return;
       }
-      await notify(
+      await sendBotText(
         msg.chat.id,
-        `\u{1F511} \u0412\u044B \u0432\u0445\u043E\u0434\u0438\u0442\u0435 \u043D\u0430 \u0441\u0430\u0439\u0442 Fracs \u043F\u043E \u0441\u0441\u044B\u043B\u043A\u0435 \u0438\u0437 \u0431\u0440\u0430\u0443\u0437\u0435\u0440\u0430.
-
-\u0415\u0441\u043B\u0438 \u044D\u0442\u043E \u0412\u042B \u0438 \u0432\u044B \u043D\u0430\u0436\u0438\u043C\u0430\u043B\u0438 \xAB\u0412\u043E\u0439\u0442\u0438 \u0447\u0435\u0440\u0435\u0437 Telegram\xBB \u043D\u0430 \u0441\u0430\u0439\u0442\u0435 \u2014 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0434\u0438\u0442\u0435 \u0432\u0445\u043E\u0434. \u0415\u0441\u043B\u0438 \u043D\u0435\u0442: \u0432\u043E\u0437\u043C\u043E\u0436\u043D\u043E, \u043A\u0442\u043E-\u0442\u043E \u043F\u044B\u0442\u0430\u0435\u0442\u0441\u044F \u043F\u043E\u043B\u0443\u0447\u0438\u0442\u044C \u0434\u043E\u0441\u0442\u0443\u043F \u043A \u0432\u0430\u0448\u0435\u043C\u0443 \u0430\u043A\u043A\u0430\u0443\u043D\u0442\u0443 \u2014 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 \xAB\u041E\u0442\u043C\u0435\u043D\u0438\u0442\u044C\xBB.`,
+        "login_prompt",
+        {},
         {
           reply_markup: {
             inline_keyboard: [
@@ -7246,8 +7372,7 @@ async function handleUpdate(update) {
     return;
   }
   if (cmd === "/offer") {
-    await notify(msg.chat.id, `\u{1F4D1} \u041F\u0443\u0431\u043B\u0438\u0447\u043D\u0430\u044F \u043E\u0444\u0435\u0440\u0442\u0430 Fracs:
-${base}/offer`, { reply_markup: docsMarkup(false) });
+    await sendBotText(msg.chat.id, "offer", { url: String(base) }, { reply_markup: docsMarkup(false) });
     return;
   }
   if (cmd === "/docs") {

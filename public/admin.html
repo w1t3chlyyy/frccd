@@ -144,6 +144,7 @@
     }
     @media (max-width: 420px) { .row > * { flex: 1 1 100%; } }
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; scroll-behavior: auto !important; } }
+    @media (pointer: coarse), (max-width: 768px) { input, textarea, select, [contenteditable="true"] { font-size: 16px !important; } }
   </style>
 </head>
 <body>
@@ -420,7 +421,7 @@
 
   <details class="card"><summary>Заказы на трафик</summary><button id="traffic-refresh">Загрузить заказы</button><div id="traffic-orders"></div></details><div id="toast"></div>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <script src="/admin.js?v=8"></script>
+  <script src="/admin.js?v=9"></script>
 </body>
 </html>
 

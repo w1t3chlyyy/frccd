@@ -1,6 +1,6 @@
 import { config } from './config.ts';
 import { confirmTaskDraft, getTaskRecord, getUser, markTaskNotified, pendingTaskNotifications, reviewTaskSubmission, settingsDelete, settingsGet, settingsSet, taskScreenshot } from './db.ts';
-import { notify, tg } from './bot.ts';
+import { notify, sendBotText, tg } from './bot.ts';
 
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const rejectKey = (id:number) => `task-rejection:${id}`;
@@ -38,7 +38,7 @@ export async function handleTaskCallback(cb:any):Promise<boolean> {
     await tg('answerCallbackQuery',{callback_query_id:cb.id,text:result.changed ? 'Одобрено' : 'Уже рассмотрено'});
     if (result.changed) {
       const u = await getUser(result.submission.user_id);
-      await notify(u?.tgId || null,'✅ Задание одобрено! Награда активируется после окончания текущей подписки.');
+      await sendBotText(u?.tgId || null, 'task_ok');
     }
   }
   return true;
@@ -56,7 +56,7 @@ export async function handleTaskRejectionText(chatId:number,text:string):Promise
   await settingsDelete(rejectKey(chatId));
   if (result.changed) {
     const u = await getUser(result.submission.user_id);
-    await notify(u?.tgId || null,`Задание отклонено: ${reason}\nМожно отправить его повторно.`);
+    await sendBotText(u?.tgId || null, 'task_no', { reason: String(reason) });
   }
   await notify(chatId,result.changed ? 'Задание отклонено.' : 'Заявка уже рассмотрена.');
   return true;

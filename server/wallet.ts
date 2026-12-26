@@ -7,7 +7,7 @@ import {
   settingsSet,
   type User,
 } from './db.ts';
-import { notify } from './bot.ts';
+import { sendBotText } from './bot.ts';
 
 export const REFERRAL_PERCENT = 15;
 export const WALLET_TOPUP_MIN_RUB = 100;
@@ -722,9 +722,7 @@ export async function awardReferralCommission(
 
   if (referrer?.tgId && config.botToken) {
     const rubStr = (bonusKopecks / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    await notify(
-      referrer.tgId,
-      `💸 Реферальный бонус: +${rubStr} ₽ (${REFERRAL_PERCENT}%)\nПокупка приглашённого друга (${buyerLabel}): ${purchaseTitle}\nСумма зачислена на ваш баланс Fracs.`,
+    await sendBotText(referrer.tgId, 'ref_bonus', { amount: String(rubStr), percent: String(REFERRAL_PERCENT), buyer: String(buyerLabel), purchase: String(purchaseTitle) },
     ).catch(() => {});
   }
 

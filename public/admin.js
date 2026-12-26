@@ -1273,23 +1273,27 @@
     var card = b.closest('[data-key]');
     var key = card.getAttribute('data-key');
     var t = TEXTS.find(function (x) { return x.key === key; });
-    b.disabled = true;
+    var reset = b.dataset.act === 'reset';
+    if (reset && !confirm('Вернуть сообщение к стандартному тексту?')) return;
+    var field = card.querySelector('textarea');
+    var buttons = card.querySelectorAll('button');
+    buttons.forEach(function (button) { button.disabled = true; });
+    field.readOnly = true;
     try {
-      if (b.dataset.act === 'save') {
-        var text = card.querySelector('textarea').value;
-        var data = await api('/texts/save', { key: key, text: text });
-        TEXTS = data.texts || [];
-        renderTexts();
-        toast('Сообщение сохранено');
-      } else if (b.dataset.act === 'reset') {
-        if (!confirm('Вернуть сообщение к стандартному тексту?')) { b.disabled = false; return; }
-        var d2 = await api('/texts/save', { key: key, text: '' });
-        TEXTS = d2.texts || [];
-        renderTexts();
-        toast('Возвращён стандартный текст');
-      }
+      var data = await api('/texts/save', { key: key, text: reset ? '' : field.value });
+      var saved = data.texts.find(function (entry) { return entry.key === key; });
+      if (!saved) throw new Error('Не удалось проверить сохранение');
+      Object.assign(t, saved);
+      field.value = saved.text;
+      var pill = card.querySelector('.pill');
+      pill.textContent = saved.custom ? 'изменено' : 'стандарт';
+      pill.style.color = saved.custom ? 'var(--accent)' : '';
+      toast(reset ? 'Возвращён стандартный текст' : 'Сообщение сохранено');
     } catch (err) { toast(err.message, true); }
-    finally { b.disabled = false; }
+    finally {
+      field.readOnly = false;
+      buttons.forEach(function (button) { button.disabled = false; });
+    }
   });
 
   /* ── Tasks ── */

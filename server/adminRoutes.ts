@@ -1,7 +1,7 @@
 import { Router, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
 import { config, loadTokenPacks, type Plan, type PromoCode } from './config.ts';
 import { isAdminInitData } from './webapp.ts';
-import { sendBotText, notify, resolveChannel, ensureInviteLink, tg } from './bot.ts';
+import { sendBotText, resolveChannel, ensureInviteLink, tg } from './bot.ts';
 import { botTextsList, saveBotText, BOT_TEXTS } from './botTexts.ts';
 import { marketFinanceReady, resolveMarketRecipient, creditMarketWallet } from './marketAdmin.ts';
 import { adminTopUpStars, giftInfo, giftEligible, maybeSendGift } from './gifts.ts';
@@ -205,7 +205,7 @@ adminRouter.post('/market/topups/approve', h(async (req, res) => {
       if (recipient?.tgId) {
         const amountRub = (Number(reqRow.data.amount_kopecks) / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         const nextRub = (Number(result.data.balance_kopecks || 0) / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-        await notify(recipient.tgId, `✅ Баланс API пополнен на ${amountRub} ₽ (текущий баланс: ${nextRub} ₽).\nКабинет: ${config.appUrl}/app`);
+        await sendBotText(recipient.tgId, 'api_credit', { amount: String(amountRub), balance: String(nextRub), url: String(config.appUrl) });
       }
     } catch { /* уведомление не критично */ }
   }
@@ -260,7 +260,7 @@ adminRouter.post('/market/topup', h(async (req, res) => {
     try {
       const amountRub = (amountKopecks / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       const nextRub = (Number(result.balance_kopecks || 0) / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-      await notify(user.tgId, `✅ Баланс API пополнен на ${amountRub} ₽ (текущий баланс: ${nextRub} ₽).\nКабинет: ${config.appUrl}/app`);
+      await sendBotText(user.tgId, 'api_credit', { amount: String(amountRub), balance: String(nextRub), url: String(config.appUrl) });
     } catch { /* уведомление не критично */ }
   }
   res.json({ok:true,recipient:{id:user.id,username:user.username,firstName:user.firstName,tgId:user.tgId},amountKopecks,balanceKopecks:result.balance_kopecks,credited:result.credited});
@@ -291,7 +291,7 @@ adminRouter.post('/wallet/adjust', h(async (req, res) => {
     if (amountKopecks > 0 && result.applied && user.tgId) {
       const addStr = (amountKopecks / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       const balStr = (result.wallet.balanceKopecks / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-      await notify(user.tgId, `✅ Основной баланс Fracs пополнен на ${addStr} ₽ (текущий баланс: ${balStr} ₽).\nКабинет: ${config.appUrl}/app`).catch(() => {});
+      await sendBotText(user.tgId, 'wallet_credit', { amount: String(addStr), balance: String(balStr), url: String(config.appUrl) }).catch(() => {});
     }
     res.json({
       ok: true,
@@ -320,7 +320,7 @@ adminRouter.post('/limits/grant', h(async (req, res) => {
   try {
     const result = await grantBonusQuotaTodayIdempotent(user.id, extraSearches, requestId);
     if (!result.alreadyProcessed && user.tgId) {
-      await notify(user.tgId, `⚡️ Начислено +${result.granted} доп. запросов поиска на сегодня (итого доп. лимит: +${result.bonusQuotaToday}).\nКабинет: ${config.appUrl}/app`).catch(() => {});
+      await sendBotText(user.tgId, 'search_bonus', { count: String(result.granted), total: String(result.bonusQuotaToday), url: String(config.appUrl) }).catch(() => {});
     }
     res.json({
       ok: true,
@@ -379,7 +379,7 @@ adminRouter.post('/publication/renew', h(async (req, res) => {
   if (ownerId) {
     const owner = await getUser(ownerId).catch(() => null);
     if (owner?.tgId) {
-      await notify(owner.tgId, `🌐 Сайт ${slug}.fracs.pro продлён на ${days} дн. (до ${new Date(nextExpires).toLocaleDateString('ru-RU')}).\nКабинет: ${config.appUrl}/app`).catch(() => {});
+      await sendBotText(owner.tgId, 'site_extension', { slug: String(slug), days: String(days), date: String(new Date(nextExpires).toLocaleDateString('ru-RU')), url: String(config.appUrl) }).catch(() => {});
     }
   }
   res.json({ ok: true, slug, expiresAt: nextExpires, alreadyProcessed: false });
@@ -402,7 +402,7 @@ async function fulfillRequisitesRequest(item: RequisitesRequest, user: User): Pr
     if (res.applied && user.tgId) {
       const addStr = (amountKopecks / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       const balStr = (res.wallet.balanceKopecks / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-      await notify(user.tgId, `✅ Заявка по реквизитам подтверждена!\nОсновной баланс Fracs пополнен на ${addStr} ₽ (текущий баланс: ${balStr} ₽).\nКабинет: ${config.appUrl}/app`).catch(() => {});
+      await sendBotText(user.tgId, 'transfer_credit', { amount: String(addStr), balance: String(balStr), url: String(config.appUrl) }).catch(() => {});
     }
     return;
   }
@@ -451,7 +451,7 @@ async function fulfillRequisitesRequest(item: RequisitesRequest, user: User): Pr
     const count = Math.max(1, Math.min(50, Math.round(Number(item.meta?.count || 1))));
     const res = await grantPublicationCredits(user.id, count, item.id);
     if (!res.alreadyProcessed && user.tgId) {
-      await notify(user.tgId, `🌐 Оплата подтверждена! Начислено публикаций сайтов на 30 дней: +${res.granted} (доступно: ${res.balance}).\nКабинет: ${config.appUrl}/app`).catch(() => {});
+      await sendBotText(user.tgId, 'paid_publications', { count: String(res.granted), balance: String(res.balance), url: String(config.appUrl) }).catch(() => {});
     }
     return;
   }
@@ -469,7 +469,7 @@ async function fulfillRequisitesRequest(item: RequisitesRequest, user: User): Pr
           const upd = await sb().from('published_sites').update({ expires_at: nextExpires }).eq('slug', slug).eq('user_id', user.id);
           if (upd.error) throw new Error('Не удалось продлить сайт');
           if (user.tgId) {
-            await notify(user.tgId, `🌐 Оплата подтверждена! Сайт ${slug}.fracs.pro продлён на ${days} дн. (до ${new Date(nextExpires).toLocaleDateString('ru-RU')}).\nКабинет: ${config.appUrl}/app`).catch(() => {});
+            await sendBotText(user.tgId, 'paid_extension', { slug: String(slug), days: String(days), date: String(new Date(nextExpires).toLocaleDateString('ru-RU')), url: String(config.appUrl) }).catch(() => {});
           }
           return;
         }
@@ -480,7 +480,7 @@ async function fulfillRequisitesRequest(item: RequisitesRequest, user: User): Pr
     // Если slug не указан — выдаём 1 публикацию на 30 дней в запас
     const res = await grantPublicationCredits(user.id, 1, item.id);
     if (!res.alreadyProcessed && user.tgId) {
-      await notify(user.tgId, `🌐 Оплата продления подтверждена! Начислена +1 публикация сайта на 30 дней (доступно: ${res.balance}).\nКабинет: ${config.appUrl}/app`).catch(() => {});
+      await sendBotText(user.tgId, 'extension_credit', { balance: String(res.balance), url: String(config.appUrl) }).catch(() => {});
     }
     return;
   }
@@ -488,7 +488,7 @@ async function fulfillRequisitesRequest(item: RequisitesRequest, user: User): Pr
     const extra = Math.max(1, Math.min(1000, Math.round(Number(item.meta?.extraSearches || 20))));
     const res = await grantBonusQuotaTodayIdempotent(user.id, extra, item.id);
     if (!res.alreadyProcessed && user.tgId) {
-      await notify(user.tgId, `⚡️ Оплата подтверждена! Начислено +${res.granted} доп. запросов поиска на сегодня (итого доп. лимит: +${res.bonusQuotaToday}).\nКабинет: ${config.appUrl}/app`).catch(() => {});
+      await sendBotText(user.tgId, 'paid_search', { count: String(res.granted), total: String(res.bonusQuotaToday), url: String(config.appUrl) }).catch(() => {});
     }
   }
 }
@@ -573,7 +573,7 @@ adminRouter.post('/publication/grant', h(async (req, res) => {
     const aiBalance = await aiTokensGet(user.id).catch(() => 0);
     if (!result.alreadyProcessed && user.tgId) {
       try {
-        await notify(user.tgId, `🌐 Начислено публикаций сайтов на 30 дней: +${result.granted} (доступно: ${result.balance}).\nОткрыть кабинет: ${config.appUrl}/app`);
+        await sendBotText(user.tgId, 'publication_credit', { count: String(result.granted), balance: String(result.balance), url: String(config.appUrl) });
       } catch { /* уведомление не критично */ }
     }
     res.json({
@@ -595,7 +595,7 @@ adminRouter.post('/potok/access', h(async (req, res) => {
   if (!user) return void res.status(404).json({error:'user_not_found',message:'Пользователь не найден.'});
   await setPotokAccess(user.id, req.body.enabled);
   if (req.body.enabled && user.tgId) {
-    try { await notify(user.tgId, `🎓 Вам открыт доступ к курсу «Поток V2»!\nКабинет: ${config.appUrl}/app`); } catch { /* уведомление не критично */ }
+    try { await sendBotText(user.tgId, 'course_access', { url: String(config.appUrl) }); } catch { /* уведомление не критично */ }
   }
   res.json({ok:true, enabled:req.body.enabled});
 }));
