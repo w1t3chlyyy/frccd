@@ -598,9 +598,12 @@ export default function Cabinet() {
 
       <main className="lg:ml-72 min-h-screen flex flex-col px-4 sm:px-8 xl:px-12 pt-8 pb-8">
         <div className="cab-body w-full max-w-6xl mx-auto flex-1 flex flex-col">
-        <header className="mb-8 pb-6 border-b border-white/10">
-          <p className="cab-title text-[32px] sm:text-[40px] font-semibold leading-tight tracking-tight" role="heading" aria-level={1}>{(profileOpen ? PROFILE_SECTIONS[profileTab] : SECTIONS[tab])[0]}</p>
-          <p className="mt-2 text-[16px] text-[#a3a3a3]">{(profileOpen ? PROFILE_SECTIONS[profileTab] : SECTIONS[tab])[1]}</p>
+        <header className="section-cover">
+          <div className="section-cover-copy">
+            <h1>{(profileOpen ? PROFILE_SECTIONS[profileTab] : SECTIONS[tab])[0]}</h1>
+            <p>{(profileOpen ? PROFILE_SECTIONS[profileTab] : SECTIONS[tab])[1]}</p>
+          </div>
+          <img key={profileOpen ? profileTab : tab} src={'/cabinet-art/'+(profileOpen ? profileTab : tab)+'.webp'} alt="" />
         </header>
 
         <div>
