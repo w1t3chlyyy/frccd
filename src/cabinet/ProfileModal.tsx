@@ -74,6 +74,8 @@ export default function ProfileModal({
   newFeaturesEnabled = false,
   initialTab = 'profile',
   onClose,
+  inline,
+  onTabChange,
   onLogout,
   onOpenPlans,
   onRefresh,
@@ -83,6 +85,8 @@ export default function ProfileModal({
   newFeaturesEnabled?: boolean;
   initialTab?: ProfileTab;
   onClose: () => void;
+  inline?: boolean;
+  onTabChange?: (t: ProfileTab) => void;
   onLogout: () => void;
   onOpenPlans: () => void;
   onRefresh: () => Promise<unknown>;
@@ -261,6 +265,8 @@ export default function ProfileModal({
     }
   };
 
+  useEffect(() => { onTabChange?.(tab); }, [tab]);
+
   const navBtn = (id: ProfileTab, label: string, Icon: typeof UserIcon) => (
     <button
       type="button"
@@ -282,63 +288,8 @@ export default function ProfileModal({
     )}`;
   })();
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div onClick={onClose} className="absolute inset-0 bg-black/80" />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Профиль"
-        className="relative z-10 w-full max-w-xl h-[min(680px,calc(100dvh-2rem))] flex flex-col overflow-hidden rounded-2xl border border-white/[0.14] bg-[#070707] p-5 sm:p-6 shadow-2xl"
-      >
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Закрыть"
-          className="absolute top-4 right-4 z-20 w-9 h-9 rounded-lg border border-white/[0.12] hover:border-[#ff6b00] text-[#a3a3a3] hover:text-white flex items-center justify-center cursor-pointer transition-colors"
-        >
-          <X className="w-4 h-4" />
-        </button>
-
-        {/* Шапка профиля */}
-        <div className="shrink-0 flex items-center justify-between gap-3 pr-11">
-          <div className="flex items-center gap-3.5 min-w-0">
-            <UserAvatar
-              src={user.avatarUrl}
-              fallback={initial}
-              className="w-11 h-11 rounded-xl border border-[#F26522]/40 font-heading"
-              textClassName="text-xl font-semibold"
-            />
-            <div className="min-w-0">
-              <h3 className="font-heading text-lg font-medium text-white truncate">{displayName}</h3>
-              <p className="text-[12.5px] text-[#a3a3a3] truncate">
-                {user.username ? `@${user.username}` : user.email || 'Аккаунт Fracs'}
-              </p>
-            </div>
-          </div>
-          {newFeaturesEnabled && (
-            <button
-              type="button"
-              onClick={() => setTab('balance')}
-              className="hidden sm:flex flex-col items-end rounded-lg border border-[#F26522]/35 bg-[#F26522]/[.06] px-3 py-1.5 hover:border-[#ff6b00] transition-colors cursor-pointer shrink-0"
-            >
-              <span className="text-[10.5px] uppercase tracking-wider text-[#a3a3a3]">Баланс</span>
-              <span className="text-[14px] font-semibold text-white tabular-nums">{fmtRub(balanceKopecks)} ₽</span>
-            </button>
-          )}
-        </div>
-
-        {/* Переключатель разделов */}
-        {newFeaturesEnabled && (
-          <div className="shrink-0 mt-4 grid grid-cols-4 gap-1 rounded-xl border border-white/[0.1] bg-black p-1">
-            {navBtn('profile', 'Профиль', UserIcon)}
-            {navBtn('balance', 'Баланс', Wallet)}
-            {navBtn('referral', '15% Реф.', Gift)}
-            {navBtn('team', 'Команда', Users)}
-          </div>
-        )}
-
-        <div className="flex-1 min-h-0 overflow-y-auto mt-4 pr-1 [scrollbar-width:thin]">
+  const content = (
+    <>
           {notice && (
             <p role="status" className="mb-4 rounded-lg border border-[#34d399]/35 bg-[#34d399]/[.06] px-3.5 py-2.5 text-[13px] text-[#8fd1a8]">
               {notice}
@@ -881,6 +832,69 @@ export default function ProfileModal({
             <LogOut className="w-4 h-4" />
             Выйти
           </button>
+    </>
+  );
+
+  if (inline) return <div className="max-w-2xl text-white">{content}</div>;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div onClick={onClose} className="absolute inset-0 bg-black/80" />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Профиль"
+        className="relative z-10 w-full max-w-xl h-[min(680px,calc(100dvh-2rem))] flex flex-col overflow-hidden rounded-2xl border border-white/[0.14] bg-[#070707] p-5 sm:p-6 shadow-2xl"
+      >
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Закрыть"
+          className="absolute top-4 right-4 z-20 w-9 h-9 rounded-lg border border-white/[0.12] hover:border-[#ff6b00] text-[#a3a3a3] hover:text-white flex items-center justify-center cursor-pointer transition-colors"
+        >
+          <X className="w-4 h-4" />
+        </button>
+
+        {/* Шапка профиля */}
+        <div className="shrink-0 flex items-center justify-between gap-3 pr-11">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <UserAvatar
+              src={user.avatarUrl}
+              fallback={initial}
+              className="w-11 h-11 rounded-xl border border-[#F26522]/40 font-heading"
+              textClassName="text-xl font-semibold"
+            />
+            <div className="min-w-0">
+              <h3 className="font-heading text-lg font-medium text-white truncate">{displayName}</h3>
+              <p className="text-[12.5px] text-[#a3a3a3] truncate">
+                {user.username ? `@${user.username}` : user.email || 'Аккаунт Fracs'}
+              </p>
+            </div>
+          </div>
+          {newFeaturesEnabled && (
+            <button
+              type="button"
+              onClick={() => setTab('balance')}
+              className="hidden sm:flex flex-col items-end rounded-lg border border-[#F26522]/35 bg-[#F26522]/[.06] px-3 py-1.5 hover:border-[#ff6b00] transition-colors cursor-pointer shrink-0"
+            >
+              <span className="text-[10.5px] uppercase tracking-wider text-[#a3a3a3]">Баланс</span>
+              <span className="text-[14px] font-semibold text-white tabular-nums">{fmtRub(balanceKopecks)} ₽</span>
+            </button>
+          )}
+        </div>
+
+        {/* Переключатель разделов */}
+        {newFeaturesEnabled && (
+          <div className="shrink-0 mt-4 grid grid-cols-4 gap-1 rounded-xl border border-white/[0.1] bg-black p-1">
+            {navBtn('profile', 'Профиль', UserIcon)}
+            {navBtn('balance', 'Баланс', Wallet)}
+            {navBtn('referral', '15% Реф.', Gift)}
+            {navBtn('team', 'Команда', Users)}
+          </div>
+        )}
+
+        <div className="flex-1 min-h-0 overflow-y-auto mt-4 pr-1 [scrollbar-width:thin]">
+          {content}
         </div>
       </div>
     </div>

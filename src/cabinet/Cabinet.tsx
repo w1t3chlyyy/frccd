@@ -324,6 +324,11 @@ function ChannelsRequired({ onRetry, botUsername }: { onRetry: () => void; botUs
   );
 }
 
+const PROFILE_SECTIONS: Record<ProfileTab, [string, string]> = {
+  profile: ['Профиль', 'Данные аккаунта'], balance: ['Баланс', 'Пополнение и история операций'],
+  referral: ['Рефералы', '15% с покупок приглашённых'], team: ['Команда', 'Участники и приглашения'],
+};
+
 const SECTIONS: Record<string, [string, string]> = {
   app: ['Программа', 'Парсер клиентов для Windows, macOS и Linux'], demo: ['Демопоиск', 'Пробный поиск компаний на карте'], base: ['База', 'Ваши лиды и история работы с ними'],
   traffic: ['Трафик', 'Подписчики для вашего канала или чата'], publication: ['Публикация', 'Сайт из ZIP-архива на адресе .fracs.pro'], market: ['API нейросетей', 'Модели, ключи и расходы с единого баланса'],
@@ -545,30 +550,42 @@ export default function Cabinet() {
       </div>
       <aside className={`${menu ? 'flex' : 'hidden'} lg:flex fixed z-20 top-14 lg:top-0 bottom-0 left-0 w-60 flex-col overflow-y-auto bg-black border-r border-white/10 text-[13px]`}>
         <a href="/" className="hidden lg:flex items-center gap-2.5 h-14 shrink-0 px-4 border-b border-white/10 text-[15px] font-semibold"><img src="/assets/aistudio/image_a4a02fc4.png" alt="" className="w-7 h-7 rounded-md" />Fracs</a>
-        <div className="px-4 py-3 border-b border-white/10 space-y-2">
-          <button type="button" onClick={() => { setMenu(false); openProfile('profile'); }} className="flex items-center gap-2 max-w-full cursor-pointer">
-            <UserAvatar src={me.user.avatarUrl} fallback={me.user.firstName || me.user.username || me.user.email || 'U'} className="w-7 h-7 rounded-md" textClassName="text-[12px]" />
-            <span className="truncate">{me.user.username ? `@${me.user.username}` : me.user.firstName}</span>
-          </button>
-          {subscribed ? <p className="text-[12px] text-[#8b8b8b]">{me.subscription?.planTitle || 'Подписка'} до {me.subscription?.until ? new Date(me.subscription.until).toLocaleDateString('ru-RU') : '—'}</p>
-            : <button type="button" onClick={openPlans} className="text-[#F26522] cursor-pointer">Оформить подписку</button>}
-          {showNew && <button type="button" onClick={() => { setMenu(false); openProfile('balance'); }} className="w-full flex justify-between items-baseline cursor-pointer"><span className="text-[18px] font-semibold tabular-nums">{balanceLabel} ₽</span><span className="text-[12px] text-[#F26522]">Пополнить</span></button>}
-        </div>
+        <button type="button" aria-expanded={profileOpen} onClick={() => profileOpen ? setProfileOpen(false) : openProfile('profile')} className="flex shrink-0 items-center gap-3 px-4 py-4 border-b border-white/10 text-left cursor-pointer hover:bg-white/5">
+          <UserAvatar src={me.user.avatarUrl} fallback={me.user.firstName || me.user.username || me.user.email || 'U'} className="w-9 h-9 rounded-md" textClassName="text-[13px]" />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[14px]">{me.user.username ? `@${me.user.username}` : me.user.firstName}</span>
+            {showNew && <span className="block text-[12px] text-[#8b8b8b] tabular-nums">{balanceLabel} ₽</span>}
+          </span>
+          <span aria-hidden="true" className="text-[#8b8b8b]">{profileOpen ? '×' : '›'}</span>
+        </button>
+        <div className="overflow-x-hidden shrink-0">
+          <div className={`flex w-[200%] items-start transition-transform duration-300 motion-reduce:transition-none ${profileOpen ? '-translate-x-1/2' : ''}`}>
+            <div className={`w-1/2 transition-[visibility] duration-300 ${profileOpen ? 'invisible' : ''}`}>
         <nav aria-label="Разделы кабинета" className="py-1">
           {([['Парсер',[['app','Программа'],...(demoEnabled?[['demo','Демопоиск']]:[]),['base','База']]],['Продвижение',[['traffic','Трафик'],['publication','Публикация'],['market','API']]],['Ещё',[['training','Обучение'],['tasks','Задания'],['bonus','Бонусы']]]] as [string, string[][]][]).map(([group, list]) => (
             <div key={group}>
               <p className="px-4 pt-3 pb-1 text-[12px] text-[#8b8b8b]">{group}</p>
-              {list.map(([id, label]) => <button key={id} type="button" onClick={() => { setTab(id as typeof tab); setMenu(false); }} aria-current={tab === id ? 'page' : undefined} className={`block w-full text-left px-3.5 py-2 border-l-2 cursor-pointer ${tab === id ? 'border-[#F26522] bg-white/5 text-white' : 'border-transparent text-[#b5b5b5] hover:text-white'}`}>{label}</button>)}
+              {list.map(([id, label]) => <button key={id} type="button" onClick={() => { setTab(id as typeof tab); setProfileOpen(false); setMenu(false); }} aria-current={!profileOpen && tab === id ? 'page' : undefined} className={`block w-full text-left px-3.5 py-2 border-l-2 cursor-pointer ${!profileOpen && tab === id ? 'border-[#F26522] bg-white/5 text-white' : 'border-transparent text-[#b5b5b5] hover:text-white'}`}>{label}</button>)}
             </div>
           ))}
         </nav>
+            </div>
+            <div className={`w-1/2 py-1 transition-[visibility] duration-300 ${profileOpen ? '' : 'invisible'}`}>
+              <button type="button" onClick={() => setProfileOpen(false)} className="block w-full text-left px-4 py-2 text-[#8b8b8b] hover:text-white cursor-pointer">← Все разделы</button>
+              {(Object.entries(PROFILE_SECTIONS) as [ProfileTab, [string, string]][]).filter(([id]) => showNew || id === 'profile').map(([id, [label]]) => <button key={id} type="button" onClick={() => { setProfileTab(id); setMenu(false); }} aria-current={profileTab === id ? 'page' : undefined} className={`block w-full text-left px-3.5 py-2 border-l-2 cursor-pointer ${profileTab === id ? 'border-[#F26522] bg-white/5 text-white' : 'border-transparent text-[#b5b5b5] hover:text-white'}`}>{label}</button>)}
+              <button type="button" onClick={openPlans} className="block w-full text-left px-4 pt-4 pb-2 text-[12px] text-[#8b8b8b] hover:text-white cursor-pointer">
+                {subscribed ? `${me.subscription?.planTitle || 'Подписка'} до ${me.subscription?.until ? new Date(me.subscription.until).toLocaleDateString('ru-RU') : '—'}` : 'Оформить подписку'}
+              </button>
+            </div>
+          </div>
+        </div>
       </aside>
 
       <main className="lg:ml-60 min-h-screen flex flex-col px-4 sm:px-8 xl:px-12 pt-8 pb-8">
         <div className="cab-body w-full max-w-6xl mx-auto flex-1 flex flex-col">
         <header className="mb-8 pb-6 border-b border-white/10">
-          <p className="cab-title text-[32px] sm:text-[40px] font-semibold leading-tight tracking-tight" role="heading" aria-level={1}>{SECTIONS[tab][0]}</p>
-          <p className="mt-2 text-[16px] text-[#a3a3a3]">{SECTIONS[tab][1]}</p>
+          <p className="cab-title text-[32px] sm:text-[40px] font-semibold leading-tight tracking-tight" role="heading" aria-level={1}>{(profileOpen ? PROFILE_SECTIONS[profileTab] : SECTIONS[tab])[0]}</p>
+          <p className="mt-2 text-[16px] text-[#a3a3a3]">{(profileOpen ? PROFILE_SECTIONS[profileTab] : SECTIONS[tab])[1]}</p>
         </header>
 
         <div>
@@ -593,6 +610,20 @@ export default function Cabinet() {
               </button>
             </div>
           )}
+          {profileOpen ? (
+        <ProfileModal
+          config={config}
+          me={me}
+          newFeaturesEnabled={showNew}
+          initialTab={showNew ? profileTab : 'profile'}
+          onClose={() => setProfileOpen(false)}
+          onLogout={logout}
+          onOpenPlans={openPlans}
+          onRefresh={refresh}
+          inline
+          onTabChange={setProfileTab}
+        />
+          ) : (<>
           {tab === 'market' ? (
             <Market config={config} showBalance={showNew} unifiedBalanceKopecks={balanceKopecks} onBalanceChange={() => { void refresh().catch(() => {}); }} onOpenWallet={showNew ? () => openProfile('balance') : undefined} />
           ) : tab === 'traffic' ? <Traffic userId={me.user.id} bot={config?.botUsername} manager={config?.supportUsername} balance={balanceKopecks} onWallet={showNew ? () => openProfile('balance') : undefined} onPaid={() => { void refresh().catch(() => {}); }} /> : tab === 'publication' ? (
@@ -615,6 +646,7 @@ export default function Cabinet() {
               </button>
             </div>
           )}
+          </>)}
         </div>
 
         <footer className="mt-auto border-t border-white/[0.1] pt-6 flex flex-wrap items-center justify-between gap-3 text-[12.5px] text-[#a3a3a3]">
@@ -637,18 +669,6 @@ export default function Cabinet() {
           onOpenWallet={showNew ? () => openProfile('balance') : undefined}
           onClose={closePlans}
           onActivated={async () => { await refresh(); closePlans(); }}
-        />
-      )}
-      {profileOpen && (
-        <ProfileModal
-          config={config}
-          me={me}
-          newFeaturesEnabled={showNew}
-          initialTab={showNew ? profileTab : 'profile'}
-          onClose={() => setProfileOpen(false)}
-          onLogout={logout}
-          onOpenPlans={openPlans}
-          onRefresh={refresh}
         />
       )}
     </div>
