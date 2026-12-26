@@ -119,10 +119,10 @@ function LoginScreen({ onDone, newFeaturesEnabled }: { onDone: () => void; newFe
   };
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row lg:items-center lg:justify-center lg:gap-20">
-      {/* Левая половина: форма входа (на широком экране прижата текстом к видео) */}
+    <div className="min-h-screen flex flex-col lg:flex-row-reverse lg:items-center lg:justify-center lg:gap-20">
+      {/* Левая половина: форма входа (на широком экране стоит справа от видео) */}
       <div className="flex-1 lg:flex-none flex items-center px-5 sm:px-10 lg:px-0 py-10">
-        <div className="w-full max-w-[420px] mx-auto lg:w-[420px] lg:text-right">
+        <div className="w-full max-w-[420px] mx-auto lg:w-[420px]">
           <h1 className="font-sans text-[34px] sm:text-[42px] leading-[1.08] font-bold tracking-[-0.02em] text-[#ffffff]">
             Личный кабинет
           </h1>
@@ -190,7 +190,7 @@ function LoginScreen({ onDone, newFeaturesEnabled }: { onDone: () => void; newFe
               </button>
 
               <div className="my-5 flex items-center gap-4">
-                <span className="mx-auto lg:mr-0 text-[14px] tracking-wide text-[#888888]">ИЛИ</span>
+                <span className="mx-auto text-[14px] tracking-wide text-[#888888]">ИЛИ</span>
               </div>
 
               {step === 'form' ? (
@@ -212,7 +212,7 @@ function LoginScreen({ onDone, newFeaturesEnabled }: { onDone: () => void; newFe
                       sendCode();
                     }}
                     disabled={busy}
-                    className="mt-4 flex items-center justify-center w-full h-12 rounded-lg bg-white hover:bg-[#ececec] disabled:opacity-60 text-black text-[15px] font-semibold transition-colors cursor-pointer"
+                    className="mt-4 flex items-center justify-center w-full h-12 rounded-lg bg-[#fff] hover:bg-[#ececec] disabled:opacity-60 text-black text-[15px] font-semibold transition-colors cursor-pointer"
                   >
                     {busy ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Продолжить с почтой'}
                   </button>
@@ -241,7 +241,7 @@ function LoginScreen({ onDone, newFeaturesEnabled }: { onDone: () => void; newFe
                     type="button"
                     onClick={verify}
                     disabled={busy || code.length < 6}
-                    className="mt-4 flex items-center justify-center gap-3 w-full h-12 rounded-lg bg-white hover:bg-[#ececec] disabled:opacity-60 text-black text-[15px] font-semibold transition-colors cursor-pointer"
+                    className="mt-4 flex items-center justify-center gap-3 w-full h-12 rounded-lg bg-[#fff] hover:bg-[#ececec] disabled:opacity-60 text-black text-[15px] font-semibold transition-colors cursor-pointer"
                   >
                     {busy ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Подтвердить'}
                   </button>

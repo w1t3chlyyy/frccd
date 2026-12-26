@@ -29,7 +29,7 @@ export default function Traffic({userId,bot,manager,balance,onWallet,onPaid}:{us
  <div className="rounded-md border border-white/10 p-6">
  <h2 className="text-xl">Канал или чат</h2><p className="my-2 text-sm text-neutral-400">Добавьте {bot?'@'+bot:'бота Fracs'} администратором с правом приглашать пользователей. Войдите через Telegram администратора площадки.</p>
  <label>Адрес или числовой ID<input disabled={busy} className={field} value={d.chat} placeholder="@channel или -100…" onChange={e=>{verify('');update({chat:e.target.value})}}/></label>
- <button type="button" disabled={busy||!d.chat} onClick={check} className="mt-3 rounded-lg bg-white px-4 py-2 text-black">{busy?'Проверяем…':'Проверить подключение'}</button></div>
+ <button type="button" disabled={busy||!d.chat} onClick={check} className="mt-3 rounded-lg bg-[#fff] px-4 py-2 text-black">{busy?'Проверяем…':'Проверить подключение'}</button></div>
  <label className="block">Название заказа<input required maxLength={100} className={field} value={d.name} onChange={e=>update({name:e.target.value})}/></label>
  <div className="grid gap-4 sm:grid-cols-2">{(['total','daily'] as const).map(k=><label key={k}>{k==='total'?'Подписчиков всего':'Лимит в день · 0 без лимита'}<input type="number" required min={k==='total'?1:0} max={k==='daily'?d.total:1000000} className={field} value={d[k]} onChange={e=>update({[k]:Number(e.target.value)})}/></label>)}</div>
  <div className="rounded-md border border-white/10 p-6"><h2 className="font-semibold">Фильтры аудитории · {active}</h2>
