@@ -579,16 +579,16 @@ export default function Cabinet() {
         <nav aria-label="Разделы кабинета" className="py-1">
           {([['Парсер',[['app','Программа'],...(demoEnabled?[['demo','Демопоиск']]:[]),['base','База']]],['Ещё',[['training','Обучение'],['tasks','Задания'],['bonus','Бонусы']]],['Новые',[['traffic','Трафик'],['publication','Публикация'],['market','API']]]] as [string, string[][]][]).map(([group, list]) => (
             <div key={group}>
-              <p className="px-4 pt-5 pb-1 text-center text-[13px] text-[#8b8b8b]">{group}</p>
-              {list.map(([id, label]) => <button key={id} type="button" onClick={() => { setTab(id as typeof tab); setProfileOpen(false); setMenu(false); }} aria-current={!profileOpen && tab === id ? 'page' : undefined} className={`flex w-full justify-center px-4 py-2 text-[16px] cursor-pointer ${!profileOpen && tab === id ? 'text-white' : 'text-[#b5b5b5] hover:text-white'}`}><NavLabel id={id} label={label} active={!profileOpen && tab === id} />{group === 'Новые' && <span className="ml-2 rounded border border-[#F26522]/50 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-[#F26522]">NEW</span>}</button>)}
+              <p className="px-4 pt-5 pb-1 text-[13px] text-[#8b8b8b]">{group}</p>
+              {list.map(([id, label]) => <button key={id} type="button" onClick={() => { setTab(id as typeof tab); setProfileOpen(false); setMenu(false); }} aria-current={!profileOpen && tab === id ? 'page' : undefined} className={`flex w-full items-center justify-start px-4 py-2 text-[16px] cursor-pointer ${!profileOpen && tab === id ? 'text-white' : 'text-[#b5b5b5] hover:text-white'}`}><NavLabel id={id} label={label} active={!profileOpen && tab === id} />{group === 'Новые' && <span className="ml-2 self-center rounded-full bg-[#F26522]/15 px-2 py-[3px] text-[10px] font-bold uppercase leading-none tracking-wide text-[#F26522]">NEW</span>}</button>)}
             </div>
           ))}
         </nav>
             </div>
             <div className={`w-1/2 py-1 transition-[visibility] duration-300 ${profileOpen ? '' : 'invisible'}`}>
-              <button type="button" onClick={() => setProfileOpen(false)} className="block w-full text-center px-4 py-3 text-[15px] text-[#8b8b8b] hover:text-white cursor-pointer">← Все разделы</button>
-              {(Object.entries(PROFILE_SECTIONS) as [ProfileTab, [string, string]][]).filter(([id]) => showNew || id === 'profile').map(([id, [label]]) => <button key={id} type="button" onClick={() => { setProfileTab(id); setMenu(false); }} aria-current={profileTab === id ? 'page' : undefined} className={`flex w-full justify-center px-4 py-2 text-[16px] cursor-pointer ${profileTab === id ? 'text-white' : 'text-[#b5b5b5] hover:text-white'}`}><NavLabel id={id} label={label} active={profileTab === id} /></button>)}
-              <button type="button" onClick={openPlans} className="block w-full text-center px-4 pt-5 pb-2 text-[13px] text-[#8b8b8b] hover:text-white cursor-pointer">
+              <button type="button" onClick={() => setProfileOpen(false)} className="block w-full px-4 py-3 text-[15px] text-[#8b8b8b] hover:text-white cursor-pointer">← Все разделы</button>
+              {(Object.entries(PROFILE_SECTIONS) as [ProfileTab, [string, string]][]).filter(([id]) => showNew || id === 'profile').map(([id, [label]]) => <button key={id} type="button" onClick={() => { setProfileTab(id); setMenu(false); }} aria-current={profileTab === id ? 'page' : undefined} className={`flex w-full items-center justify-start px-4 py-2 text-[16px] cursor-pointer ${profileTab === id ? 'text-white' : 'text-[#b5b5b5] hover:text-white'}`}><NavLabel id={id} label={label} active={profileTab === id} /></button>)}
+              <button type="button" onClick={openPlans} className="block w-full px-4 pt-5 pb-2 text-left text-[13px] text-[#8b8b8b] hover:text-white cursor-pointer">
                 {subscribed ? `${me.subscription?.planTitle || 'Подписка'} до ${me.subscription?.until ? new Date(me.subscription.until).toLocaleDateString('ru-RU') : '—'}` : 'Оформить подписку'}
               </button>
             </div>
