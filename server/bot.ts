@@ -1,3 +1,4 @@
+import {sb as trafficDb,useSupabase as trafficDbEnabled} from './db.ts';
 import crypto from 'node:crypto';
 import type { Request, Response } from 'express';
 import { config, loadTokenPacks } from './config.ts';
@@ -1369,6 +1370,12 @@ export async function handleUpdate(update: any) {
 
   // ── Подписки: вступление/выход пользователя в обязательном канале/группе ──
   if (update?.chat_member) {
+    const m=update.chat_member, membership=(v:any)=>['creator','administrator','member'].includes(v.status)||(v.status==='restricted'&&v.is_member===true);
+    const active=membership(m.new_chat_member);
+    if(trafficDbEnabled && membership(m.old_chat_member)!==active && (!active||m.invite_link?.invite_link)){
+      const result=await trafficDb().rpc('traffic_membership',{p_chat:String(m.chat.id),p_link:m.invite_link?.invite_link||'',p_member:m.new_chat_member.user.id,p_active:active,p_event:update.update_id});
+      if(result.error)console.error('[traffic] membership write failed',result.error.code);
+    }
     try { await handleChatMemberUpdate(update.chat_member); } catch (e: any) { console.error('[bot] chat_member', e); }
     return;
   }
@@ -1716,3 +1723,4 @@ export async function startBot() {
     poll();
   }
 }
+

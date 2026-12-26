@@ -923,7 +923,8 @@ export async function invokeConfirmedAdminOperation(method:'get'|'post', route:s
   });
 }
 adminRouter.get('/traffic/orders',h(async(_req,res)=>{
- const result=await sb().from('traffic_orders').select('request_id,user_id,title,chat_id,settings,unit_rub,total_rub,created_at').order('created_at',{ascending:false}).limit(100);
+ const result=await sb().from('traffic_orders').select('request_id,user_id,title,chat_id,settings,unit_rub,total_rub,created_at,invite_link,traffic_participants(count)').order('created_at',{ascending:false}).limit(100);
  if(result.error)throw new Error('traffic inbox unavailable');
  res.json({orders:result.data});
 }));
+

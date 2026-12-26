@@ -1369,6 +1369,15 @@ api.post('/traffic/orders',requireAuth,h(async(req,res)=>{
   const order={user_id:req.user!.id,request_id:d.requestId,chat_id:chat.chatId,title:d.name.trim(),unit_rub:unit,total_rub:unit*d.total,settings:{total:d.total,daily:d.daily,filters:Object.fromEntries(active),placements:d.placements,excluded:d.excluded,start:d.start,end:d.end,spread:d.spread===true,returns:d.returns===true}};
   const result=await sb().from('traffic_orders').upsert(order,{onConflict:'user_id,request_id',ignoreDuplicates:true});
   if(result.error)throw new Error('traffic order storage unavailable');
+  const row=await sb().from('traffic_orders').select('id,chat_id,invite_link').eq('user_id',req.user!.id).eq('request_id',d.requestId).single();
+  if(row.error||row.data.chat_id!==chat.chatId)throw new Error('traffic lookup failed');
+  if(!row.data.invite_link){
+    const invite=await tg('createChatInviteLink',{chat_id:chat.chatId,name:'Fracs '+d.requestId.slice(0,8)});
+    if(!invite.ok)return void res.status(503).json({message:'Заявка сохранена. Проверьте право бота создавать приглашения и повторите отправку.'});
+    const saved=await sb().from('traffic_orders').update({invite_link:invite.result.invite_link}).eq('id',row.data.id).is('invite_link',null);
+    if(saved.error)throw new Error('traffic invite save failed');
+  }
   res.json({id:d.requestId});
 }));
+
 

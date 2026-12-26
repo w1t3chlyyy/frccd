@@ -1581,9 +1581,6 @@ function canAccessNewFeatures(user) {
   return Boolean(user && config.adminTgId > 0 && user.tgId === config.adminTgId);
 }
 
-// server/bot.ts
-import crypto7 from "node:crypto";
-
 // server/db.ts
 import crypto3 from "node:crypto";
 import fs from "node:fs";
@@ -3278,6 +3275,9 @@ async function listMarketBalances(userIds) {
   }
   return out;
 }
+
+// server/bot.ts
+import crypto7 from "node:crypto";
 
 // server/wallet.ts
 import crypto4 from "node:crypto";
@@ -5478,7 +5478,7 @@ async function invokeConfirmedAdminOperation(method, route, body = {}) {
   });
 }
 adminRouter.get("/traffic/orders", h(async (_req, res) => {
-  const result = await sb().from("traffic_orders").select("request_id,user_id,title,chat_id,settings,unit_rub,total_rub,created_at").order("created_at", { ascending: false }).limit(100);
+  const result = await sb().from("traffic_orders").select("request_id,user_id,title,chat_id,settings,unit_rub,total_rub,created_at,invite_link,traffic_participants(count)").order("created_at", { ascending: false }).limit(100);
   if (result.error) throw new Error("traffic inbox unavailable");
   res.json({ orders: result.data });
 }));
@@ -6991,6 +6991,12 @@ async function handleUpdate(update) {
     return;
   }
   if (update?.chat_member) {
+    const m = update.chat_member, membership = (v) => ["creator", "administrator", "member"].includes(v.status) || v.status === "restricted" && v.is_member === true;
+    const active = membership(m.new_chat_member);
+    if (useSupabase && membership(m.old_chat_member) !== active && (!active || m.invite_link?.invite_link)) {
+      const result = await sb().rpc("traffic_membership", { p_chat: String(m.chat.id), p_link: m.invite_link?.invite_link || "", p_member: m.new_chat_member.user.id, p_active: active, p_event: update.update_id });
+      if (result.error) console.error("[traffic] membership write failed", result.error.code);
+    }
     try {
       await handleChatMemberUpdate(update.chat_member);
     } catch (e) {
@@ -13019,6 +13025,14 @@ api.post("/traffic/orders", requireAuth, h5(async (req, res) => {
   const order = { user_id: req.user.id, request_id: d.requestId, chat_id: chat.chatId, title: d.name.trim(), unit_rub: unit, total_rub: unit * d.total, settings: { total: d.total, daily: d.daily, filters: Object.fromEntries(active), placements: d.placements, excluded: d.excluded, start: d.start, end: d.end, spread: d.spread === true, returns: d.returns === true } };
   const result = await sb().from("traffic_orders").upsert(order, { onConflict: "user_id,request_id", ignoreDuplicates: true });
   if (result.error) throw new Error("traffic order storage unavailable");
+  const row = await sb().from("traffic_orders").select("id,chat_id,invite_link").eq("user_id", req.user.id).eq("request_id", d.requestId).single();
+  if (row.error || row.data.chat_id !== chat.chatId) throw new Error("traffic lookup failed");
+  if (!row.data.invite_link) {
+    const invite = await tg("createChatInviteLink", { chat_id: chat.chatId, name: "Fracs " + d.requestId.slice(0, 8) });
+    if (!invite.ok) return void res.status(503).json({ message: "\u0417\u0430\u044F\u0432\u043A\u0430 \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u0430. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u043F\u0440\u0430\u0432\u043E \u0431\u043E\u0442\u0430 \u0441\u043E\u0437\u0434\u0430\u0432\u0430\u0442\u044C \u043F\u0440\u0438\u0433\u043B\u0430\u0448\u0435\u043D\u0438\u044F \u0438 \u043F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u0435 \u043E\u0442\u043F\u0440\u0430\u0432\u043A\u0443." });
+    const saved = await sb().from("traffic_orders").update({ invite_link: invite.result.invite_link }).eq("id", row.data.id).is("invite_link", null);
+    if (saved.error) throw new Error("traffic invite save failed");
+  }
   res.json({ id: d.requestId });
 }));
 
