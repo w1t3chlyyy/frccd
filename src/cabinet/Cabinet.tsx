@@ -562,10 +562,10 @@ export default function Cabinet() {
           <div className={`flex w-[200%] items-start transition-transform duration-300 motion-reduce:transition-none ${profileOpen ? '-translate-x-1/2' : ''}`}>
             <div className={`w-1/2 transition-[visibility] duration-300 ${profileOpen ? 'invisible' : ''}`}>
         <nav aria-label="Разделы кабинета" className="py-1">
-          {([['Парсер',[['app','Программа'],...(demoEnabled?[['demo','Демопоиск']]:[]),['base','База']]],['Продвижение',[['traffic','Трафик'],['publication','Публикация'],['market','API']]],['Ещё',[['training','Обучение'],['tasks','Задания'],['bonus','Бонусы']]]] as [string, string[][]][]).map(([group, list]) => (
+          {([['Парсер',[['app','Программа'],...(demoEnabled?[['demo','Демопоиск']]:[]),['base','База']]],['Ещё',[['training','Обучение'],['tasks','Задания'],['bonus','Бонусы']]],['Новые',[['traffic','Трафик'],['publication','Публикация'],['market','API']]]] as [string, string[][]][]).map(([group, list]) => (
             <div key={group}>
               <p className="px-4 pt-3 pb-1 text-[12px] text-[#8b8b8b]">{group}</p>
-              {list.map(([id, label]) => <button key={id} type="button" onClick={() => { setTab(id as typeof tab); setProfileOpen(false); setMenu(false); }} aria-current={!profileOpen && tab === id ? 'page' : undefined} className={`block w-full text-left px-3.5 py-2 border-l-2 cursor-pointer ${!profileOpen && tab === id ? 'border-[#F26522] bg-white/5 text-white' : 'border-transparent text-[#b5b5b5] hover:text-white'}`}>{label}</button>)}
+              {list.map(([id, label]) => <button key={id} type="button" onClick={() => { setTab(id as typeof tab); setProfileOpen(false); setMenu(false); }} aria-current={!profileOpen && tab === id ? 'page' : undefined} className={`block w-full text-left px-3.5 py-2 border-l-2 cursor-pointer ${!profileOpen && tab === id ? 'border-[#F26522] bg-white/5 text-white' : 'border-transparent text-[#b5b5b5] hover:text-white'}`}>{label}{group === 'Новые' && <span className="ml-2 rounded border border-[#F26522]/50 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-[#F26522]">NEW</span>}</button>)}
             </div>
           ))}
         </nav>
@@ -636,7 +636,7 @@ export default function Cabinet() {
           ) : subscribed ? (
             tab === 'base' ? <BasePanel /> : <AppPanel />
           ) : (
-            <div className="max-w-xl rounded-xl border border-white/[0.1] bg-black p-6 sm:p-8">
+            <div className="w-full rounded-xl border border-white/[0.1] bg-black p-6 sm:p-8">
               <h1 className="font-heading text-2xl sm:text-3xl font-medium tracking-[-0.02em] text-white">Программа Fracs Parser</h1>
               <p className="mt-2.5 text-[14px] leading-relaxed text-[#a3a3a3]">
                 Скачивание программы для Windows, macOS и Linux, ключ лицензии и раздел «База» открываются после оформления подписки.

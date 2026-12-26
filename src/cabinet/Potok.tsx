@@ -54,7 +54,7 @@ export default function Potok({ identity, userId }: { identity: string; userId: 
 
   if (error === 'locked') {
     return (
-      <section className="max-w-xl rounded-xl border border-white/[0.1] bg-black p-6 sm:p-8">
+      <section className="w-full rounded-xl border border-white/[0.1] bg-black p-6 sm:p-8">
         <LockKeyhole className="h-6 w-6 text-[#ff6b00]" />
         <h1 className="mt-4 font-heading text-2xl sm:text-3xl font-medium tracking-[-0.02em] text-white">Обучение «Поток V2»</h1>
         <p className="mt-2.5 text-[14px] leading-relaxed text-[#a3a3a3]">

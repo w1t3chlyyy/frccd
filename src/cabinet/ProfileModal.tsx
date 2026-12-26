@@ -836,7 +836,7 @@ export default function ProfileModal({
         </div>
   );
 
-  if (inline) return <div className="max-w-2xl text-white">{content}{footer}</div>;
+  if (inline) return <div className="w-full text-white">{content}{footer}</div>;
 
 
   return (

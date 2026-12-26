@@ -196,7 +196,7 @@ export default function Tasks() {
           Пока нет доступных заданий. Загляните позже.
         </div>
       ) : (
-        <div className="max-w-3xl">
+        <div className="w-full">
           {tasks.map((task) => <Card key={task.id} task={task} onSent={load} />)}
         </div>
       )}
