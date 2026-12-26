@@ -922,8 +922,13 @@ export async function invokeConfirmedAdminOperation(method:'get'|'post', route:s
     catch(e) { if(!done){done=true;clearTimeout(timer);reject(e);} }
   });
 }
+adminRouter.post('/traffic/status',h(async(req,res)=>{
+ const r=await sb().rpc('traffic_set_status',{p_id:String(req.body?.id||''),p_status:String(req.body?.status||'')});
+ if(r.error||!r.data)return void res.status(400).json({message:'Статус изменить нельзя.'});
+ res.json({ok:true});
+}));
 adminRouter.get('/traffic/orders',h(async(_req,res)=>{
- const result=await sb().from('traffic_orders').select('request_id,user_id,title,chat_id,settings,unit_rub,total_rub,created_at,invite_link,traffic_participants(count)').order('created_at',{ascending:false}).limit(100);
+ const result=await sb().from('traffic_orders').select('id,status,paid_kopecks,request_id,user_id,title,chat_id,settings,unit_rub,total_rub,created_at,invite_link,traffic_participants(count)').order('created_at',{ascending:false}).limit(100);
  if(result.error)throw new Error('traffic inbox unavailable');
  res.json({orders:result.data});
 }));

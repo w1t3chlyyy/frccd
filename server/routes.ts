@@ -1377,7 +1377,23 @@ api.post('/traffic/orders',requireAuth,h(async(req,res)=>{
     const saved=await sb().from('traffic_orders').update({invite_link:invite.result.invite_link}).eq('id',row.data.id).is('invite_link',null);
     if(saved.error)throw new Error('traffic invite save failed');
   }
+  const paid=await sb().rpc('traffic_pay',{p_user:req.user!.id,p_request:d.requestId});
+  if(paid.error)throw new Error('traffic payment failed');
+  if(!paid.data)return void res.status(402).json({message:'Недостаточно средств на балансе.'});
   res.json({id:d.requestId});
+}));
+api.get('/traffic/orders',requireAuth,h(async(req,res)=>{
+  const [orders,draft]=await Promise.all([
+    sb().from('traffic_orders').select('id,title,chat_id,total_rub,status,settings,traffic_participants(active)').eq('user_id',req.user!.id).neq('status','unpaid').order('created_at',{ascending:false}).limit(50),
+    sb().from('traffic_drafts').select('data').eq('user_id',req.user!.id).maybeSingle()]);
+  if(orders.error||draft.error)throw new Error('traffic list unavailable');
+  res.json({draft:draft.data?.data||null,orders:(orders.data||[]).map((o:any)=>({id:o.id,title:o.title,chat:o.chat_id,sum:o.total_rub,status:o.status,total:o.settings.total,joined:(o.traffic_participants||[]).filter((p:any)=>p.active).length}))});
+}));
+api.post('/traffic/draft',requireAuth,h(async(req,res)=>{
+  if(JSON.stringify(req.body||{}).length>10000)return void res.status(400).json({message:'Черновик слишком большой.'});
+  const r=await sb().from('traffic_drafts').upsert({user_id:req.user!.id,data:req.body},{onConflict:'user_id'});
+  if(r.error)throw new Error('traffic draft save failed');
+  res.json({ok:true});
 }));
 
 

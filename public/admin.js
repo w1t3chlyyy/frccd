@@ -45,8 +45,9 @@
     var box=document.getElementById('traffic-orders');
     try{var data=await api('/traffic/orders');box.replaceChildren();
     data.orders.forEach(function(o){var row=document.createElement('details'), title=document.createElement('summary'),body=document.createElement('pre');
-    title.textContent=o.title+' · '+o.settings.total+' чел. · '+o.total_rub+' ₽';body.style.whiteSpace='pre-wrap';
-    body.textContent=JSON.stringify(o,null,2);row.append(title,body);box.append(row)});
+    title.textContent=o.title+' · '+o.settings.total+' чел. · '+o.total_rub+' ₽ · '+o.status;body.style.whiteSpace='pre-wrap';
+    body.textContent=JSON.stringify(o,null,2);row.append(title,body);
+    [['active','В работу'],['done','Завершить'],['rejected','Отклонить и вернуть']].forEach(function(a){var b=document.createElement('button');b.textContent=a[1];b.onclick=async function(){try{await api('/traffic/status',{id:o.id,status:a[0]});document.getElementById('traffic-refresh').click()}catch(e){toast(e.message,true)}};row.append(b)});box.append(row)});
     if(!data.orders.length)box.textContent='Заказов пока нет';}catch(e){toast(e.message,true)}
   };
   // Keep the same id across refresh/network retries. A response may be lost after

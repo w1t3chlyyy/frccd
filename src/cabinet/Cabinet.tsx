@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ClipboardList, Database, Gift, GraduationCap, Loader2, Map, Search, Send, ShoppingBag, UploadCloud, Wallet } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { api } from './api';
 import AppPanel from './gis/AppPanel';
 import DemoMaps from './DemoMaps';
@@ -347,6 +347,7 @@ export default function Cabinet() {
   // Кнопка «Открыть базу» в боте ведёт на /app?tab=base — открываем сразу Базу.
   // ВАЖНО: хук объявлен до любых условных return, иначе число хуков
   // меняется между рендерами → React error #310.
+  const [menu, setMenu] = useState(false);
   const [tab, setTab] = useState<'app' | 'base' | 'bonus' | 'tasks' | 'training' | 'demo' | 'market' | 'publication' | 'traffic'>(() => {
     const p = new URLSearchParams(window.location.search);
     const t = p.get('tab');
@@ -530,115 +531,34 @@ export default function Cabinet() {
   }
 
   // Единая тема кабинета: чистый чёрный, тонкие обводки, сочный оранжевый акцент #ff6b00 / #F26522.
-  const tabCls = (active: boolean) =>
-    `min-h-11 px-3 sm:px-3.5 py-2.5 -mb-px text-[13.5px] font-medium flex items-center gap-2 border-b-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-      active ? 'border-[#ff6b00] text-white [&_svg]:text-[#ff6b00]' : 'border-transparent text-[#a3a3a3] hover:text-white'
-    }`;
-
   return (
     <div className="ember-cabinet min-h-screen bg-black text-[#f5f5f5] font-sans antialiased">
-      <header className="sticky top-0 z-10 bg-black/95 backdrop-blur-md border-b border-white/[0.1]">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-15 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <img src="/assets/aistudio/image_a4a02fc4.png" alt="Fracs" className="w-8 h-8 rounded-lg object-cover shrink-0" />
-            <span className="font-heading text-[16px] font-semibold tracking-tight text-white whitespace-nowrap shrink-0">Fracs</span>
-            <a href="/" className="hidden sm:inline-flex items-center gap-1.5 text-[13px] text-[#a3a3a3] hover:text-white transition-colors whitespace-nowrap shrink-0 ml-1">
-              <ArrowLeft className="w-3.5 h-3.5" /> На сайт
-            </a>
-          </div>
-          <div className="flex items-center gap-2.5 shrink-0">
-            {subscribed ? (
-              <span className="hidden sm:inline text-[13px] font-semibold text-[#ff6b00] tabular-nums whitespace-nowrap shrink-0">
-                {me.subscription?.planTitle ? `${me.subscription.planTitle} · ` : ''}до {me.subscription?.until ? new Date(me.subscription.until).toLocaleDateString('ru-RU') : '—'}
-              </span>
-            ) : (
-              <button onClick={openPlans} className="min-h-9 text-[13px] font-semibold text-white bg-[#F26522] hover:bg-[#ff6b00] rounded-lg px-4 transition-colors cursor-pointer whitespace-nowrap shrink-0">
-                Подписка
-              </button>
-            )}
-            {showNew && (
-              <button
-                type="button"
-                onClick={() => openProfile('balance')}
-                title="Единый баланс"
-                aria-label="Открыть баланс"
-                className="h-9 rounded-lg border border-[#F26522]/40 bg-[#F26522]/[.06] hover:border-[#ff6b00] px-2.5 sm:px-3 inline-flex items-center gap-1.5 text-[13px] font-semibold text-white tabular-nums transition-colors cursor-pointer shrink-0 whitespace-nowrap"
-              >
-                <Wallet className="w-3.5 h-3.5 text-[#ff6b00] shrink-0" />
-                <span>{balanceLabel} ₽</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => openProfile('profile')}
-              title="Профиль"
-              aria-label="Открыть профиль"
-              className="h-9 rounded-lg border border-white/[0.14] hover:border-[#ff6b00] bg-black px-2.5 sm:px-3 inline-flex items-center gap-2 text-[13px] text-[#e5e5e5] hover:text-white transition-colors cursor-pointer shrink-0"
-            >
-              <UserAvatar
-                src={me.user.avatarUrl}
-                fallback={me.user.firstName || me.user.username || me.user.email || 'U'}
-                className="w-6 h-6 rounded-md"
-                textClassName="text-[12px]"
-              />
-              <span className="hidden md:inline truncate max-w-[140px]">
-                {me.user.username ? `@${me.user.username}` : me.user.firstName}
-              </span>
-            </button>
-          </div>
+      <div className="lg:hidden sticky top-0 z-20 h-14 px-4 flex items-center justify-between bg-black border-b border-white/10">
+        <b>Fracs</b>
+        <button type="button" aria-expanded={menu} onClick={() => setMenu(!menu)} className="h-9 px-3 rounded-md border border-white/15">{menu ? 'Закрыть' : 'Меню'}</button>
+      </div>
+      <aside className={`${menu ? 'flex' : 'hidden'} lg:flex fixed z-20 top-14 lg:top-0 bottom-0 left-0 w-60 flex-col overflow-y-auto bg-black border-r border-white/10 text-[13px]`}>
+        <a href="/" className="hidden lg:flex items-center gap-2.5 h-14 shrink-0 px-4 border-b border-white/10 text-[15px] font-semibold"><img src="/assets/aistudio/image_a4a02fc4.png" alt="" className="w-7 h-7 rounded-md" />Fracs</a>
+        <div className="px-4 py-3 border-b border-white/10 space-y-2">
+          <button type="button" onClick={() => { setMenu(false); openProfile('profile'); }} className="flex items-center gap-2 max-w-full cursor-pointer">
+            <UserAvatar src={me.user.avatarUrl} fallback={me.user.firstName || me.user.username || me.user.email || 'U'} className="w-7 h-7 rounded-md" textClassName="text-[12px]" />
+            <span className="truncate">{me.user.username ? `@${me.user.username}` : me.user.firstName}</span>
+          </button>
+          {subscribed ? <p className="text-[12px] text-[#8b8b8b]">{me.subscription?.planTitle || 'Подписка'} до {me.subscription?.until ? new Date(me.subscription.until).toLocaleDateString('ru-RU') : '—'}</p>
+            : <button type="button" onClick={openPlans} className="text-[#F26522] cursor-pointer">Оформить подписку</button>}
+          {showNew && <button type="button" onClick={() => { setMenu(false); openProfile('balance'); }} className="w-full flex justify-between items-baseline cursor-pointer"><span className="text-[18px] font-semibold tabular-nums">{balanceLabel} ₽</span><span className="text-[12px] text-[#F26522]">Пополнить</span></button>}
         </div>
-      </header>
-
-      <main className="px-4 sm:px-6 pb-14 pt-3 max-w-6xl mx-auto">
-        <nav aria-label="Разделы кабинета" className="flex gap-1 mb-8 border-b border-white/[0.1] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          <button onClick={() => setTab('app')} className={tabCls(tab === 'app')}>
-            <Map className="w-4 h-4 shrink-0" /> Программа
-          </button>
-          {demoEnabled && (
-            <button onClick={() => setTab('demo')} className={tabCls(tab === 'demo')}>
-              <Search className="w-4 h-4 shrink-0" aria-hidden="true" /> Демопоиск
-            </button>
-          )}
-          <button onClick={() => setTab('base')} className={tabCls(tab === 'base')}>
-            <Database className="w-4 h-4 shrink-0" /> База
-          </button>
-          <button onClick={() => setTab('bonus')} className={tabCls(tab === 'bonus')}>
-            <Gift className="w-4 h-4 shrink-0" /> Бонусы
-          </button>
-          <button onClick={() => setTab('tasks')} className={tabCls(tab === 'tasks')}>
-            <ClipboardList className="w-4 h-4 shrink-0" /> Задания
-          </button>
-          {!showNew && (
-            <>
-              <button onClick={() => setTab('market')} className={tabCls(tab === 'market')}>
-                <ShoppingBag className="w-4 h-4 shrink-0" /> API
-              </button>
-              <button onClick={() => setTab('publication')} className={tabCls(tab === 'publication')}>
-                <UploadCloud className="w-4 h-4 shrink-0" /> Публикация
-              </button>
-            </>
-          )}
-          <button onClick={() => setTab('traffic')} className={tabCls(tab === 'traffic')}><Send className="w-4 h-4 shrink-0" /> Трафик</button>
-          <button onClick={() => setTab('training')} className={tabCls(tab === 'training')}>
-            <GraduationCap className="w-4 h-4 shrink-0" /> Обучение
-          </button>
-          {showNew && (
-            <>
-              <button onClick={() => setTab('market')} className={tabCls(tab === 'market')}>
-                <ShoppingBag className="w-4 h-4 shrink-0" /> API
-                <span className="ml-0.5 inline-flex items-center rounded-full border border-[#F26522]/40 bg-[#F26522]/15 px-1.5 py-0.5 text-[9.5px] font-bold uppercase leading-none tracking-[0.04em] text-[#ff6b00]">
-                  NEW
-                </span>
-              </button>
-              <button onClick={() => setTab('publication')} className={tabCls(tab === 'publication')}>
-                <UploadCloud className="w-4 h-4 shrink-0" /> Публикация
-                <span className="ml-0.5 inline-flex items-center rounded-full border border-[#F26522]/40 bg-[#F26522]/15 px-1.5 py-0.5 text-[9.5px] font-bold uppercase leading-none tracking-[0.04em] text-[#ff6b00]">
-                  NEW
-                </span>
-              </button>
-            </>
-          )}
+        <nav aria-label="Разделы кабинета" className="py-1">
+          {([['Парсер',[['app','Программа'],...(demoEnabled?[['demo','Демопоиск']]:[]),['base','База']]],['Продвижение',[['traffic','Трафик'],['publication','Публикация'],['market','API']]],['Ещё',[['training','Обучение'],['tasks','Задания'],['bonus','Бонусы']]]] as [string, string[][]][]).map(([group, list]) => (
+            <div key={group}>
+              <p className="px-4 pt-3 pb-1 text-[12px] text-[#8b8b8b]">{group}</p>
+              {list.map(([id, label]) => <button key={id} type="button" onClick={() => { setTab(id as typeof tab); setMenu(false); }} aria-current={tab === id ? 'page' : undefined} className={`block w-full text-left px-3.5 py-2 border-l-2 cursor-pointer ${tab === id ? 'border-[#F26522] bg-white/5 text-white' : 'border-transparent text-[#b5b5b5] hover:text-white'}`}>{label}</button>)}
+            </div>
+          ))}
         </nav>
+      </aside>
+
+      <main className="lg:ml-60 px-4 sm:px-6 pb-14 pt-6">
 
         <div>
           {paidBanner && (
@@ -664,7 +584,7 @@ export default function Cabinet() {
           )}
           {tab === 'market' ? (
             <Market config={config} showBalance={showNew} unifiedBalanceKopecks={balanceKopecks} onBalanceChange={() => { void refresh().catch(() => {}); }} onOpenWallet={showNew ? () => openProfile('balance') : undefined} />
-          ) : tab === 'traffic' ? <Traffic userId={me.user.id} bot={config?.botUsername} manager={config?.supportUsername} /> : tab === 'publication' ? (
+          ) : tab === 'traffic' ? <Traffic userId={me.user.id} bot={config?.botUsername} manager={config?.supportUsername} balance={balanceKopecks} onWallet={showNew ? () => openProfile('balance') : undefined} onPaid={() => { void refresh().catch(() => {}); }} /> : tab === 'publication' ? (
             <Publication config={config} showBalance={showNew} unifiedBalanceKopecks={balanceKopecks} onBalanceChange={() => { void refresh().catch(() => {}); }} onOpenWallet={showNew ? () => openProfile('balance') : undefined} />
           ) : tab === 'demo' ? <DemoMaps /> : tab === 'training' ? <Potok userId={me.user.id} identity={me.user.username ? '@'+me.user.username : me.user.firstName || me.user.id} /> : tab === 'tasks' ? <Tasks /> : tab === 'bonus' ? (
             <Roulette
