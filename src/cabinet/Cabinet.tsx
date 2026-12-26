@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Loader2, Send } from 'lucide-react';
+import { ClipboardList, Database, Gift, GraduationCap, Loader2, Map, Search, Send, Share2, ShoppingBag, UploadCloud, User, Users, Wallet, type LucideIcon } from 'lucide-react';
 import { api } from './api';
 import AppPanel from './gis/AppPanel';
 import DemoMaps from './DemoMaps';
@@ -324,6 +324,21 @@ function ChannelsRequired({ onRetry, botUsername }: { onRetry: () => void; botUs
   );
 }
 
+const ICONS: Record<string, LucideIcon> = {
+  app: Map, demo: Search, base: Database, training: GraduationCap, tasks: ClipboardList, bonus: Gift,
+  traffic: Send, publication: UploadCloud, market: ShoppingBag, profile: User, balance: Wallet, referral: Share2, team: Users,
+};
+
+// Оранжевая черта стоит под иконкой и названием, по их ширине.
+function NavLabel({ id, label, active }: { id: string; label: string; active: boolean }) {
+  const Icon = ICONS[id];
+  return (
+    <span className={`inline-flex items-center gap-2.5 pb-1.5 border-b-2 ${active ? 'border-[#F26522]' : 'border-transparent'}`}>
+      <Icon className={`w-5 h-5 shrink-0 ${active ? 'text-[#F26522]' : ''}`} aria-hidden="true" />{label}
+    </span>
+  );
+}
+
 const PROFILE_SECTIONS: Record<ProfileTab, [string, string]> = {
   profile: ['Профиль', 'Данные аккаунта'], balance: ['Баланс', 'Пополнение и история операций'],
   referral: ['Рефералы', '15% с покупок приглашённых'], team: ['Команда', 'Участники и приглашения'],
@@ -548,7 +563,7 @@ export default function Cabinet() {
         <b>Fracs</b>
         <button type="button" aria-expanded={menu} onClick={() => setMenu(!menu)} className="h-9 px-3 rounded-md border border-white/15">{menu ? 'Закрыть' : 'Меню'}</button>
       </div>
-      <aside className={`${menu ? 'flex' : 'hidden'} lg:flex fixed z-20 top-14 lg:top-0 bottom-0 left-0 w-60 flex-col overflow-y-auto bg-black border-r border-white/10 text-[13px]`}>
+      <aside className={`${menu ? 'flex' : 'hidden'} lg:flex fixed z-20 top-14 lg:top-0 bottom-0 left-0 w-full sm:w-72 flex-col overflow-y-auto bg-black border-r border-white/10 text-[13px]`}>
         <a href="/" className="hidden lg:flex items-center gap-2.5 h-14 shrink-0 px-4 border-b border-white/10 text-[15px] font-semibold"><img src="/assets/aistudio/image_a4a02fc4.png" alt="" className="w-7 h-7 rounded-md" />Fracs</a>
         <button type="button" aria-expanded={profileOpen} onClick={() => profileOpen ? setProfileOpen(false) : openProfile('profile')} className="flex shrink-0 items-center gap-3 px-4 py-4 border-b border-white/10 text-left cursor-pointer hover:bg-white/5">
           <UserAvatar src={me.user.avatarUrl} fallback={me.user.firstName || me.user.username || me.user.email || 'U'} className="w-9 h-9 rounded-md" textClassName="text-[13px]" />
@@ -564,16 +579,16 @@ export default function Cabinet() {
         <nav aria-label="Разделы кабинета" className="py-1">
           {([['Парсер',[['app','Программа'],...(demoEnabled?[['demo','Демопоиск']]:[]),['base','База']]],['Ещё',[['training','Обучение'],['tasks','Задания'],['bonus','Бонусы']]],['Новые',[['traffic','Трафик'],['publication','Публикация'],['market','API']]]] as [string, string[][]][]).map(([group, list]) => (
             <div key={group}>
-              <p className="px-4 pt-3 pb-1 text-[12px] text-[#8b8b8b]">{group}</p>
-              {list.map(([id, label]) => <button key={id} type="button" onClick={() => { setTab(id as typeof tab); setProfileOpen(false); setMenu(false); }} aria-current={!profileOpen && tab === id ? 'page' : undefined} className={`block w-full text-left px-3.5 py-2 border-l-2 cursor-pointer ${!profileOpen && tab === id ? 'border-[#F26522] bg-white/5 text-white' : 'border-transparent text-[#b5b5b5] hover:text-white'}`}>{label}{group === 'Новые' && <span className="ml-2 rounded border border-[#F26522]/50 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-[#F26522]">NEW</span>}</button>)}
+              <p className="px-4 pt-5 pb-1 text-center text-[13px] text-[#8b8b8b]">{group}</p>
+              {list.map(([id, label]) => <button key={id} type="button" onClick={() => { setTab(id as typeof tab); setProfileOpen(false); setMenu(false); }} aria-current={!profileOpen && tab === id ? 'page' : undefined} className={`flex w-full justify-center px-4 py-2 text-[16px] cursor-pointer ${!profileOpen && tab === id ? 'text-white' : 'text-[#b5b5b5] hover:text-white'}`}><NavLabel id={id} label={label} active={!profileOpen && tab === id} />{group === 'Новые' && <span className="ml-2 rounded border border-[#F26522]/50 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-[#F26522]">NEW</span>}</button>)}
             </div>
           ))}
         </nav>
             </div>
             <div className={`w-1/2 py-1 transition-[visibility] duration-300 ${profileOpen ? '' : 'invisible'}`}>
-              <button type="button" onClick={() => setProfileOpen(false)} className="block w-full text-left px-4 py-2 text-[#8b8b8b] hover:text-white cursor-pointer">← Все разделы</button>
-              {(Object.entries(PROFILE_SECTIONS) as [ProfileTab, [string, string]][]).filter(([id]) => showNew || id === 'profile').map(([id, [label]]) => <button key={id} type="button" onClick={() => { setProfileTab(id); setMenu(false); }} aria-current={profileTab === id ? 'page' : undefined} className={`block w-full text-left px-3.5 py-2 border-l-2 cursor-pointer ${profileTab === id ? 'border-[#F26522] bg-white/5 text-white' : 'border-transparent text-[#b5b5b5] hover:text-white'}`}>{label}</button>)}
-              <button type="button" onClick={openPlans} className="block w-full text-left px-4 pt-4 pb-2 text-[12px] text-[#8b8b8b] hover:text-white cursor-pointer">
+              <button type="button" onClick={() => setProfileOpen(false)} className="block w-full text-center px-4 py-3 text-[15px] text-[#8b8b8b] hover:text-white cursor-pointer">← Все разделы</button>
+              {(Object.entries(PROFILE_SECTIONS) as [ProfileTab, [string, string]][]).filter(([id]) => showNew || id === 'profile').map(([id, [label]]) => <button key={id} type="button" onClick={() => { setProfileTab(id); setMenu(false); }} aria-current={profileTab === id ? 'page' : undefined} className={`flex w-full justify-center px-4 py-2 text-[16px] cursor-pointer ${profileTab === id ? 'text-white' : 'text-[#b5b5b5] hover:text-white'}`}><NavLabel id={id} label={label} active={profileTab === id} /></button>)}
+              <button type="button" onClick={openPlans} className="block w-full text-center px-4 pt-5 pb-2 text-[13px] text-[#8b8b8b] hover:text-white cursor-pointer">
                 {subscribed ? `${me.subscription?.planTitle || 'Подписка'} до ${me.subscription?.until ? new Date(me.subscription.until).toLocaleDateString('ru-RU') : '—'}` : 'Оформить подписку'}
               </button>
             </div>
@@ -581,7 +596,7 @@ export default function Cabinet() {
         </div>
       </aside>
 
-      <main className="lg:ml-60 min-h-screen flex flex-col px-4 sm:px-8 xl:px-12 pt-8 pb-8">
+      <main className="lg:ml-72 min-h-screen flex flex-col px-4 sm:px-8 xl:px-12 pt-8 pb-8">
         <div className="cab-body w-full max-w-6xl mx-auto flex-1 flex flex-col">
         <header className="mb-8 pb-6 border-b border-white/10">
           <p className="cab-title text-[32px] sm:text-[40px] font-semibold leading-tight tracking-tight" role="heading" aria-level={1}>{(profileOpen ? PROFILE_SECTIONS[profileTab] : SECTIONS[tab])[0]}</p>
