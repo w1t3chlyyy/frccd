@@ -37,7 +37,7 @@ export function buildApp() {
   // Открытка передаётся в base64 и может быть больше общего лимита 100 КБ.
   app.use(/^\/api\/app\/cards\/[^/]+\/postcard$/, express.json({ limit: '2100kb' }));
   app.use('/api/app/publish-site', express.json({ limit: '2mb' }));
-  app.use('/api/publication/sites', express.json({ limit: '2mb' }));
+  app.use('/api/publication/sites', express.json({ limit: '3mb' }));
   app.use('/api/publication/archive-check', express.json({ limit: '3mb' }));
   app.use('/api/market/v1', express.json({ limit: '3mb' }));
   // /api/app/demo принимает страницу видеообзора (до 1,2 МБ) — свой лимит тела, до общего парсера.
@@ -83,6 +83,7 @@ export function buildApp() {
   app.use('/api', (_req, res) => res.status(404).json({ error: 'not_found' }));
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
+    if (err?.type === 'entity.too.large') return void res.status(413).json({error:'too_large',message:'Превышен размер запроса.'});
     if (err?.type === 'entity.parse.failed') return void res.status(400).json({ error: 'bad_json' });
     console.error(err);
     res.status(500).json({ error: 'server_error' });

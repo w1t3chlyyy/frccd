@@ -9,7 +9,7 @@ b=io.BytesIO()
 with zipfile.ZipFile(b,'w',compression=zipfile.ZIP_DEFLATED) as z:
  for k,v in json.load(sys.stdin).items(): z.writestr(k,v)
 sys.stdout.buffer.write(b.getvalue())`;
- const r=spawnSync('python3',['-c',script],{input:JSON.stringify(files),maxBuffer:4*1024*1024}); if(r.status!==0) throw new Error(String(r.stderr)); return r.stdout;
+ const r=spawnSync(process.env.PYTHON || 'python3',['-c',script],{input:JSON.stringify(files),maxBuffer:4*1024*1024}); if(r.status!==0) throw new Error(String(r.stderr)); return r.stdout;
 }
 
 test('preflight reads a valid multi-file site without publishing it', async()=>{
@@ -69,4 +69,67 @@ test('static collect without a scanner keeps every file content for publication'
  assert.equal(result.files[2].content.toString('utf8'),'console.log(1)');
  assert.equal(result.files[3].content.toString('utf8'),'# site');
  for(const f of result.files) assert.ok(f.content.length>0,`${f.path} must not be empty`);
+});
+
+import { preparePublication, decodeArchive } from '../server/preparePublication.ts';
+
+test('prepared site resolves nested exports independently of ZIP order',async()=>{
+ const zip=await archive({'project/dist/js/app.js':'ok','project/dist/index.html':'<main>Example</main><script src="/dist/js/App.js?v=2"></script>','project/readme.md':'source'});
+ const result=await preparePublication(zip);
+ assert.equal(result.report.fixes,1);
+ assert.equal(result.report.excluded,1);
+ assert.deepEqual(result.files.map(f=>f.path),['js/app.js','index.html']);
+ assert.match(result.files[1].content.toString(),/src="\/js\/app.js\?v=2"/);
+});
+test('AI selects only a listed page, publish repeats its verified transformation',async()=>{
+ const zip=await archive({'site/home.html':html,'site/shop.html':html,'site/assets/a.css':'body{}'});
+ const result=await preparePublication(zip,{ai:true},async(pages,assets)=>{
+   assert.deepEqual(pages,['site/home.html','site/shop.html']);
+   assert.deepEqual(assets,['site/assets/a.css']);
+   return {entry:1,repair:true};
+ });
+ assert.equal(result.report.entry,'site/shop.html');
+ assert.deepEqual((await preparePublication(zip,{entry:result.report.entry,repair:true})).files,result.files);
+ await assert.rejects(preparePublication(zip,{entry:'outside.html'}));
+ await assert.rejects(preparePublication(zip,{ai:true},async()=>({entry:5,repair:true})));
+});
+test('preflight and publishing reject invalid input before billing',async()=>{
+ for(const input of ['=', 'AA==AA==','a'.repeat(12),null]) assert.throws(()=>decodeArchive(input,4));
+ const cases:Record<string,string>[] = [{'index.html':html,'index.htm':html},{'index.html':html,'a.php':'server'},{'index.html':html,'.env':'secret'},{'index.html':'<div></div><script src="main.tsx"></script>'},{'index.html':'not html'}];
+ for(const files of cases)
+   await assert.rejects(preparePublication(await archive(files)));
+});
+
+test('accepts a project containing a build without publishing development sources',async()=>{
+ const result=await preparePublication(await archive({'app/src/App.tsx':'not executable','app/package.json':'{}','app/index.html':'<script src="/src/main.tsx"></script>','app/dist/index.html':'<div id="app"></div><script type="module" src="/old/assets/site.js"></script>','app/dist/assets/site.js':'document.title="Ready"'}));
+ assert.deepEqual(result.files.map(f=>f.path),['index.html','assets/site.js']);
+ assert.match(result.files[0].content.toString(),/<html>.*src="\/assets\/site.js"/);
+});
+test('missing local scripts or invalid CRC stop publication',async()=>{
+ await assert.rejects(preparePublication(await archive({'index.html':'<main>Test</main><script src="missing.js"></script>'})),/ресурс/);
+ const broken=await archive({'index.html':html});
+ const central=broken.indexOf(Buffer.from([80,75,1,2]));
+ assert.ok(central>=0);
+ broken[central+16]^=1;
+ await assert.rejects(preparePublication(broken),/Повреждены/);
+});
+test('external URLs stay untouched, manual homepage overrides default',async()=>{
+ const page='<main>Home</main><a href="https://fracs.pro/">Fracs</a>';
+ const result=await preparePublication(await archive({'index.html':html,'home.html':page}),{entry:'home.html'});
+ assert.equal(result.files.find(f=>f.path==='index.html')?.content.toString(),page);
+});
+
+test('the public root cannot include server files',async()=>{
+ await assert.rejects(preparePublication(await archive({'index.html':html,'server.js':'backend'})),/серверные/);
+});
+test('required scanner cannot silently fall back to structural checks',async()=>{
+ const old=process.env.FRACS_CLAMD_REQUIRED, host=process.env.FRACS_CLAMD_HOST;
+ try {
+  delete process.env.FRACS_CLAMD_HOST;
+  process.env.FRACS_CLAMD_REQUIRED='true';
+  await assert.rejects(preparePublication(await archive({'index.html':html})),/Антивирусная/);
+ } finally {
+  if(old===undefined) delete process.env.FRACS_CLAMD_REQUIRED; else process.env.FRACS_CLAMD_REQUIRED=old;
+  if(host!==undefined) process.env.FRACS_CLAMD_HOST=host;
+ }
 });

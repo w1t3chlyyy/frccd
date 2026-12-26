@@ -224,7 +224,7 @@ export const PLANS: Plan[] = [
     priceRub: 4500,
     badge: 'Максимум',
     features: ['base', 'telegram', 'cards', 'owners', 'training', 'ai_provider', 'ai_phrases', 'fracs_ai', 'ai', 'business'],
-    description: 'Всё из «PRO» + встроенный Fracs AI (генерация сайтов и фраз на встроенном ключе — «собрать макет» без своего API), публикация сайта на fracs.pro на 7 дней, открытки из Базы через Telegram Business.',
+    description: 'Всё из «PRO» + встроенный Fracs AI (генерация сайтов и фраз на встроенном ключе — «собрать макет» без своего API), публикация сайта на fracs.pro на 30 дней, открытки из Базы через Telegram Business.',
   },
   {
     id: 'business',

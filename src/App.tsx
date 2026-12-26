@@ -443,7 +443,7 @@ function planRows(plans: Plan[], i: number): { text: string; on: boolean }[] {
     ? [{ text: 'Контакты компаний и людей', on: true }, { text: 'Выгрузка CSV и HTML', on: true }]
     : [{ text: `Всё из ${plans[i - 1].title}`, on: true }];
   NEW_FEATURES.forEach(([code, label]) => { if (feats.includes(code) && !prev.includes(code)) rows.push({ text: label, on: true }); });
-  if (plans[i].id === 'ultra') rows.push({ text: 'Публикация сайтов на fracs.pro на 7 дней', on: true });
+  if (plans[i].id === 'ultra') rows.push({ text: 'Публикация сайтов на fracs.pro на 30 дней', on: true });
   if (i === 0) Object.entries(LOCKED_LABEL).forEach(([code, label]) => { if (!feats.includes(code)) rows.push({ text: label, on: false }); });
   return rows;
 }
@@ -468,16 +468,15 @@ function Pricing({
   const bottomPlans = plans.slice(3);
   return (
     <section id={rail ? undefined : 'pricing'} className={rail ? RAIL_PANEL : 'fx-section py-24 lg:py-36 px-5 sm:px-8 lg:px-12'}>
-      <div data-rail-inner className="w-full max-w-[1320px] mx-auto my-auto">
+      <div data-rail-inner className="plan-layout w-full max-w-[1320px] mx-auto my-auto">
         <div className="mb-5 lg:mb-6 grid grid-cols-1 gap-4 lg:grid-cols-[1fr_auto] lg:items-end">
           <div>
             <Eyebrow>Тарифы</Eyebrow>
             <h2 className="font-heading font-medium mt-2.5 text-white">
-              Одна подписка — <br className="lg:hidden" />
-              <span className="text-[#F26522]">море возможностей</span>
+              Выберите <span className="text-[#F26522] italic">тариф</span>
             </h2>
           </div>
-          <p className="max-w-[26rem] text-[15px] leading-relaxed text-[#8a8a8a]">Цены и состав — те же, что в личном кабинете.</p>
+          <p className="max-w-[26rem] text-[15px] leading-relaxed text-[#8a8a8a]">От поиска первых клиентов до работы всей команды.</p>
         </div>
         <div className="flex flex-col">
         <div className="order-1 lg:order-2 relative z-10 grid grid-cols-1 gap-4 lg:gap-5 md:grid-cols-3 items-stretch">
@@ -485,9 +484,11 @@ function Pricing({
             const hot = p.id === 'pro';
             const sub = PLAN_SUB[p.id] ?? p.badge ?? '';
             return (
-              <article key={p.id} className={`relative min-w-0 rounded-[28px] lg:rounded-[32px] p-5 lg:p-6 flex flex-col ${hot ? 'fx-card-hot' : 'fx-card'}`}>
-                {hot && <span className="absolute top-5 right-5 rounded-full bg-[#F26522]/15 px-3 py-1 text-[12px] text-[#F26522]">Популярный</span>}
-                <h3 className="font-heading font-medium text-white">{p.title}</h3>
+              <article key={p.id} className={`plan-card relative min-w-0 flex flex-col ${hot ? 'plan-featured' : ''}`}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="font-heading font-medium text-white">{p.title}</h3>
+                  {hot && <span className="plan-label">Популярный</span>}
+                </div>
                 {sub && <p className="mt-1 text-[13px] text-[#8a8a8a]">{sub}</p>}
                 <p className="fx-num mt-4 font-heading font-normal text-white tabular-nums">
                   {p.priceRub.toLocaleString('ru-RU')} ₽
@@ -501,7 +502,7 @@ function Pricing({
                     </li>
                   ))}
                 </ul>
-                <div className="mt-auto pt-5"><Cta dark={!hot}>Оформить</Cta></div>
+                <div className="mt-auto pt-5"><Cta dark={!hot}>Выбрать {p.title}</Cta></div>
               </article>
             );
           })}
@@ -534,10 +535,9 @@ function Pricing({
                 return (
                   <article
                     key={p.id}
-                    className="fx-card-hot relative min-w-0 rounded-[28px] lg:rounded-[32px] p-5 grid grid-cols-1 md:grid-cols-[1fr_1fr] lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.25fr)_auto] gap-4 lg:gap-8 md:items-center"
+                    className="plan-card plan-business relative min-w-0 grid grid-cols-1 md:grid-cols-[1fr_1fr] lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.25fr)_auto] gap-4 lg:gap-8 md:items-center"
                   >
                     <div>
-                      <span className="inline-block mb-1.5 rounded-full bg-[#F26522]/15 px-3 py-1 text-[12px] text-[#F26522]">Новый</span>
                       <h3 className="font-heading font-medium text-white">{p.title}</h3>
                       {sub && <p className="mt-0.5 text-[13px] text-[#8a8a8a]">{sub}</p>}
                     </div>
@@ -554,7 +554,7 @@ function Pricing({
                         {p.priceRub.toLocaleString('ru-RU')} ₽
                         <span className="ml-2 font-sans text-[15px] text-[#8a8a8a] font-normal">/ {p.days} дн.</span>
                       </p>
-                      <Cta>Оформить</Cta>
+                      <Cta dark>Выбрать {p.title}</Cta>
                     </div>
                   </article>
                 );

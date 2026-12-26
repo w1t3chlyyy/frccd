@@ -12,7 +12,7 @@ import Tasks from './Tasks';
 import Potok from './Potok';
 import Market from './Market';
 import Publication from './Publication';
-import AsciiFlower from './AsciiFlower';
+
 import type { AppConfig, Me } from './types';
 
 function LoginScreen({ onDone, newFeaturesEnabled }: { onDone: () => void; newFeaturesEnabled?: boolean }) {
@@ -277,12 +277,34 @@ function LoginScreen({ onDone, newFeaturesEnabled }: { onDone: () => void; newFe
         </div>
       </div>
 
-      {/* Правая половина: ASCII-цветок по референсу — распускание ~7 с, затем бесконечное вращение */}
-      <div className="hidden lg:flex flex-[1.15] items-center justify-center overflow-hidden py-8 lg:-translate-x-[9vw]">
-        <AsciiFlower />
+      <div className="flex items-center justify-center px-6 pb-8 lg:flex-[1.15] lg:p-10">
+        <BrandFilm />
       </div>
     </div>
   );
+}
+
+function BrandFilm() {
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const video = ref.current!;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting && !reduced.matches) void video.play().catch(() => {});
+      else video.pause();
+    });
+    const sync = () => {
+      observer.disconnect();
+      if (reduced.matches) video.pause();
+      else observer.observe(video);
+    };
+    sync();
+    reduced.addEventListener('change', sync);
+    return () => { observer.disconnect(); reduced.removeEventListener('change', sync); };
+  }, []);
+  return <video ref={ref} muted loop playsInline controls preload="none"
+    aria-label="Фирменный ролик Fracs" poster="/fracs-intro.webp" src="/fracs-intro.mp4"
+    className="aspect-square w-full max-w-[min(680px,75svh)] rounded-[28px] bg-black object-cover ring-1 ring-white/10" />;
 }
 
 function ChannelsRequired({ onRetry, botUsername }: { onRetry: () => void; botUsername?: string }) {

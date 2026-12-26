@@ -4,10 +4,13 @@ create table if not exists public.publication_credits (
   id uuid primary key default gen_random_uuid(), payment_id uuid not null unique references public.payments(id),
   user_id uuid not null references public.users(id), created_at timestamptz not null default now(), consumed_at timestamptz, site_slug text
 );
+-- A direct wallet debit uses the order UUID as the credit id. Provider payments
+-- still use the unique payments FK, and only service_role can create credits.
+alter table public.publication_credits alter column payment_id drop not null;
 create index if not exists publication_credits_available on public.publication_credits(user_id, created_at, id) where consumed_at is null;
 alter table public.publication_credits enable row level security;
 revoke all on public.publication_credits from public, anon, authenticated;
-grant select,insert,update on public.publication_credits to service_role;
+grant select,insert,update,delete on public.publication_credits to service_role;
 
 create or replace function public.fracs_publish_site_30d(p_user_id uuid,p_slug text,p_html text,p_files jsonb)
 returns jsonb language plpgsql security definer set search_path=public as $$
@@ -19,7 +22,7 @@ begin
   if exists(select 1 from jsonb_array_elements(p_files) f where jsonb_typeof(f) <> 'object' or coalesce(f->>'path','') !~ '^[A-Za-z0-9][A-Za-z0-9._/-]{0,239}$' or (f->>'path') like '%..%' or coalesce(f->>'contentBase64','') = '') then raise exception 'invalid site file'; end if;
   select * into user_record from public.users where id=p_user_id for update;
   if not found then raise exception 'unknown user'; end if;
-  free_ultra := user_record.plan_id='ultra' and user_record.subscription_until>now();
+  free_ultra := user_record.plan_id in ('ultra','business') and user_record.subscription_until>now();
   if not coalesce(free_ultra,false) then
     select id into credit_id from public.publication_credits where user_id=p_user_id and consumed_at is null order by created_at,id for update skip locked limit 1;
     if credit_id is null then return jsonb_build_object('status','payment_required'); end if;

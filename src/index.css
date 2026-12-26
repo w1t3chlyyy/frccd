@@ -375,3 +375,41 @@ body {
 .market-models::-webkit-scrollbar { width: 9px; }
 .market-models::-webkit-scrollbar-track { background: #202020; }
 .market-models::-webkit-scrollbar-thumb { background: #ff6b00; border: 2px solid #202020; border-radius: 8px; }
+
+/* Pricing stays compact enough for the desktop education rail. */
+.plan-layout .plan-card {
+  padding: clamp(20px, 2vw, 30px);
+  border: 1px solid #33312f;
+  border-radius: 24px;
+  background: #151413;
+  color: #fff9f4;
+}
+.plan-layout .plan-featured {
+  border-color: #ba5827;
+  background: linear-gradient(155deg,#341e13 0%,#1b1613 60%);
+}
+.plan-layout .plan-label {
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 550;
+  border-radius: 30px;
+  color: #ffad80;
+  background: #f2652221;
+}
+.plan-layout .plan-card h3 { font-size: clamp(22px,2vw,28px); letter-spacing: -.03em }
+.plan-layout .plan-card .fx-num { font-size: clamp(31px,3vw,46px); letter-spacing: -.04em; line-height: 1.15 }
+.plan-layout .fx-num span { letter-spacing: normal; color: #bdb4ae; white-space: nowrap; font-size: 13px }
+.plan-layout .plan-card p:not(.fx-num) { color: #bcb5ae }
+.plan-layout .plan-card:not(.plan-business) ul { border-top: 1px solid #ffffff1c; padding-top: 18px }
+.plan-layout .plan-card li { font-size: 14px; line-height: 1.45 }
+.plan-layout .plan-card li:has(.sr-only) { color: #a19a95 }
+.plan-layout .plan-card a { justify-content: space-between; white-space: nowrap; gap: 8px; padding-left: 18px }
+.plan-layout .plan-card:not(.plan-business) a { width: 100% }
+.plan-layout .plan-featured a { background: #ff803e; color: #201107 }
+.plan-layout .plan-featured a:hover { background: #ff995c }
+.plan-layout .plan-business { background: #191817; padding-block: 20px }
+.plan-layout .plan-business .fx-num { font-size: clamp(27px, 2.5vw, 38px) }
+@media (min-width: 768px) and (max-width: 1100px) {
+  .plan-layout .plan-card { padding: 16px }
+  .plan-layout .plan-card a { font-size: 13px; padding-left: 12px }
+}

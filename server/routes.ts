@@ -53,7 +53,8 @@ import { loadMarketCatalog } from './marketCatalog.ts';
 import { createBetaKey, hashBetaKey } from './marketGateway.ts';
 import { isMarketTopupAmount } from '../shared/marketTopup.ts';
 import { marketFinanceReady } from './marketAdmin.ts';
-import { ArchiveError, collectStaticArchive, inspectStaticArchive, MAX_ARCHIVE_BYTES } from './publicationArchive.ts';
+import { preparePublication, decodeArchive } from './preparePublication.ts';
+import { ArchiveError, MAX_ARCHIVE_BYTES } from './publicationArchive.ts';
 import { getSiteReview, listSiteReviews } from './reviews.ts';
 
 export const api = Router();
@@ -119,15 +120,19 @@ api.post('/tasks/:id/submissions', requireAuth, h(async (req, res) => {
 }));
 
 // Static-only publication: ZIPs are structurally constrained and never execute on the API origin.
-const publicationEnabled = () => true;
-const contentTypeForSitePath = (path:string) => { const ext=path.toLowerCase().split('.').pop()||''; return ({html:'text/html; charset=utf-8',htm:'text/html; charset=utf-8',css:'text/css; charset=utf-8',js:'text/javascript; charset=utf-8',mjs:'text/javascript; charset=utf-8',json:'application/json; charset=utf-8',txt:'text/plain; charset=utf-8',md:'text/markdown; charset=utf-8',svg:'image/svg+xml',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gif',webp:'image/webp',ico:'image/x-icon',woff:'font/woff',woff2:'font/woff2',ttf:'font/ttf',otf:'font/otf',webmanifest:'application/manifest+json',map:'application/json'} as Record<string,string>)[ext] || 'application/octet-stream'; };
+const publicationEnabled = () => process.env.FRACS_PUBLISH_ENABLED !== 'false';
+const contentTypeForSitePath = (path:string) => { const ext=path.toLowerCase().split('.').pop()||''; return ({html:'text/html; charset=utf-8',htm:'text/html; charset=utf-8',css:'text/css; charset=utf-8',js:'text/javascript; charset=utf-8',mjs:'text/javascript; charset=utf-8',json:'application/json; charset=utf-8',txt:'text/plain; charset=utf-8',md:'text/markdown; charset=utf-8',svg:'image/svg+xml',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gif',webp:'image/webp',ico:'image/x-icon',woff:'font/woff',woff2:'font/woff2',ttf:'font/ttf',otf:'font/otf',webmanifest:'application/manifest+json',map:'application/json',avif:'image/avif',webm:'video/webm',mp4:'video/mp4',mp3:'audio/mpeg',wav:'audio/wav',xml:'application/xml',wasm:'application/wasm'} as Record<string,string>)[ext] || 'application/octet-stream'; };
 const blockedSiteSlugs = new Set(['www','api','app','admin','mail','smtp','imap','pop','ftp','cdn','static','assets','support','help','ns1','ns2','autodiscover','webmail']);
 api.post('/publication/archive-check', requireAuth, h(async (req, res) => {
   if (!(await rateLimit(`publication-check:${req.user!.id}`, 20, 60*60_000, true))) return void res.status(429).json({message:'Слишком много проверок. Попробуйте позже.'});
   const raw = req.body?.archive;
-  if (typeof raw !== 'string' || raw.length > Math.ceil(MAX_ARCHIVE_BYTES / 3) * 4 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(raw)) return void res.status(400).json({message:'Выберите ZIP размером до 2 МБ.'});
-  const data = Buffer.from(raw, 'base64');
-  try { const report = await inspectStaticArchive(data); res.json({ok:true, ...report}); }
+
+  try {
+    const {report} = await preparePublication(decodeArchive(raw,MAX_ARCHIVE_BYTES), {
+      ai:req.body?.ai === true, entry:req.body.entry, repair:req.body.repair
+    });
+    res.json({ok:true, ...report});
+  }
   catch (e) { if (e instanceof ArchiveError) return void res.status(400).json({message:e.message}); throw e; }
 }));
 api.get('/publication/status', requireAuth, h(async (req, res) => {
@@ -142,18 +147,18 @@ api.get('/publication/status', requireAuth, h(async (req, res) => {
     sb().from('published_sites').select('slug,expires_at').eq('user_id',req.user!.id).gt('expires_at',new Date().toISOString()).order('created_at',{ascending:false}).limit(100),
   ]);
   if (credits.error || sites.error) throw new Error('publication status unavailable');
-  res.json({ enabled:true, freeUltra, credits:credits.count ?? 0, sites:(sites.data ?? []).map((s:any)=>({slug:s.slug,url:`https://${s.slug}.fracs.pro/`,expiresAt:s.expires_at})) });
+  res.json({ enabled:true, aiAvailable:!!config.rusapixApiKey, freeUltra, credits:credits.count ?? 0, sites:(sites.data ?? []).map((s:any)=>({slug:s.slug,url:`https://${s.slug}.fracs.pro/`,expiresAt:s.expires_at})) });
 }));
 api.post('/publication/sites', requireAuth, h(async (req, res) => {
   if (!publicationEnabled() || !useSupabase) return void res.status(503).json({error:'unavailable',message:'Публикация временно недоступна.'});
   const slug = typeof req.body?.slug === 'string' ? req.body.slug.trim().toLowerCase() : '';
   const raw = req.body?.archive;
   if (!/^[a-z0-9][a-z0-9-]{1,46}[a-z0-9]$/.test(slug) || blockedSiteSlugs.has(slug)) return void res.status(400).json({error:'invalid_slug',message:'Введите 3–48 латинских букв, цифр или дефисов.'});
-  if (typeof raw !== 'string' || raw.length > Math.ceil(MAX_ARCHIVE_BYTES / 3) * 4 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(raw)) return void res.status(400).json({error:'invalid_archive',message:'Выберите ZIP размером до 2 МБ.'});
+
   if (!(await rateLimit(`publication:${req.user!.id}`,20,86400_000,true))) return void res.status(429).json({error:'rate_limited',message:'Достигнут суточный лимит публикаций.'});
-  const archive = Buffer.from(raw, 'base64');
+
   let collected;
-  try { collected = await collectStaticArchive(archive); }
+  try { collected = await preparePublication(decodeArchive(raw,MAX_ARCHIVE_BYTES), {entry:req.body.entry, repair:req.body.repair}); }
   catch (e) { if (e instanceof ArchiveError) return void res.status(400).json({error:'invalid_archive',message:e.message}); throw e; }
   const files = collected.files.map(file => ({path:file.path, contentBase64:file.content.toString('base64'), contentType: contentTypeForSitePath(file.path)}));
   const index = collected.files.find(file => file.path.toLowerCase() === 'index.html');
@@ -172,14 +177,15 @@ api.post('/publication/sites', requireAuth, h(async (req, res) => {
   const showNew = canAccessNewFeatures(req.user);
   if (showNew && !freeUltra) {
     const cr = await sb().from('publication_credits').select('id', { count: 'exact', head: true }).eq('user_id', req.user!.id).is('consumed_at', null);
-    if (!cr.error && (cr.count ?? 0) === 0) {
+    if (cr.error) return void res.status(503).json({message:'Не удалось проверить доступные публикации.'});
+    if ((cr.count ?? 0) === 0) {
       pubOrderId = newId();
       try {
         await debitWallet(req.user!.id, PUBLICATION_PRICE_RUB * 100, 'purchase_publication', `Публикация сайта ${slug}.fracs.pro (30 дн.)`, `pub-direct:${pubOrderId}`, slug);
       } catch (e: any) {
         return void res.status(e.status || 402).json({ error: e.code || 'insufficient_balance', message: e.message || 'Недостаточно средств на основном балансе.' });
       }
-      const ins = await sb().from('publication_credits').insert({ user_id: req.user!.id }).select('id').single();
+      const ins = await sb().from('publication_credits').insert({ id: pubOrderId, user_id: req.user!.id }).select('id').single();
       if (ins.error || !ins.data) {
         await creditWallet(req.user!.id, PUBLICATION_PRICE_RUB * 100, 'refund', `Возврат: публикация ${slug}.fracs.pro`, `pub-direct-ref:${pubOrderId}`, slug).catch(() => {});
         return void res.status(503).json({ error: 'publication_unavailable', message: 'Не удалось списать публикацию. Средства возвращены на баланс.' });
@@ -191,7 +197,11 @@ api.post('/publication/sites', requireAuth, h(async (req, res) => {
   const rollbackDirectCharge = async () => {
     if (!chargedFromBalance) return;
     if (insertedCreditId) {
-      await sb().from('publication_credits').delete().eq('id', insertedCreditId).is('consumed_at', null);
+      // A concurrent successful publication may have used this credit.
+      const removed = await sb().from('publication_credits').delete().eq('id', insertedCreditId)
+        .eq('user_id',req.user!.id).is('consumed_at', null).select('id');
+      if (removed.error) throw new Error('publication credit rollback unavailable');
+      if (!removed.data?.length) return;
     }
     await creditWallet(req.user!.id, PUBLICATION_PRICE_RUB * 100, 'refund', `Возврат: публикация ${slug}.fracs.pro`, `pub-direct-ref:${pubOrderId}`, slug).catch(() => {});
   };
@@ -480,7 +490,8 @@ api.get('/published-site/:slug', h(async (req, res) => {
   if(r.error)throw r.error;
   if(!r.data)return void res.sendStatus(404);
   const files = Array.isArray(r.data.files) ? r.data.files : [];
-  const found = files.find((file:any)=>file?.path===path);
+  const found = files.find((file:any)=>file?.path===path)
+    ?? (!path.split('/').at(-1)?.includes('.') ? files.find((file:any)=>file?.path===path+'.html') : undefined);
   if(found && typeof found.contentBase64==='string') {
     res.set('Cache-Control','public, max-age=60');
     return void res.json({contentBase64:found.contentBase64,contentType:found.contentType||contentTypeForSitePath(path),expiresAt:r.data.expires_at});

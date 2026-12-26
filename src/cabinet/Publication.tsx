@@ -5,7 +5,7 @@ import { publishFox } from './mascots';
 import type { AppConfig } from './types';
 
 type SiteRow = { slug: string; url?: string; expiresAt: string };
-type Status = { enabled: boolean; freeUltra: boolean; credits: number; sites: SiteRow[] };
+type Status = { enabled: boolean; aiAvailable?: boolean; freeUltra: boolean; credits: number; sites: SiteRow[] };
 type PublishedSite = { slug: string; url: string; expiresAt?: string; files?: number };
 
 const isSafeHttps = (url: string) => /^https:\/\//i.test(url);
@@ -39,6 +39,9 @@ export default function Publication({
   const [payBusy, setPayBusy] = useState(false);
   const [renewSlug, setRenewSlug] = useState('');
   const [payNotice, setPayNotice] = useState('');
+  const [ai, setAi] = useState(false);
+  const [selectedFile, setSelectedFile] = useState<File>();
+  const [report, setReport] = useState<{entry:string;pages:string[];repair:boolean;scanned:boolean;fixes:number;excluded:number;expandedBytes:number;ai:boolean}>();
   const [archive, setArchive] = useState('');
   const [fileCount, setFileCount] = useState<number | null>(null);
   const [publishedSite, setPublishedSite] = useState<PublishedSite | null>(null);
@@ -104,7 +107,9 @@ export default function Publication({
     }
   }
 
-  async function checkArchive(file?: File) {
+  async function checkArchive(file?: File, entry?:string, useAi=ai) {
+    setReport(undefined);
+    setSelectedFile(file);
     setError('');
     setMessage('');
     setFileName('');
@@ -128,13 +133,14 @@ export default function Publication({
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ archive: encoded }),
+        body: JSON.stringify({ archive: encoded, entry, ai:useAi && !entry }),
       });
       const data = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(data.message || 'Не удалось проверить архив.');
       setArchive(encoded);
+      setReport(data);
       setFileCount(typeof data.files === 'number' ? data.files : null);
-      setMessage(`Архив принят · ${data.files} файлов. Можно публиковать.`);
+      setMessage(`${data.ai ? "FracsAI" : "Проверка структуры"} · файлов: ${data.files} · ${(data.expandedBytes/1048576).toFixed(2)} МБ`);
     } catch (e: any) {
       setFileName('');
       setError(e.message || 'Не удалось проверить архив.');
@@ -152,13 +158,15 @@ export default function Publication({
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ slug, archive }),
+        body: JSON.stringify({ slug, archive, entry:report?.entry, repair:report?.repair }),
       });
       const data = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(data.message || 'Не удалось опубликовать сайт.');
       const resolvedSlug = String(data.slug || slug);
       const rawUrl = String(data.url || `https://${resolvedSlug}.fracs.pro/`);
       const safeUrl = isSafeHttps(rawUrl) ? rawUrl : `https://${encodeURIComponent(resolvedSlug)}.fracs.pro/`;
+      setReport(undefined);
+      setSelectedFile(undefined);
       setPublishedSite({
         slug: resolvedSlug,
         url: safeUrl,
@@ -189,7 +197,7 @@ export default function Publication({
         </div>
         {status && (
           <span className="shrink-0 text-[13px] font-medium tabular-nums text-[#ff6b00]">
-            {status.freeUltra ? 'Ultra · безлимит до 10/мес.' : `Доступно: ${status.credits}`}
+            {status.freeUltra ? 'Включено в подписку' : `Доступно: ${status.credits}`}
           </span>
         )}
       </header>
@@ -244,7 +252,7 @@ export default function Publication({
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h2 id="new-site-heading" className="font-heading text-[18px] font-medium text-white">Новая публикация</h2>
-                <p className="mt-1 text-[13.5px] text-[#a3a3a3]">Укажите адрес и загрузите ZIP-архив с index.html.</p>
+                <p className="mt-1 text-[13.5px] text-[#a3a3a3]">Укажите адрес и загрузите ZIP с готовым сайтом.</p>
               </div>
               <Globe2 className="mt-1 hidden text-[#ff6b00] sm:block" size={20} />
             </div>
@@ -253,21 +261,27 @@ export default function Publication({
               <label htmlFor="site-slug" className="text-[13.5px] font-medium text-white">Адрес сайта</label>
               <div className="mt-2 flex min-h-11 overflow-hidden rounded-lg border border-white/[0.14] bg-black focus-within:border-[#ff6b00]">
                 <input
-                  id="site-slug"
+                  id="site-slug" disabled={busy}
                   value={slug}
                   onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 48))}
-                  placeholder="my-site"
+                  placeholder="my-site" aria-describedby="slug-help"
                   autoComplete="off"
                   spellCheck={false}
                   className="min-w-0 flex-1 bg-transparent px-3.5 text-[14px] text-white outline-none placeholder:text-[#6e6e6e]"
                 />
                 <span className="flex shrink-0 items-center border-l border-white/[0.1] px-3 text-[13.5px] text-[#a3a3a3]">.fracs.pro</span>
               </div>
-              <p className="mt-1.5 text-[12.5px] text-[#a3a3a3]">Только латинские буквы, цифры и дефисы.</p>
+              <p id="slug-help" className="mt-1.5 text-[12.5px] text-[#a3a3a3]">3–48 латинских букв и цифр. Дефис можно ставить внутри адреса.</p>
             </div>
 
             <div className="mt-5 border-t border-white/[0.1] pt-5">
               <h3 className="text-[13.5px] font-medium text-white">Файлы сайта</h3>
+              <label className="mt-3 flex items-center gap-2 text-sm">
+                <input type="checkbox" className="accent-[#ff7022]" checked={ai} disabled={busy || status?.aiAvailable === false}
+                  onChange={e=>{setAi(e.target.checked);if(selectedFile) void checkArchive(selectedFile,undefined,e.target.checked)}} />
+                Подготовить с FracsAI
+              </label>
+              <p className="mt-1 text-xs leading-relaxed text-[#aaa]">{status?.aiAvailable === false ? 'FracsAI пока недоступен. Автоматическая проверка и исправление ссылок работают без модели.' : 'FracsAI выберет главную страницу и режим исправления ссылок. В модель передаются только имена файлов.'}</p>
               <label
                 className={`mt-2 flex min-h-34 cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed border-white/[0.2] bg-black px-4 py-5 text-center transition hover:border-[#ff6b00] focus-within:outline focus-within:outline-2 focus-within:outline-[#ff6b00] ${busy ? 'pointer-events-none opacity-60' : ''}`}
                 onDragOver={(e) => e.preventDefault()}
@@ -295,9 +309,21 @@ export default function Publication({
                 />
               </label>
               <p className="mt-2 text-[12.5px] text-[#a3a3a3]">
-                Файл <code className="font-mono text-white">index.html</code> должен быть в корне архива или внутри одной общей папки.
+                HTML, CSS, JavaScript и ресурсы. Можно загрузить папку dist, build или out внутри ZIP. Серверный код и установка зависимостей не поддерживаются.
               </p>
+              {status && !status.enabled && <p className="mt-3 text-sm text-[#ffba80]">Публикация временно недоступна. Проверить ZIP можно сейчас.</p>}
               {error && <p role="alert" className="mt-3 text-[13.5px] text-[#f08a80]">{error}</p>}
+              {report && (
+                <div className="mt-4 rounded-xl border border-white/10 p-4 text-sm">
+                  <label htmlFor="site-entry">Главная страница</label>
+                  <select id="site-entry" className="mt-2 block w-full rounded-lg border border-white/15 bg-black p-2" value={report.entry} disabled={busy}
+                    onChange={e=>{setAi(false);void checkArchive(selectedFile,e.target.value,false)}}>
+                    {report.pages.map(page=><option key={page} value={page}>{page}</option>)}
+                  </select>
+                  <p className="mt-2 text-xs text-[#bbb]">Исправлено ссылок: {report.fixes} · Вне выбранной папки: {report.excluded}</p>
+                  <p className="mt-1 text-xs text-[#bbb]">{report.scanned?'Антивирусная проверка пройдена':'Антивирусная проверка не подключена'}</p>
+                </div>
+              )}
               {message && (
                 <p role="status" className="mt-3 flex items-start gap-2 text-[13.5px] text-white">
                   <Check size={16} className="mt-0.5 shrink-0 text-[#ff6b00]" />
@@ -309,7 +335,7 @@ export default function Publication({
             <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-white/[0.1] pt-5">
               <button
                 type="button"
-                disabled={busy || !slug || !archive}
+                disabled={busy || !/^[a-z0-9][a-z0-9-]{1,46}[a-z0-9]$/.test(slug) || !archive || !status?.enabled}
                 onClick={() => void publishSite()}
                 className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#F26522] px-5 text-[13.5px] font-semibold text-white hover:bg-[#ff6b00] disabled:bg-transparent disabled:border disabled:border-white/[0.14] disabled:text-[#7a7a7a] cursor-pointer whitespace-nowrap"
               >
@@ -402,7 +428,7 @@ export default function Publication({
               </div>
               <div className="flex items-center justify-between gap-3 py-2.5">
                 <dt className="text-[#a3a3a3]">Доступно публикаций</dt>
-                <dd className="font-semibold tabular-nums text-[#ff6b00]">{status?.freeUltra ? 'Ultra' : status?.credits ?? 0}</dd>
+                <dd className="font-semibold tabular-nums text-[#ff6b00]">{status?.freeUltra ? 'По тарифу' : status?.credits ?? 0}</dd>
               </div>
               <div className="flex items-center justify-between gap-3 py-2.5">
                 <dt className="text-[#a3a3a3]">Домен</dt>
@@ -457,12 +483,12 @@ export default function Publication({
           </section>
 
           <section className="rounded-xl border border-[#ff6b00]/45 bg-[#ff6b00]/[.04] p-5">
-            <p className="text-[13px] font-semibold text-[#ff6b00]">С тарифом Ultra</p>
+            <p className="text-[13px] font-semibold text-[#ff6b00]">С тарифом Ultra или Business</p>
             <p className="mt-1.5 text-[19px] font-semibold tracking-tight text-white tabular-nums">10 сайтов в месяц</p>
             <p className="mt-1 text-[13px] leading-relaxed text-[#d4d4d4]">Бесплатная публикация в рамках тарифа.</p>
             {status?.freeUltra && (
               <p className="mt-3 inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#ff6b00]">
-                <Check size={14} /> Ultra активен
+                <Check size={14} /> Включено в подписку
               </p>
             )}
           </section>

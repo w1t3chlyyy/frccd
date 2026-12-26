@@ -233,7 +233,7 @@ export async function payWithBalance(
       }
     } else if (isPublication) {
       if (useSupabase) {
-        const { error } = await sb().from('publication_credits').insert({ user_id: user.id });
+        const { error } = await sb().from('publication_credits').insert({ id: orderId, user_id: user.id });
         if (error) throw new Error('Не удалось начислить публикацию сайта.');
       } else {
         await addLocalPublicationCredits(user.id, 1);

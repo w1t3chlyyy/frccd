@@ -3,6 +3,8 @@
 const ORIGIN = 'https://fracs-neon.vercel.app';
 const SECURITY = {
   'Content-Security-Policy': "sandbox allow-scripts allow-forms allow-popups; worker-src 'none'; object-src 'none'; base-uri 'none'",
+  // Sandboxed documents have an opaque origin. Public modules and fonts need CORS.
+  'Access-Control-Allow-Origin': '*',
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
@@ -42,7 +44,7 @@ export default {
       }
       if (!upstream.ok) throw new Error('upstream unavailable');
       const data = await upstream.json();
-      if (!data.expiresAt || Date.parse(data.expiresAt) <= Date.now()) {
+      if (!Number.isFinite(Date.parse(data.expiresAt)) || Date.parse(data.expiresAt) <= Date.now()) {
         return new Response('Срок публикации истёк.', {
           status: 404,
           headers: { ...SECURITY, 'Cache-Control': 'no-store', 'Content-Type': 'text/plain; charset=utf-8' },
