@@ -2,6 +2,8 @@ import crypto from 'node:crypto';
 import { canAccessNewFeatures, config } from './config.ts';
 import {
   getUser,
+  sb,
+  useSupabase,
   settingsGet,
   settingsInsertIfAbsent,
   settingsSet,
@@ -36,6 +38,7 @@ export type WalletTxKind =
   | 'purchase_tokens'
   | 'purchase_publication'
   | 'purchase_api'
+  | 'purchase_traffic'
   | 'purchase_limits'
   | 'referral_bonus'
   | 'admin_adjust'
@@ -172,6 +175,22 @@ export function isWalletTopupAmount(rub: number): boolean {
   return Number.isSafeInteger(rub) && rub >= WALLET_TOPUP_MIN_RUB && rub <= WALLET_TOPUP_MAX_RUB;
 }
 
+async function changeSharedWallet(
+  userId: string, delta: number, kind: WalletTxKind, title: string,
+  idempotencyKey?: string, refId?: string,
+): Promise<{ wallet: WalletRecord; applied: boolean; tx: WalletTx | null }> {
+  const { data, error } = await sb().rpc('fracs_wallet_change', {
+    p_user: userId, p_delta: delta, p_kind: kind, p_title: title,
+    p_ref: refId || null, p_idem: idempotencyKey || null,
+  });
+  if (error?.message === 'request_mismatch') {
+    throw Object.assign(new Error('Параметры повторной операции отличаются.'), { status: 409, code: 'request_mismatch' });
+  }
+  if (error) throw error;
+  if (!data) throw Object.assign(new Error('Недостаточно средств на балансе.'), { status: 402, code: 'insufficient_balance' });
+  return { ...data, wallet: normalizeWallet(data.wallet) };
+}
+
 export async function creditWallet(
   userId: string,
   amountKopecks: number,
@@ -184,6 +203,7 @@ export async function creditWallet(
   if (!UUID_RE.test(userId) || !Number.isSafeInteger(amt) || amt <= 0) {
     throw Object.assign(new Error('Некорректная сумма пополнения.'), { status: 400 });
   }
+  if (useSupabase) return changeSharedWallet(userId, amt, kind, title, idempotencyKey, refId);
   return withLock(`w:${userId}`, async () => {
     if (idempotencyKey) {
       const idemK = walletIdemKey(idempotencyKey);
@@ -236,6 +256,7 @@ export async function debitWallet(
   if (!UUID_RE.test(userId) || !Number.isSafeInteger(amt) || amt <= 0) {
     throw Object.assign(new Error('Некорректная сумма списания.'), { status: 400 });
   }
+  if (useSupabase) return changeSharedWallet(userId, -amt, kind, title, idempotencyKey, refId);
   return withLock(`w:${userId}`, async () => {
     if (idempotencyKey) {
       const prev = await settingsGet<{ userId: string; amt: number }>(walletIdemKey(idempotencyKey));

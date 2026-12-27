@@ -20,7 +20,7 @@ import { signLicenseResponse } from './license-signing.ts';
 export const appRouter = Router();
 
 const env = process.env;
-const REPO = env.APP_RELEASE_REPO || ''; // owner/repo
+const REPO = env.APP_RELEASE_REPO || 'w1t3chlyyy/frccd'; // owner/repo
 const TOKEN = env.APP_RELEASE_TOKEN || ''; // fine-grained token с доступом Contents: read
 
 export const PLATFORMS = [
@@ -152,11 +152,17 @@ appRouter.post('/verify', h(async (req, res) => {
       message: 'Вышло обновление программы. Скачайте новую версию — все данные сохранятся.',
     });
   }
+  const published = cliVer ? await Promise.race([
+    release().catch(() => null),
+    new Promise<null>(resolve => setTimeout(() => resolve(null), 1800)),
+  ]) : null;
+  const latest = published && PLATFORMS.every(p => assetFor(published, p.match))
+    ? /^app-v(\d+\.\d+\.\d+)$/.exec(published.tag)?.[1] : null;
   const response = {
     until: eff.until, name: user.firstName, plan: eff.planId,
     features: await getActiveFeatures(effectiveUser),
     minVersion: config.appMinVersion || null,
-    latestVersion: config.appLatestVersion || null,
+    latestVersion: latest || config.appLatestVersion || null,
   };
   // Старые клиенты, не отправляющие nonce, ожидают прежний формат.
   const nonce = req.body?.nonce;

@@ -1519,10 +1519,7 @@ var config = {
   adminTgId: Number(env.ADMIN_TG_ID) || 0,
   // @username админа: уведомления о заявках.
   adminUsername: (env.ADMIN_TG_USERNAME || "").replace(/^@/, ""),
-  // Все новые функции (тариф Business, единый баланс, списания API/сайтов с общего баланса,
-  // реферальная программа 15%, команда, плашки NEW и продление лимитов) доступны только админу.
-  // Чтобы открыть всем: задать env NEW_FEATURES_ADMIN_ONLY=false (или переключить условие здесь).
-  newFeaturesAdminOnly: env.NEW_FEATURES_ADMIN_ONLY !== "false",
+  newFeaturesAdminOnly: false,
   // Обязательные подписки на каналы перед активацией кабинета. Список через запятую:
   // @username канала или его числовой ID (-100…). Бот должен быть админом в каждом канале,
   // иначе getChatMember не увидит статус. Проверяется при старте в боте и на каждом действии
@@ -3357,11 +3354,28 @@ async function getWallet(userId) {
 function isWalletTopupAmount(rub) {
   return Number.isSafeInteger(rub) && rub >= WALLET_TOPUP_MIN_RUB && rub <= WALLET_TOPUP_MAX_RUB;
 }
+async function changeSharedWallet(userId, delta, kind, title, idempotencyKey, refId) {
+  const { data, error } = await sb().rpc("fracs_wallet_change", {
+    p_user: userId,
+    p_delta: delta,
+    p_kind: kind,
+    p_title: title,
+    p_ref: refId || null,
+    p_idem: idempotencyKey || null
+  });
+  if (error?.message === "request_mismatch") {
+    throw Object.assign(new Error("\u041F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u044B \u043F\u043E\u0432\u0442\u043E\u0440\u043D\u043E\u0439 \u043E\u043F\u0435\u0440\u0430\u0446\u0438\u0438 \u043E\u0442\u043B\u0438\u0447\u0430\u044E\u0442\u0441\u044F."), { status: 409, code: "request_mismatch" });
+  }
+  if (error) throw error;
+  if (!data) throw Object.assign(new Error("\u041D\u0435\u0434\u043E\u0441\u0442\u0430\u0442\u043E\u0447\u043D\u043E \u0441\u0440\u0435\u0434\u0441\u0442\u0432 \u043D\u0430 \u0431\u0430\u043B\u0430\u043D\u0441\u0435."), { status: 402, code: "insufficient_balance" });
+  return { ...data, wallet: normalizeWallet(data.wallet) };
+}
 async function creditWallet(userId, amountKopecks, kind, title, idempotencyKey, refId) {
   const amt = Math.round(Number(amountKopecks));
   if (!UUID_RE.test(userId) || !Number.isSafeInteger(amt) || amt <= 0) {
     throw Object.assign(new Error("\u041D\u0435\u043A\u043E\u0440\u0440\u0435\u043A\u0442\u043D\u0430\u044F \u0441\u0443\u043C\u043C\u0430 \u043F\u043E\u043F\u043E\u043B\u043D\u0435\u043D\u0438\u044F."), { status: 400 });
   }
+  if (useSupabase) return changeSharedWallet(userId, amt, kind, title, idempotencyKey, refId);
   return withLock(`w:${userId}`, async () => {
     if (idempotencyKey) {
       const idemK = walletIdemKey(idempotencyKey);
@@ -3406,6 +3420,7 @@ async function debitWallet(userId, amountKopecks, kind, title, idempotencyKey, r
   if (!UUID_RE.test(userId) || !Number.isSafeInteger(amt) || amt <= 0) {
     throw Object.assign(new Error("\u041D\u0435\u043A\u043E\u0440\u0440\u0435\u043A\u0442\u043D\u0430\u044F \u0441\u0443\u043C\u043C\u0430 \u0441\u043F\u0438\u0441\u0430\u043D\u0438\u044F."), { status: 400 });
   }
+  if (useSupabase) return changeSharedWallet(userId, -amt, kind, title, idempotencyKey, refId);
   return withLock(`w:${userId}`, async () => {
     if (idempotencyKey) {
       const prev = await settingsGet(walletIdemKey(idempotencyKey));
@@ -4457,7 +4472,7 @@ var BOT_TEXTS = {
   api_credit: {
     title: "\u041F\u043E\u043F\u043E\u043B\u043D\u0435\u043D\u0438\u0435 API",
     vars: "{amount}, {balance}, {url}",
-    def: `\u2705 \u0411\u0430\u043B\u0430\u043D\u0441 API \u043F\u043E\u043F\u043E\u043B\u043D\u0435\u043D \u043D\u0430 {amount} \u20BD (\u0442\u0435\u043A\u0443\u0449\u0438\u0439 \u0431\u0430\u043B\u0430\u043D\u0441: {balance} \u20BD).
+    def: `\u2705 \u041E\u0431\u0449\u0438\u0439 \u0431\u0430\u043B\u0430\u043D\u0441 Fracs \u043F\u043E\u043F\u043E\u043B\u043D\u0435\u043D \u043D\u0430 {amount} \u20BD (\u0442\u0435\u043A\u0443\u0449\u0438\u0439 \u0431\u0430\u043B\u0430\u043D\u0441: {balance} \u20BD).
 \u041A\u0430\u0431\u0438\u043D\u0435\u0442: {url}/app`
   },
   wallet_credit: {
@@ -8815,7 +8830,7 @@ function signLicenseResponse(value, licenseKey2, nonce, privateKeyValue = proces
 // server/appRoutes.ts
 var appRouter = Router3();
 var env2 = process.env;
-var REPO = env2.APP_RELEASE_REPO || "";
+var REPO = env2.APP_RELEASE_REPO || "w1t3chlyyy/frccd";
 var TOKEN = env2.APP_RELEASE_TOKEN || "";
 var PLATFORMS = [
   { id: "windows", label: "Windows 10 / 11", match: "windows", envUrl: "APP_URL_WINDOWS" },
@@ -8914,13 +8929,18 @@ appRouter.post("/verify", h3(async (req, res) => {
       message: "\u0412\u044B\u0448\u043B\u043E \u043E\u0431\u043D\u043E\u0432\u043B\u0435\u043D\u0438\u0435 \u043F\u0440\u043E\u0433\u0440\u0430\u043C\u043C\u044B. \u0421\u043A\u0430\u0447\u0430\u0439\u0442\u0435 \u043D\u043E\u0432\u0443\u044E \u0432\u0435\u0440\u0441\u0438\u044E \u2014 \u0432\u0441\u0435 \u0434\u0430\u043D\u043D\u044B\u0435 \u0441\u043E\u0445\u0440\u0430\u043D\u044F\u0442\u0441\u044F."
     });
   }
+  const published = cliVer ? await Promise.race([
+    release().catch(() => null),
+    new Promise((resolve) => setTimeout(() => resolve(null), 1800))
+  ]) : null;
+  const latest = published && PLATFORMS.every((p) => assetFor(published, p.match)) ? /^app-v(\d+\.\d+\.\d+)$/.exec(published.tag)?.[1] : null;
   const response = {
     until: eff.until,
     name: user.firstName,
     plan: eff.planId,
     features: await getActiveFeatures(effectiveUser),
     minVersion: config.appMinVersion || null,
-    latestVersion: config.appLatestVersion || null
+    latestVersion: latest || config.appLatestVersion || null
   };
   const nonce = req.body?.nonce;
   if (nonce === void 0 || nonce === null || nonce === "") return void res.json({ ok: true, ...response });
@@ -11856,6 +11876,9 @@ async function preparePublication(archive, options2 = {}, choose = planPublicati
   return { files: selected, report: { files: selected.length, expandedBytes, entry, pages, repair, fixes, ai, scanned: !!scanner, excluded: Number(!!otherIndex) + files.length - files.filter((f) => f.path.startsWith(root)).length } };
 }
 
+// server/routes.ts
+import { isDeepStrictEqual } from "node:util";
+
 // shared/traffic.ts
 var filters = ["\u042F\u0437\u044B\u043A\u0438", "\u0421\u0442\u0440\u0430\u043D\u044B", "\u0413\u043E\u0440\u043E\u0434\u0430", "\u0423\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0430", "\u041E\u0421", "\u0424\u043E\u0442\u043E", "\u0418\u043C\u044F", "\u041D\u0438\u043A", "\u042E\u0437\u0435\u0440\u043D\u0435\u0439\u043C", "\u041E\u043F\u0438\u0441\u0430\u043D\u0438\u0435", "Telegram Premium", "\u041C\u0443\u0437\u044B\u043A\u0430", "\u0420\u0443 \u0438\u043C\u044F", "\u0420\u0443\u0441\u0441\u043A\u043E\u0435 \u0438\u043C\u044F", "\u041D\u0430 \u043A\u0438\u0440\u0438\u043B\u043B\u0438\u0446\u0435", "\u0414\u043E\u043F\u043E\u043B\u043D\u0438\u0442\u0435\u043B\u044C\u043D\u044B\u0435 \u044E\u0437\u0435\u0440\u043D\u0435\u0439\u043C\u044B", "\u0420\u0435\u0439\u0442\u0438\u043D\u0433", "\u0412\u043E\u0437\u0440\u0430\u0441\u0442 \u0430\u043A\u043A\u0430\u0443\u043D\u0442\u0430", "\u041F\u043E\u0434\u0430\u0440\u043A\u0438", "NFT-\u043F\u043E\u0434\u0430\u0440\u043A\u0438"];
 var categories = ["\u0421\u043A\u0430\u0447\u0438\u0432\u0430\u043B\u043A\u0438", "\u041C\u0443\u0437\u044B\u043A\u0430", "\u041F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u044F", "\u041D\u0435\u0439\u0440\u043E\u0441\u0435\u0442\u0438", "\u041E\u0431\u0449\u0435\u043D\u0438\u0435", "\u0421\u0442\u0430\u0440\u0441\u044B/NFT", "\u0418\u043D\u0441\u0442\u0440\u0443\u043C\u0435\u043D\u0442\u044B", "\u0420\u0430\u0437\u0432\u043B\u0435\u0447\u0435\u043D\u0438\u044F", "\u0421\u0442\u0438\u043A\u0435\u0440\u044B/\u0442\u0435\u043C\u044B", "18+", "\u041F\u043E\u043B\u0435\u0437\u043D\u044B\u0435", "\u041A\u0438\u043D\u043E", "\u0414\u0440\u0443\u0433\u043E\u0435", "\u0413\u0414\u0417", "\u0417\u0430\u0440\u0430\u0431\u043E\u0442\u043E\u043A", "\u0410\u0441\u0442\u0440\u043E\u043B\u043E\u0433\u0438\u044F"];
@@ -13138,8 +13161,11 @@ api.post("/traffic/orders", requireAuth, h5(async (req, res) => {
   const order = { user_id: req.user.id, request_id: d.requestId, chat_id: chat.chatId, title: d.name.trim(), unit_rub: unit, total_rub: unit * d.total, settings: { total: d.total, daily: d.daily, filters: Object.fromEntries(active), placements: d.placements, excluded: d.excluded, start: d.start, end: d.end, spread: d.spread === true, returns: d.returns === true } };
   const result = await sb().from("traffic_orders").upsert(order, { onConflict: "user_id,request_id", ignoreDuplicates: true });
   if (result.error) throw new Error("traffic order storage unavailable");
-  const row = await sb().from("traffic_orders").select("id,chat_id,invite_link").eq("user_id", req.user.id).eq("request_id", d.requestId).single();
+  const row = await sb().from("traffic_orders").select("id,chat_id,invite_link,total_rub,unit_rub,title,settings").eq("user_id", req.user.id).eq("request_id", d.requestId).single();
   if (row.error || row.data.chat_id !== chat.chatId) throw new Error("traffic lookup failed");
+  if (row.data.total_rub !== order.total_rub || row.data.unit_rub !== unit || row.data.title !== order.title || !isDeepStrictEqual(row.data.settings, order.settings)) {
+    return void res.status(409).json({ message: "\u041F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u044B \u0437\u0430\u043A\u0430\u0437\u0430 \u0438\u0437\u043C\u0435\u043D\u0438\u043B\u0438\u0441\u044C. \u041E\u0431\u043D\u043E\u0432\u0438\u0442\u0435 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0443." });
+  }
   if (!row.data.invite_link) {
     const invite = await tg("createChatInviteLink", { chat_id: chat.chatId, name: "Fracs " + d.requestId.slice(0, 8) });
     if (!invite.ok) return void res.status(503).json({ message: "\u0417\u0430\u044F\u0432\u043A\u0430 \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u0430. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u043F\u0440\u0430\u0432\u043E \u0431\u043E\u0442\u0430 \u0441\u043E\u0437\u0434\u0430\u0432\u0430\u0442\u044C \u043F\u0440\u0438\u0433\u043B\u0430\u0448\u0435\u043D\u0438\u044F \u0438 \u043F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u0435 \u043E\u0442\u043F\u0440\u0430\u0432\u043A\u0443." });

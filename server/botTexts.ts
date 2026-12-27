@@ -115,7 +115,7 @@ export const BOT_TEXTS: Record<string, BotTextDef> = {
   api_credit: {
     title: 'Пополнение API',
     vars: '{amount}, {balance}, {url}',
-    def: `✅ Баланс API пополнен на {amount} ₽ (текущий баланс: {balance} ₽).\nКабинет: {url}/app`,
+    def: `✅ Общий баланс Fracs пополнен на {amount} ₽ (текущий баланс: {balance} ₽).\nКабинет: {url}/app`,
   },
   wallet_credit: {
     title: 'Пополнение баланса',

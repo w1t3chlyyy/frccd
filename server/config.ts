@@ -157,10 +157,7 @@ export const config = {
   // @username админа: уведомления о заявках.
   adminUsername: (env.ADMIN_TG_USERNAME || '').replace(/^@/, ''),
 
-  // Все новые функции (тариф Business, единый баланс, списания API/сайтов с общего баланса,
-  // реферальная программа 15%, команда, плашки NEW и продление лимитов) доступны только админу.
-  // Чтобы открыть всем: задать env NEW_FEATURES_ADMIN_ONLY=false (или переключить условие здесь).
-  newFeaturesAdminOnly: env.NEW_FEATURES_ADMIN_ONLY !== 'false',
+  newFeaturesAdminOnly: false,
 
   // Обязательные подписки на каналы перед активацией кабинета. Список через запятую:
   // @username канала или его числовой ID (-100…). Бот должен быть админом в каждом канале,

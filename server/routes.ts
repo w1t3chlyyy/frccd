@@ -1341,6 +1341,7 @@ api.post('/payments/create', requireAuth, h(async (req, res) => {
     res.status(e.status || 502).json({ error: e.code || 'payment', message: e.status ? e.message : 'Не удалось создать платёж. Попробуйте позже.' });
   }
 }));
+import { isDeepStrictEqual } from 'node:util';
 import {filters as audienceFilters,categories as trafficCategories,placements as trafficPlacements} from '../shared/traffic.ts';
 async function verifyTrafficChat(req:import('express').Request,res:import('express').Response){
   if(!req.user!.tgId) return void res.status(400).json({message:'Войдите через Telegram.'});
@@ -1369,8 +1370,12 @@ api.post('/traffic/orders',requireAuth,h(async(req,res)=>{
   const order={user_id:req.user!.id,request_id:d.requestId,chat_id:chat.chatId,title:d.name.trim(),unit_rub:unit,total_rub:unit*d.total,settings:{total:d.total,daily:d.daily,filters:Object.fromEntries(active),placements:d.placements,excluded:d.excluded,start:d.start,end:d.end,spread:d.spread===true,returns:d.returns===true}};
   const result=await sb().from('traffic_orders').upsert(order,{onConflict:'user_id,request_id',ignoreDuplicates:true});
   if(result.error)throw new Error('traffic order storage unavailable');
-  const row=await sb().from('traffic_orders').select('id,chat_id,invite_link').eq('user_id',req.user!.id).eq('request_id',d.requestId).single();
+  const row=await sb().from('traffic_orders').select('id,chat_id,invite_link,total_rub,unit_rub,title,settings').eq('user_id',req.user!.id).eq('request_id',d.requestId).single();
   if(row.error||row.data.chat_id!==chat.chatId)throw new Error('traffic lookup failed');
+  if (row.data.total_rub !== order.total_rub || row.data.unit_rub !== unit || row.data.title !== order.title ||
+      !isDeepStrictEqual(row.data.settings, order.settings)) {
+    return void res.status(409).json({message:'Параметры заказа изменились. Обновите страницу.'});
+  }
   if(!row.data.invite_link){
     const invite=await tg('createChatInviteLink',{chat_id:chat.chatId,name:'Fracs '+d.requestId.slice(0,8)});
     if(!invite.ok)return void res.status(503).json({message:'Заявка сохранена. Проверьте право бота создавать приглашения и повторите отправку.'});
