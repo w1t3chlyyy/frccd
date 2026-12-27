@@ -456,3 +456,15 @@ body {
   .subscription-promo img { width: 130px; right: -28px; }
   .subscription-promo button { position: relative; z-index: 1; padding-inline: 12px; }
 }
+.course-promo h2 { text-wrap: balance; }
+.course-promo img { transform: translateY(24%) rotate(-9deg); }
+@media (max-width: 600px) {
+  .course-promo { padding-bottom: 24px; }
+  .course-promo p { margin-bottom: 0; }
+  .course-promo a { padding-inline: 14px; }
+  .course-promo img { width: clamp(88px, calc(100% - 225px), 145px); right: -18px; }
+}
+@media (max-width: 390px) {
+  .course-promo { padding-bottom: 96px; }
+  .course-promo img { width: 144px; right: -6px; }
+}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, Copy, ExternalLink, GraduationCap, Loader2, LockKeyhole, MessageCircle } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Copy, ExternalLink, GraduationCap, Loader2, MessageCircle } from 'lucide-react';
 import { ApiError, api } from './api';
 
 type Lesson = {
@@ -54,20 +54,20 @@ export default function Potok({ identity, userId }: { identity: string; userId: 
 
   if (error === 'locked') {
     return (
-      <section className="w-full rounded-xl border border-white/[0.1] bg-black p-6 sm:p-8">
-        <LockKeyhole className="h-6 w-6 text-[#ff6b00]" />
-        <h1 className="mt-4 font-heading text-2xl sm:text-3xl font-medium tracking-[-0.02em] text-white">Обучение «Поток V2»</h1>
-        <p className="mt-2.5 text-[14px] leading-relaxed text-[#a3a3a3]">
-          Практический курс: создаём и публикуем сайты, подключаем сервисы и учимся продавать результат. Доступ открывает менеджер после покупки.
-        </p>
-        <a
-          href="https://t.me/w1t3chlyyy"
-          target="_blank"
-          rel="noreferrer"
-          className="mt-6 inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#F26522] px-5 text-[13.5px] font-semibold text-white hover:bg-[#ff6b00] whitespace-nowrap"
-        >
-          Написать менеджеру <ArrowRight size={15} />
-        </a>
+      <section className="subscription-promo course-promo">
+        <div>
+          <h2>Практический курс «Поток V2»</h2>
+          <p>Научитесь создавать и публиковать сайты, подключать сервисы и продавать готовые проекты. После покупки менеджер откроет доступ к урокам.</p>
+          <a
+            href="https://t.me/w1t3chlyyy"
+            target="_blank"
+            rel="noreferrer"
+            className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#F26522] px-5 text-sm font-semibold text-white hover:bg-[#ff782f] focus-visible:outline-2 focus-visible:outline-offset-4"
+          >
+            Написать менеджеру <ArrowRight size={15} />
+          </a>
+        </div>
+        <img src="/cabinet-art/app.webp" alt="" />
       </section>
     );
   }
