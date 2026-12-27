@@ -67,7 +67,7 @@ export default function Potok({ identity, userId }: { identity: string; userId: 
             Написать менеджеру <ArrowRight size={15} />
           </a>
         </div>
-        <img src="/cabinet-art/app.webp" alt="" />
+        <img src="/cabinet-art/potok.webp" alt="" />
       </section>
     );
   }

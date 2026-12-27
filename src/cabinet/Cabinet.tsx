@@ -662,7 +662,7 @@ export default function Cabinet() {
                   Оформить подписку
                 </button>
               </div>
-              <img src="/cabinet-art/bonus.webp" alt="" />
+              <img src="/cabinet-art/license.webp" alt="" />
             </section>
           )}
           </>)}

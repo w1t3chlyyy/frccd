@@ -446,7 +446,7 @@ body {
   width: min(40%, 360px);
   right: 0;
   bottom: 0;
-  transform: translateY(28%) rotate(-12deg);
+  transform: translateY(26%) rotate(-42deg);
   mix-blend-mode: screen;
   pointer-events: none;
 }
@@ -457,7 +457,7 @@ body {
   .subscription-promo button { position: relative; z-index: 1; padding-inline: 12px; }
 }
 .course-promo h2 { text-wrap: balance; }
-.course-promo img { transform: translateY(24%) rotate(-9deg); }
+.course-promo img { transform: translateY(20%) rotate(-9deg); }
 @media (max-width: 600px) {
   .course-promo { padding-bottom: 24px; }
   .course-promo p { margin-bottom: 0; }
