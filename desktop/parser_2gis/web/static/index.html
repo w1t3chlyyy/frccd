@@ -1662,6 +1662,7 @@
       tab('learn',has('training'));
       tab('ai',aiOk);
       tab('tg',has('telegram'));
+      if(document.querySelector('.rail button.on[data-tab][style*="display: none"]')) setTab('parse');
       /* Генерация фраз FracsAI — на PRO и Ultra, на Start скрыта. */
       var tgGen=$('tgGen');if(tgGen)tgGen.style.display=has('ai_phrases')?'':'none';
       /* Экспорт в XLSX/JSON — на PRO и Ultra (фича export_pro); Start — только CSV/HTML. */
@@ -1690,6 +1691,7 @@
     if(st.ok&&!st.update_required&&window.applyFracsPlanName)window.applyFracsPlanName(st.name||'');
   }).catch(function(){});
   function setTab(tab, options){
+    if(location.hash!=='#'+tab) history.replaceState(null,'','#'+tab);
     [].forEach.call(document.querySelectorAll('.side-panel'),function(p){p.hidden=p.getAttribute('data-panel')!==tab;});
     [].forEach.call(document.querySelectorAll('.work-panel'),function(p){p.hidden=p.getAttribute('data-panel')!==tab;});
     /* На вкладке AI-Агента боковая колонка не нужна: настройки живут на отдельной странице. */
@@ -1708,7 +1710,7 @@
     });
     if(tab==='learn') loadLearn();
     if(tab==='tg' && typeof window.tgRender==='function') window.tgRender();
-    if(tab==='ai' && !(options && options.guide)){
+    if(tab==='ai' && !(options && (options.guide || options.restore))){
       var inp=$('aiPrompt'); if(inp)inp.value='';
       if(typeof chatCreate==='function'){
         var cur=activeChat();
@@ -1758,7 +1760,14 @@
     }).catch(function(){body.innerHTML='<div class="learn-empty">Не удалось загрузить. Проверьте подключение.</div>';});
   }
   window.setTab=setTab; window.loadLearn=loadLearn;
-  setTab('parse');
+  function restoreTab(){
+    var requested=location.hash.slice(1);
+    var available=Array.from(document.querySelectorAll('.rail button[data-tab]'));
+    var target=available.find(function(button){return button.dataset.tab===requested;});
+    setTab(target && target.style.display!=='none' ? requested : 'parse',{restore:true});
+  }
+  window.addEventListener('hashchange',restoreTab);
+  restoreTab();
 })();
 /* AI-Агент tab — real chat that drives site generation through the backend.
    Провайдеры и модели подтягиваются автоматически; файлы — скрепкой прямо в чате;
@@ -3348,6 +3357,16 @@
       if(window.applyFracsFeatures)window.applyFracsFeatures([]);
       showUpdateDialog(st);
     }else if(st&&st.ok){
+      if(st.update_available && !document.getElementById('releaseNotice')){
+        var notice=document.createElement('aside');
+        notice.id='releaseNotice';
+        notice.setAttribute('role','status');
+        notice.style.cssText='position:fixed;bottom:20px;right:20px;max-width:calc(100vw - 40px);padding:16px 20px;border:1px solid #f2652277;border-radius:18px;background:#191613;color:white;z-index:99990;box-shadow:0 10px 40px #0006';
+        notice.innerHTML='<button aria-label="Закрыть" style="float:right;margin-left:18px;color:white;background:none;border:0;cursor:pointer;font-size:20px">×</button><strong></strong><div style="margin-top:8px"><a href="https://fracs.pro/app" target="_blank" rel="noopener noreferrer" style="color:#ff904e">Скачать обновление →</a></div>';
+        notice.querySelector('strong').textContent='Обновите Fracs до версии '+st.latest_version;
+        notice.querySelector('button').onclick=function(){notice.hidden=true;};
+        document.body.appendChild(notice);
+      }
       box.style.display='none';
       if(window.applyFracsFeatures)window.applyFracsFeatures(st.features||[]);
       if(window.applyFracsPlanName)window.applyFracsPlanName(st.name||'');

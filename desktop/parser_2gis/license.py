@@ -282,6 +282,7 @@ def check(force: bool = False) -> dict:
                         features=features,
                     )
                     # Проверка минимальной версии: если version.py < minVersion — блокировка до обновления.
+                    state['latest_version'] = res.get('latestVersion') or ''
                     min_ver = res.get('minVersion') or res.get('min_version')
                     if min_ver and _ver_lt(APP_VERSION, min_ver):
                         state['update_required'] = True
@@ -329,6 +330,7 @@ def check(force: bool = False) -> dict:
                             offline=True,
                             features=list(signed.get('features') or []),
                         )
+                        state['latest_version'] = signed.get('latestVersion') or ''
                         min_ver = signed.get('minVersion') or signed.get('min_version')
                         cs = _cache.get('state')
                         if min_ver and _ver_lt(APP_VERSION, min_ver):
@@ -347,6 +349,8 @@ def check(force: bool = False) -> dict:
                             state['download_url'] = _abs_download_url(cs.get('download_url'))
                     else:
                         state.update(reason='offline')
+        latest = state.get('latest_version')
+        state['update_available'] = bool(state.get('ok') and latest and _ver_lt(APP_VERSION, latest))
         _cache.update(at=now, state=state)
         return state
 
