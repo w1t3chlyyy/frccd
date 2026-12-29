@@ -1,0 +1,53 @@
+name: Refresh Fracs 2.0.9 interface
+on:
+  push:
+    branches: [release/fracs-209-assets]
+permissions:
+  contents: write
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify source and download published binaries
+        run: |
+          test "$(git rev-parse app-v2.0.9)" = 7a86a03e738a1727b396e54a9a36769549dccbf8
+          git diff --exit-code f4c23e6ab919c122974a903673f4926d4cfa1896 app-v2.0.9 -- desktop ':!desktop/parser_2gis/web/static'
+          gh release download app-v2.0.9 --pattern 'FracsParser-*.zip' --dir original
+      - name: Replace static files and verify every archive
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile, ZIP_DEFLATED
+          root = Path('desktop/parser_2gis/web/static')
+          output = Path('verified')
+          output.mkdir()
+          for platform in ['windows', 'linux', 'macos-arm64', 'macos-x64']:
+              name = f'FracsParser-{platform}.zip'
+              with ZipFile(Path('original')/name) as src:
+                  matches = [p for p in src.namelist() if p.endswith('parser_2gis/web/static/index.html')]
+                  assert len(matches) == 1, matches
+                  prefix = matches[0][:-len('index.html')]
+                  assert b'send-glow' in src.read(matches[0])
+                  changes = {prefix+p.relative_to(root).as_posix():p for p in root.rglob('*') if p.is_file()}
+                  with ZipFile(output/name,'w',compression=ZIP_DEFLATED,compresslevel=3) as dst:
+                      for item in src.infolist():
+                          if item.filename not in changes:
+                              dst.writestr(item,src.read(item))
+                      for key,path in changes.items():
+                          dst.writestr(key,path.read_bytes())
+                  with ZipFile(output/name) as check:
+                      assert check.testzip() is None
+                      assert all(check.read(key)==path.read_bytes() for key,path in changes.items())
+                      assert all(check.read(key)==src.read(key) for key in src.namelist() if key not in changes)
+                      print(name, len(changes), 'verified')
+          PY
+      - name: Update release and compare downloaded checksums
+        run: |
+          gh release upload app-v2.0.9 verified/*.zip --clobber
+          gh release download app-v2.0.9 --pattern 'FracsParser-*.zip' --dir published
+          diff -qr verified published
