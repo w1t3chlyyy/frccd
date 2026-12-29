@@ -584,6 +584,7 @@
   #aiBuyModal .buy-go:hover{background:var(--primary-dark)}
   #aiBuyModal .buy-go:disabled{opacity:.5;cursor:not-allowed}
 </style>
+<link rel="stylesheet" href="/static/agent.css">
 </head>
 <body>
 <div id="guide-welcome" class="guide-welcome" hidden role="dialog" aria-modal="true" aria-labelledby="guide-welcome-title">
@@ -816,13 +817,17 @@
       <!-- AI-АГЕНТ work: чат с маскотом, настройки — на отдельной странице -->
       <div class="work-panel" data-panel="ai" hidden>
         <div class="ai-wrap">
+          <aside class="ai-history" aria-label="История чатов">
+            <button type="button" class="ai-chats-btn" id="aiNewChat">＋ Новый чат</button>
+            <div class="history-caption">История</div>
+            <div class="ai-chats-panel" id="aiChatsPanel"></div>
+          </aside>
           <div class="ai-chat-col">
-            <div class="ai-chats-bar" id="aiChatsBar">
-              <button type="button" class="ai-chats-btn" id="aiChatsToggle" aria-expanded="false">☰ Чаты</button>
+            <header class="agent-header">
               <span class="ai-chats-title" id="aiChatTitle">Новый чат</span>
-              <button type="button" class="ai-chats-btn primary" id="aiNewChat">＋ Новый чат</button>
-              <div class="ai-chats-panel" id="aiChatsPanel" hidden></div>
-            </div>
+              <span class="ai-agent-label" id="aiAgentLabel">AI-агент</span>
+              <a class="ai-cfg-link" href="/static/settings.html" data-i18n="agent_pick_btn">Настроить →</a>
+            </header>
             <div class="ai-mascot" id="aiMascot">
               <svg viewBox="0 0 220 150" aria-hidden="true">
                 <defs>
@@ -858,17 +863,24 @@
                 </div>
                 <button type="button" class="ai-msg-btn primary" id="aiQuotaBuyBtn">Докупить лимиты</button>
               </div>
-              <div class="ai-composer">
-                <div class="ai-comp-head">
-                  <div class="ai-agent-meta">
-                    <span class="ai-agent-label" id="aiAgentLabel">AI-агент</span>
+              <div class="agent-meta">
+                <label class="agent-name">
+                  <span>Название макета</span>
+                  <input type="text" id="aiSiteName" maxlength="48" placeholder="Например, pekarnya" title="Адрес макета — fracs.pro/v/имя">
+                </label>
+                <div class="agent-usage">
+                  <div class="usage-top">
+                    <span>Лимиты</span>
+                    <button type="button" id="aiBuyBtn" style="display:none">Докупить</button>
+                  </div>
+                  <div class="usage-value">
+                    <span id="agentBattery" hidden aria-hidden="true"></span>
                     <span class="ai-quota-label" id="aiQuotaLabel"></span>
                   </div>
-                  <div class="ai-head-acts">
-                    <button type="button" class="ai-buy-pill" id="aiBuyBtn" style="display:none">Докупить лимиты</button>
-                    <a class="ai-cfg-link" href="/static/settings.html" data-i18n="agent_pick_btn">Настроить →</a>
-                  </div>
                 </div>
+              </div>
+              <div class="ai-composer">
+                <canvas id="agentBeam" aria-hidden="true"></canvas>
                 <div class="ai-comp-extras" id="aiCompExtras" hidden>
                   <div class="ai-chips" id="aiChips" hidden></div>
                   <div class="ai-actions" id="aiActions" hidden>
@@ -879,7 +891,7 @@
                     <button type="button" class="btn-export" id="aiExport" style="display:none">Скачать ZIP</button>
                   </div>
                 </div>
-                <input type="text" id="aiSiteName" maxlength="48" placeholder="Название макета → ссылка fracs.pro/v/<имя> (например: pekarnya → fracs.pro/v/pekarnya). Необязательно." style="display:block;width:100%;margin:0 0 6px;padding:7px 10px;border:1px solid #2a2f3a;border-radius:8px;background:#15171d;color:#e6e8eb;font-size:12px;box-sizing:border-box">
+
                 <textarea id="aiPrompt" data-i18n-ph="prompt_ph" placeholder="Опишите бизнес и какой сайт нужен…" rows="1"></textarea>
                 <div class="ai-comp-foot">
                   <div class="ai-comp-left">
@@ -1708,17 +1720,9 @@
     [].forEach.call(document.querySelectorAll('.rail button[data-tab]'),function(b){
       b.classList.toggle('on',b.getAttribute('data-tab')===tab);
     });
+    if(tab==='ai') $('aiPrompt').dispatchEvent(new Event('resize-prompt'));
     if(tab==='learn') loadLearn();
     if(tab==='tg' && typeof window.tgRender==='function') window.tgRender();
-    if(tab==='ai' && !(options && (options.guide || options.restore))){
-      var inp=$('aiPrompt'); if(inp)inp.value='';
-      if(typeof chatCreate==='function'){
-        var cur=activeChat();
-        if(!cur||(cur.msgs&&cur.msgs.length>0)){
-          chatCreate(true);
-        }
-      }
-    }
   }
   [].forEach.call(document.querySelectorAll('.rail button[data-tab]'),function(b){
     b.addEventListener('click',function(){setTab(b.getAttribute('data-tab'));});
@@ -2296,14 +2300,23 @@
   function refreshAiUsage(reRenderModal){
     var q=$('aiQuotaLabel'),banner=$('aiQuotaBanner');
     if(!q)return;
+    var battery=$('agentBattery');
     if(currentProvider!=='Fracs AI'){
-      q.textContent='';
+      battery.hidden=true;
+      q.textContent=currentProvider?'По тарифу провайдера':'Выберите модель';
       if(banner)banner.hidden=true;
       return;
     }
     fetch('/api/ai/usage').then(function(r){return r.json()}).then(function(d){
-      if(d&&d.ok){
+      if(d&&d.ok&&currentProvider==='Fracs AI'){
         lastUsage=d;
+        var tokens=typeof d.tokensLeft==='number' && d.dailyIncluded>0;
+        var remaining=tokens?d.tokensLeft:d.complexityLeft;
+        var capacity=tokens?d.dailyIncluded:d.dailyComplexityLimit;
+        var fraction=d.unlimited?1:Math.max(0,Math.min(1,remaining/capacity));
+        battery.hidden=!Number.isFinite(fraction);
+        battery.style.setProperty('--charge',Math.round(fraction*10)*10+'%');
+        battery.title=d.unlimited?'Безлимит':'Остаток включённого лимита — '+Math.round(fraction*100)+'%';
         var buyBtn=$('aiBuyBtn');
         if(d.unlimited){
           q.textContent='Безлимит';
@@ -2804,6 +2817,7 @@
   }
   $('aiSend').addEventListener('click',sendFromInput);
   $('aiPrompt').addEventListener('input',autoResizePrompt);
+  $('aiPrompt').addEventListener('resize-prompt',autoResizePrompt);
   $('aiPrompt').addEventListener('keydown',function(e){
     if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendFromInput();}
   });
@@ -2888,6 +2902,8 @@
   /* снимок текущей переписки из DOM (готовые ответы бота + реплики пользователя) */
   function chatSnapshot(){
     var c=activeChat(),box=$('aiChat'); if(!c||!box)return;
+    c.layoutName=$('aiSiteName').value;
+    c.draft=$('aiPrompt').value;
     var msgs=[];
     [].forEach.call(box.children,function(el){
       if(!el.classList||!el.classList.contains('ai-msg'))return;
@@ -2920,6 +2936,9 @@
     });
   }
   function chatRender(c){
+    $('aiSiteName').value=c.layoutName||'';
+    $('aiPrompt').value=c.draft||'';
+    autoResizePrompt();
     var box=$('aiChat'),m=$('aiMascot'); if(!box)return;
     box.innerHTML='';
     if(!c||!c.msgs||!c.msgs.length){box.hidden=true;if(m)m.style.display='';return;}
@@ -2981,7 +3000,7 @@
     var cur=activeChat();
     if(cur&&!force){
       var hasMsgs=Boolean(document.querySelector('#aiChat .ai-msg'));
-      if(!hasMsgs){var inp0=$('aiPrompt');if(inp0)inp0.focus();return;}   // текущий чат и так пустой
+      if(!hasMsgs&&!$('aiPrompt').value&&!$('aiSiteName').value){var inp0=$('aiPrompt');if(inp0)inp0.focus();return;}   // текущий чат и так пустой
     }
     if(cur&&force&&!document.querySelector('#aiChat .ai-msg')){   // для карточки используем пустой чат, а не плодим новые
       chatEpoch++;resetActiveBuildUi();lastRetryAction=null;chatHistory=[];threadStart=0;
@@ -3029,20 +3048,12 @@
     if(!list.length){var e=document.createElement('div');e.className='ai-chats-empty';e.textContent='Чатов пока нет';panel.appendChild(e);return;}
     list.forEach(function(ch){
       var row=document.createElement('div');row.className='ai-chat-item'+(ch.id===activeChatId?' active':'');row.setAttribute('data-chat',ch.id);
-      var t=document.createElement('span');t.className='ai-chat-item-t';t.textContent=ch.title||'Новый чат';
+      var t=document.createElement('button');t.type='button';t.className='ai-chat-item-t';t.title=ch.title||'Новый чат';t.textContent=ch.title||'Новый чат';
       var d=document.createElement('span');d.className='ai-chat-item-d';d.textContent=chatFmtDate(ch.updated);
       var x=document.createElement('button');x.type='button';x.className='ai-chat-item-x';x.title='Удалить чат';x.setAttribute('data-del',ch.id);x.textContent='×';
       row.appendChild(t);row.appendChild(d);row.appendChild(x);panel.appendChild(row);
     });
   }
-  function chatsTogglePanel(open){
-    var panel=$('aiChatsPanel'),btn=$('aiChatsToggle'); if(!panel)return;
-    var want=(typeof open==='boolean')?open:panel.hidden;
-    panel.hidden=!want;
-    if(btn)btn.setAttribute('aria-expanded',want?'true':'false');
-    if(want)chatsRenderUi();
-  }
-
   (function initChats(){
     chatsLoad();
     var cur=activeChat();
@@ -3059,17 +3070,17 @@
       new MutationObserver(function(){chatSaveSoon();}).observe(box,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['class','hidden']});
     }
     window.addEventListener('beforeunload',function(){try{chatSnapshot();}catch(_){}});
-    var tg=$('aiChatsToggle'),nb=$('aiNewChat'),panel=$('aiChatsPanel');
-    if(tg)tg.addEventListener('click',function(e){e.stopPropagation();chatsTogglePanel();});
-    if(nb)nb.addEventListener('click',function(){chatsTogglePanel(false);chatCreate(false);});
+    var nb=$('aiNewChat'),panel=$('aiChatsPanel');
+
+    if(nb)nb.addEventListener('click',function(){chatCreate(false);});
     if(panel)panel.addEventListener('click',function(e){
       e.stopPropagation();
       var del=e.target.closest('[data-del]');
       if(del){chatDelete(del.getAttribute('data-del'));return;}
       var row=e.target.closest('[data-chat]');
-      if(row){chatsTogglePanel(false);chatSwitch(row.getAttribute('data-chat'),false);}
+      if(row){chatSwitch(row.getAttribute('data-chat'),false);}
     });
-    document.addEventListener('click',function(){chatsTogglePanel(false);});
+
   })();
   window.aiNewChat=function(){chatCreate(false);};
 
@@ -3424,4 +3435,5 @@
 <script src="/static/base.js"></script>
 <script src="/static/guide.js"></script>
 
+<script src="/static/agent-beam.js"></script>
 <script src="/static/fox-motion.js"></script>
