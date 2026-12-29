@@ -585,6 +585,7 @@
   #aiBuyModal .buy-go:disabled{opacity:.5;cursor:not-allowed}
 </style>
 <link rel="stylesheet" href="/static/agent.css">
+<link rel="stylesheet" href="/static/workspace.css">
 </head>
 <body>
 <div id="guide-welcome" class="guide-welcome" hidden role="dialog" aria-modal="true" aria-labelledby="guide-welcome-title">
@@ -786,6 +787,7 @@
     </div>
 
     <div class="work">
+      <header class="desk-cover" id="deskCover"><div><h1></h1><p></p></div><img alt=""></header>
       <!-- ПАРСИНГ work -->
       <div class="work-panel" data-panel="parse">
         <details class="log" id="logwrap" style="display:none">
@@ -829,24 +831,7 @@
               <a class="ai-cfg-link" href="/static/settings.html" data-i18n="agent_pick_btn">Настроить →</a>
             </header>
             <div class="ai-mascot" id="aiMascot">
-              <svg viewBox="0 0 220 150" aria-hidden="true">
-                <defs>
-                  <radialGradient id="fmg" cx="50%" cy="50%" r="50%">
-                    <stop offset="32%" stop-color="rgba(242,101,34,.5)"/>
-                    <stop offset="68%" stop-color="rgba(242,101,34,.16)"/>
-                    <stop offset="100%" stop-color="rgba(242,101,34,0)"/>
-                  </radialGradient>
-                  <radialGradient id="fmb" cx="36%" cy="26%" r="82%">
-                    <stop offset="0%" stop-color="#ff9c58"/>
-                    <stop offset="52%" stop-color="#f26522"/>
-                    <stop offset="100%" stop-color="#c4490f"/>
-                  </radialGradient>
-                </defs>
-                <circle cx="110" cy="75" r="72" fill="url(#fmg)"/>
-                <circle cx="110" cy="75" r="47" fill="url(#fmb)"/>
-                <g class="eye"><rect x="93" y="58" width="10" height="25" rx="5" fill="#fff"/></g>
-                <g class="eye"><rect x="117" y="58" width="10" height="25" rx="5" fill="#fff"/></g>
-              </svg>
+              <div class="wool" aria-hidden="true"><i class="eye"></i><i class="eye"></i></div>
               <div class="ai-greet" data-i18n="greet">Привет! Отличный день,<br>чтобы сделать сайт</div>
               <div class="ai-starters" id="aiStarters">
                 <button type="button" class="ai-starter" data-prompt="Собери одностраничный сайт для кофейни в Москве без контактов, в стиле editorial" data-i18n="st_coffee">Сайт для кофейни в Москве</button>
@@ -1066,6 +1051,7 @@
       $('genRubBtn').textContent=GEN.rubCode?GEN.rubLabel:t('no_rubric');}
     setStatus(lastStatus); loadHistory(); renderGrid();
     if(typeof window.refreshAiMeta==='function')window.refreshAiMeta();
+    document.documentElement.lang=LANG; window.dispatchEvent(new Event('fracs-language'));
     try{localStorage.setItem('lang',LANG);}catch(_){}
   }
   $('langbtns').addEventListener('click',function(e){var b=e.target.closest('button'); if(b)applyLang(b.getAttribute('data-lang'));});
@@ -1205,6 +1191,7 @@
       html+=renderCard(r); shown++;
     }
     grid.innerHTML=html;
+    grid.closest('.main').classList.toggle('has-results',records.length>0);
     if(records.length===0){empty.style.display='block';
       empty.innerHTML='<div class="big"><span class="ic-inline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/></svg></span></div>'+(lastStatus==='running'?t('collecting'):t('empty_start'));}
     else if(shown===0){empty.style.display='block';empty.innerHTML='<div class="big"></div>'+(favOnly?'В избранном пока пусто — жмите звёздочку на карточке бизнеса.':t('empty_notfound'));}
@@ -1702,7 +1689,36 @@
     window.applyFracsFeatures(st.ok&&!st.update_required?(st.features||[]):[]);
     if(st.ok&&!st.update_required&&window.applyFracsPlanName)window.applyFracsPlanName(st.name||'');
   }).catch(function(){});
+  const sections={
+    parse:['demo','Парсинг 2ГИС','Поиск компаний по ссылкам и направлениям','2GIS search','Find businesses by link or category'],
+    tg:['traffic','Telegram','Поиск сообщений и заявок по ключевым фразам','Telegram','Find requests by keyword'],
+    learn:['training','Обучение','Уроки и стратегии работы с клиентами','Training','Lessons and client outreach strategies'],
+    ai:[null,'AI-агент','','AI Agent',''],
+    base:['base','База','Сохранённые компании, контакты и открытки','Contacts','Saved companies, contacts and postcards']
+  };
+  function renderWorkspace(tab){
+    const cover=$('deskCover');
+    const english=document.documentElement.lang==='en';
+    document.querySelectorAll('.rail button[data-tab]').forEach(function(button){
+      let label=button.querySelector('.rail-label');
+      if(!label){
+        label=document.createElement('span');
+        label.className='rail-label';
+        button.appendChild(label);
+      }
+      label.textContent=sections[button.dataset.tab][english?3:1];
+    });
+    const section=sections[tab];
+    cover.hidden=!section[0];
+    if(!cover.hidden){
+      cover.querySelector('h1').textContent=section[english?3:1];
+      cover.querySelector('p').textContent=section[english?4:2];
+      cover.querySelector('img').src='/static/art/'+section[0]+'.webp';
+    }
+  }
+  window.addEventListener('fracs-language',()=>renderWorkspace(document.querySelector('.rail .on[data-tab]').dataset.tab));
   function setTab(tab, options){
+    renderWorkspace(tab);
     if(location.hash!=='#'+tab) history.replaceState(null,'','#'+tab);
     [].forEach.call(document.querySelectorAll('.side-panel'),function(p){p.hidden=p.getAttribute('data-panel')!==tab;});
     [].forEach.call(document.querySelectorAll('.work-panel'),function(p){p.hidden=p.getAttribute('data-panel')!==tab;});
