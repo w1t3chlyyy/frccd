@@ -87,3 +87,39 @@
 .ai-wrap .ai-kbd-hint,.ai-wrap .ai-chat-item-d { color:#aaaab1; opacity:1; }
 #aiSiteName::placeholder,#aiPrompt::placeholder { color:#99999f; opacity:1; }
 .ai-history .ai-chat-item-x { color:#aaa; }
+.ai-chat-col { position:relative; isolation:isolate; }
+#aiChat .ai-msg.user {
+  color:#1c0e06; background:#ff803f; border:0; padding:11px 17px;
+  border-radius:19px 19px 5px 19px; transform-origin:bottom right; font-weight:550;
+}
+.send-glow {
+  pointer-events:none; position:absolute; z-index:3;
+  inset:auto 0 0; height:min(38%,240px); overflow:hidden;
+  background:linear-gradient(var(--angle),#ff640089,transparent 48%),
+             linear-gradient(calc(-1 * var(--angle)),#ff772e66,transparent 57%),
+             radial-gradient(ellipse at 56% 115%,#ff5b0080,transparent 64%);
+  mask-image:linear-gradient(to top,black,transparent);
+  animation:agentSendGlow 780ms ease-out both;
+}
+@keyframes agentSendGlow {
+  0% {opacity:0; transform:scaleY(.35);transform-origin:bottom}
+  22% {opacity:.85;transform:scaleY(.8);transform-origin:bottom}
+  100% {opacity:0;transform:scaleY(1);transform-origin:bottom}
+}
+#aiChat .is-done .ai-turn-mark { background:#ff793c; box-shadow:none; border-radius:50%; }
+#aiChat .is-done .ai-turn-trace { color:#aaa; }
+#aiChat .ai-turn-actions { gap:8px; margin-top:14px; }
+#aiChat .ai-turn-actions:empty { display:none; }
+#aiChat .ai-msg-btn, #aiActions > :is(a,button) {
+  min-height:38px; padding:8px 14px; border:1px solid #ffffff20; border-radius:12px;
+  background:#202022; color:#eee; font:inherit; font-size:13px; font-weight:550;
+  text-decoration:none; box-shadow:none; transition:background-color .16s,transform .16s;
+}
+#aiChat .ai-msg-btn.primary { background:#f4f4f3; color:#141414; }
+#aiChat .ai-msg-btn.primary::after { content:'↗'; font-size:15px; }
+#aiChat .ai-msg-btn:hover, #aiActions > :is(a,button):hover { background:#353537; }
+#aiChat .ai-msg-btn.primary:hover { background:#ff914f; }
+#aiChat .ai-msg-btn[data-ai-act="edit"] { background:transparent; border-color:transparent; color:#bfbfc3; }
+#aiChat .ai-msg-btn[data-ai-act="edit"]:hover { color:white; background:#242424; }
+.ai-chat-col:has(.ai-turn-actions [data-ai-act="edit"]) #aiActions > :is(#aiOpenPreview,#aiEditLayout,#aiApprove) { display:none !important; }
+.ai-chat-col:has(.ai-turn-actions [data-ai-act="edit"]) #aiCompExtras:has(#aiChips[hidden]):has(#aiExport[style*="none"]):has(#aiCancelEdit[style*="none"]) { display:none; }

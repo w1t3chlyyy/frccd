@@ -3532,28 +3532,16 @@ def register(app, base_url: str = 'http://127.0.0.1:8666') -> None:
         for tag in ('[BUILD_EDIT]', '[BUILD_NEW]', '[BUILD]'):
             text = text.replace(tag, '')
         text = text.strip()
-        # Защита от ложного старта сборки, когда пользователь спросил «где/почему...» или модель попросила уточнить
-        low_msg = msg.lower()
-        low_reply = text.lower()
-        has_imperative = bool(re.search(r'\b(?:сделай|создай|сгенерируй|собери|измени|поменяй|переделай|почини|исправь|добавь|убери|удали)\b', low_msg))
-        pure_question = bool(re.match(r'^(?:почему|где|зачем|как\s+так|что\s+(?:за|такое|это))\b', low_msg) and not has_imperative)
-        reply_asks_clarification = bool('?' in text or re.search(r'скаж(?:и|ите),\s*что\s+поправить|уточн(?:и|ите)|напиш(?:и|ите),\s*что', low_reply))
-        if build and (reply_asks_clarification or (has_job and not editing and pure_question)):
+        # Only an explicit model action can start a job. Ordinary conversation
+        # and status checks never authorize a build, even with a stray tag.
+        prompt = re.sub(r'^Название:[^\n]*\n', '', msg, flags=re.I).strip().lower()
+        command = re.search(r'\b(?:сделай|создай|сгенерируй|собери|измени|поменяй|переделай|почини|исправь|добавь|убери|удали|build|create|edit)\b', prompt)
+        question = re.match(r'^(?:почему|где|зачем|как|что|когда|сколько|расскажи|объясни|why|where|how|what)\b', prompt)
+        smalltalk = re.fullmatch(r'(?:привет\w*|здравствуй\w*|добрый (?:день|вечер)|доброе утро|спасибо|готово?|собрал|hi|hello|thanks)[\W_]*', prompt)
+        clarification = '?' in text or re.search(r'\b(?:уточни|уточните|скажите, что поправить)\b', text.lower())
+        if smalltalk or clarification or (not command and (question or '?' in prompt)):
             build = False
-            build_edit = False
-            build_new = False
-        # Страховка: модель написала «запускаю/собираю», но забыла поставить маркер [BUILD_*] —
-        # раньше в этом случае чат вечно «собирал» без реальной сборки. Если в ответе нет вопроса,
-        # а он обещает сборку (или пользователь спрашивает «собрал?» без макета) — стартуем сами.
-        claims_build = bool(re.search(r'запуска|собира|сборк|приступ|делаю\s+сайт|готовлю', low_reply))
-        status_ping = bool(re.match(r'^\s*(?:ну\s+)?(?:собрал|готов[оа]?|где\s+(?:сайт|превью|макет))\b', low_msg))
-        if not build and '?' not in text and not has_job and (claims_build or status_ping):
-            build = True
-            build_new = True
-            build_edit = False
-        elif not build and '?' not in text and has_job and not pure_question and claims_build and (has_imperative or editing):
-            build = True
-            build_edit = True
+            build_edit = build_new = False
         is_edit_out = bool(build and (build_edit or (editing and not build_new)))
         return jsonify({
             'ok': True,

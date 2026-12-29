@@ -1861,6 +1861,17 @@
       msg.textContent=text;
     }
     c.appendChild(msg);
+    if(cls==='user' && !matchMedia('(prefers-reduced-motion: reduce)').matches){
+      msg.animate([{opacity:0,transform:'translateY(12px) scale(.96)'},{opacity:1,transform:'none'}],
+        {duration:240,easing:'cubic-bezier(.2,.8,.2,1)'});
+      var glow=document.createElement('div');
+      glow.className='send-glow';
+      glow.style.setProperty('--angle',Math.round(12+Math.random()*30)+'deg');
+      var panel=c.closest('.ai-chat-col');
+      panel.querySelector('.send-glow')?.remove();
+      panel.appendChild(glow);
+      glow.addEventListener('animationend',function(){glow.remove();},{once:true});
+    }
     scrollAiToBottom();
     return msg;
   }
@@ -2526,7 +2537,7 @@
         syncComposerExtras();
         if(!previewMsgShown){
           previewMsgShown=true;
-          var previewText='Превью готово — откройте макет кнопкой ниже и проверьте вёрстку. Если всё устраивает, нажмите «Одобрить и собрать» для создания открытки с QR, видеообзора и архива.';
+          var previewText='Проверьте макет. После одобрения подготовлю архив сайта, QR-открытку и видеообзор.';
           var previewActions=[
             {type:'link',label:'Открыть превью',href:previewTarget,primary:true},
             {type:'btn',act:'approve',label:'Одобрить и собрать',cls:'approve'},
@@ -2774,27 +2785,10 @@
             handleAiQuotaError(d.error||'',d.reset_at||0,d.error_code||'');
             return;
           }
-          /* модель недоступна → фолбэк: по ключевым словам решаем, строить или ответить */
-          var blockedByAuth=(needKey&&!key)||(info.pro_only&&!info.allowed);
-          var looksLikePureQ=/^\s*(?:почему|где|зачем|что\s+(?:за|такое|это)|как\s+так)\b/i.test(v)&&!/\b(?:сделай|создай|сгенерируй|собери|измени|поменяй|переделай|почини|добавь|убери|удали)\b/i.test(v);
-          if(!blockedByAuth&&!looksLikePureQ&&/сделай|создай|сгенерируй|собери|измени|правк|сайт|лендинг|макет|карточк/i.test(v)){
-            var fbEdit=Boolean(isEditingNow&&currentJob&&!/сайт\s+(для|под)\s+|лендинг\s+(для|под)\s+|новый сайт/i.test(v));
-            var fbPrompt=fbEdit?v:(currentJob||forceNew?v:buildPromptFromThread(v));
-            startAgent(fbPrompt,true,null,fbEdit);
-            return;
-          }
           failActiveBotTurn('Модель сейчас не отвечает ('+((d&&d.error)||'ошибка')+'). Опишите задачу текстом — например: «Сделай сайт для кофейни в Москве» — и я соберу демо.',true);
         })
         .catch(function(e){
           if(ep1!==chatEpoch)return;
-          var blockedByAuth=(needKey&&!key)||(info.pro_only&&!info.allowed);
-          var looksLikePureQ=/^\s*(?:почему|где|зачем|что\s+(?:за|такое|это)|как\s+так)\b/i.test(v)&&!/\b(?:сделай|создай|сгенерируй|собери|измени|поменяй|переделай|почини|добавь|убери|удали)\b/i.test(v);
-          if(!blockedByAuth&&!looksLikePureQ&&/сделай|создай|сгенерируй|собери|измени|правк|сайт|лендинг|макет|карточк/i.test(v)){
-            var fbEdit=Boolean(isEditingNow&&currentJob&&!/сайт\s+(для|под)\s+|лендинг\s+(для|под)\s+|новый сайт/i.test(v));
-            var fbPrompt=fbEdit?v:(currentJob||forceNew?v:buildPromptFromThread(v));
-            startAgent(fbPrompt,true,null,fbEdit);
-            return;
-          }
           failActiveBotTurn('Нет связи с бэкендом: '+e,true);
         });
     });
@@ -2809,6 +2803,15 @@
   function sendFromInput(){
     var inp=$('aiPrompt'); var p=inp&&inp.value.trim()||'';
     var sn=$('aiSiteName'); var siteName=sn&&sn.value.trim()||'';
+    if(!p)return;
+    if(/^(?:привет(?:ик|ствую)?|здравствуй(?:те)?|добрый (?:день|вечер)|доброе утро|хай|hi|hello|hey)(?:[\s,]+(?:fracs|бот|агент|фракс))?[\s!.,?👋🙂😊]*$/iu.test(p)){
+      inp.value='';
+      autoResizePrompt();
+      addMsg('user',p);
+      addMsg('bot',currentJob?'Привет! Что хотите обсудить в текущем макете?':'Привет! Чем могу помочь?');
+      chatSaveSoon();
+      return;
+    }
     if(siteName){ p='Название: '+siteName+'\n'+p; }
     if(!p)return;
     inp.value='';
