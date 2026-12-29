@@ -2120,7 +2120,7 @@
     }
     var txt=fmtCountdown(quotaResetAt-Date.now());
     if(timerEl)timerEl.textContent=txt;
-    if(q&&currentProvider==='Fracs AI'&&lastUsage&&!(lastUsage.balance>0)&&lastUsage.complexityLeft<=0){
+    if(q&&currentProvider==='Fracs AI'&&lastUsage&&!(lastUsage.balance>0)&&(lastUsage.tokensLeft===0||lastUsage.complexityLeft===0)){
       q.textContent='Лимит исчерпан · '+txt;
     }
   }
@@ -2312,7 +2312,7 @@
         lastUsage=d;
         var tokens=typeof d.tokensLeft==='number' && d.dailyIncluded>0;
         var remaining=tokens?d.tokensLeft:d.complexityLeft;
-        var capacity=tokens?d.dailyIncluded:d.dailyComplexityLimit;
+        var capacity=tokens?d.dailyIncluded+(Number(d.balance)||0):d.dailyComplexityLimit;
         var fraction=d.unlimited?1:Math.max(0,Math.min(1,remaining/capacity));
         battery.hidden=!Number.isFinite(fraction);
         battery.style.setProperty('--charge',Math.round(fraction*10)*10+'%');
@@ -2327,22 +2327,23 @@
           if(buyBtn&&currentProvider==='Fracs AI')buyBtn.style.display='';
           var skew=typeof d.now==='number'?(Date.now()-d.now):0;
           var rst=d.tokensResetAt?(d.tokensResetAt+skew):(d.complexityResetAt?(d.complexityResetAt+skew):0);
-          if(d.balance>0){
+          if(d.tokensLeft===0){
+            q.textContent='Лимит исчерпан';
+            startQuotaCountdown(rst,'Лимит Fracs AI исчерпан');
+          }else if(d.balance>0){
             var tokTxt=(typeof d.tokensLeft==='number'&&typeof d.dailyIncluded==='number')?(' · Токены: '+d.tokensLeft.toLocaleString('ru-RU')+' / '+d.dailyIncluded.toLocaleString('ru-RU')):'';
             q.textContent='Баланс: '+d.balance.toLocaleString('ru-RU')+' ток.'+tokTxt;
             if(banner)banner.hidden=true;
             quotaResetAt=0;
-          }else if(typeof d.tokensLeft==='number'&&d.tokensLeft<=0){
-            startQuotaCountdown(rst,'Лимит Fracs AI исчерпан (100 000 токенов / 6 часов)');
           }else if(typeof d.tokensLeft==='number'&&typeof d.dailyIncluded==='number'){
             q.textContent='Токены: '+d.tokensLeft.toLocaleString('ru-RU')+' / '+d.dailyIncluded.toLocaleString('ru-RU')+' (6 ч)';
-            if(banner&&!quotaResetAt)banner.hidden=true;
+            quotaResetAt=0;if(banner)banner.hidden=true;
           }else if(typeof d.complexityLeft==='number'&&typeof d.dailyComplexityLimit==='number'){
             if(d.complexityLeft<=0){
               startQuotaCountdown(rst,'Дневной лимит Fracs AI исчерпан');
             }else{
               q.textContent='Сложность: '+d.complexityLeft+' / '+d.dailyComplexityLimit+' ед.';
-              if(banner&&!quotaResetAt)banner.hidden=true;
+              quotaResetAt=0;if(banner)banner.hidden=true;
             }
           }
         }
