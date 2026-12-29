@@ -94,17 +94,17 @@
 }
 .send-glow {
   pointer-events:none; position:absolute; z-index:3;
-  inset:auto 0 0; height:min(38%,240px); overflow:hidden;
-  background:linear-gradient(var(--angle),#ff640089,transparent 48%),
-             linear-gradient(calc(-1 * var(--angle)),#ff772e66,transparent 57%),
-             radial-gradient(ellipse at 56% 115%,#ff5b0080,transparent 64%);
-  mask-image:linear-gradient(to top,black,transparent);
-  animation:agentSendGlow 780ms ease-out both;
+  inset:0 0 auto; height:min(38%,240px); overflow:hidden;
+  background:linear-gradient(calc(180deg - var(--angle)),#ff640089,transparent 48%),
+             linear-gradient(calc(180deg + var(--angle)),#ff772e66,transparent 57%),
+             radial-gradient(ellipse at 56% -15%,#ff5b0080,transparent 64%);
+  mask-image:linear-gradient(to bottom,black,transparent);
+  animation:agentSendGlow 2s ease-out both;
 }
 @keyframes agentSendGlow {
-  0% {opacity:0; transform:scaleY(.35);transform-origin:bottom}
-  22% {opacity:.85;transform:scaleY(.8);transform-origin:bottom}
-  100% {opacity:0;transform:scaleY(1);transform-origin:bottom}
+  0% {opacity:0; transform:scaleY(.35);transform-origin:top}
+  12% {opacity:.85;transform:scaleY(.8);transform-origin:top}
+  100% {opacity:0;transform:scaleY(1);transform-origin:top}
 }
 #aiChat .is-done .ai-turn-mark { background:#ff793c; box-shadow:none; border-radius:50%; }
 #aiChat .is-done .ai-turn-trace { color:#aaa; }
