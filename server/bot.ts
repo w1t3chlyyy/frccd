@@ -1,3 +1,4 @@
+import { recapMenu } from './recap.ts';
 import {sb as trafficDb,useSupabase as trafficDbEnabled} from './db.ts';
 import crypto from 'node:crypto';
 import type { Request, Response } from 'express';
@@ -441,12 +442,7 @@ async function finalizeStart(chatId: number, user: User, intent: 'ref' | 'login'
   await sendBotText(
     chatId, 'ref_ok', {name: user.firstName || ''},
     {
-      reply_markup: {
-        inline_keyboard: [
-          [{ text: 'Открыть личный кабинет', url: `${base}/app?token=${token}` }],
-          ...docsMarkup(false).inline_keyboard,
-        ],
-      },
+      reply_markup: recapMenu(base, Date.now(), base + '/app?token=' + token),
     },
   );
 }
@@ -457,9 +453,10 @@ export const publicUrl = () =>
   /^https:\/\/(?!localhost\b|127\.0\.0\.1\b)/i.test(config.appUrl) ? config.appUrl : 'https://fracs.pro';
 
 function docsMarkup(includeCabinet = true) {
+  if (includeCabinet) return recapMenu(publicUrl());
   const base = publicUrl();
   const rows = [
-    ...(includeCabinet ? [[{ text: 'Личный кабинет', url: `${base}/app` }]] : []),
+
     [{ text: 'Политика конфиденциальности', url: `${base}/privacy` }],
     [{ text: 'Пользовательское соглашение', url: `${base}/terms` }],
     [{ text: 'Публичная оферта', url: `${base}/offer` }],

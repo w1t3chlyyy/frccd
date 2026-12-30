@@ -1,3 +1,4 @@
+import { recap } from './recap.ts';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { attachUser } from './auth.ts';
 import { webhookHandler, ensureWebhook } from './bot.ts';
@@ -70,6 +71,7 @@ export function buildApp() {
     next();
   });
   app.use('/api', csrfGuard);
+  app.get('/api/year', limit('year', 40, 60000), recap);
   app.use('/api/cities', limit('cities', 60, 60_000));
   app.use('/api/config', limit('config', 60, 60_000));
   // Админ-панель Telegram Mini App (/admin.html): валидация по initData в самом роутере.

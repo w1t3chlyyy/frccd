@@ -18,11 +18,11 @@ var __commonJS = (cb, mod) => function __require2() {
     throw mod = 0, e;
   }
 };
-var __copyProps = (to, from, except, desc) => {
-  if (from && typeof from === "object" || typeof from === "function") {
-    for (let key5 of __getOwnPropNames(from))
+var __copyProps = (to, from2, except, desc) => {
+  if (from2 && typeof from2 === "object" || typeof from2 === "function") {
+    for (let key5 of __getOwnPropNames(from2))
       if (!__hasOwnProp.call(to, key5) && key5 !== except)
-        __defProp(to, key5, { get: () => from[key5], enumerable: !(desc = __getOwnPropDesc(from, key5)) || desc.enumerable });
+        __defProp(to, key5, { get: () => from2[key5], enumerable: !(desc = __getOwnPropDesc(from2, key5)) || desc.enumerable });
   }
   return to;
 };
@@ -1264,15 +1264,15 @@ var require_yauzl = __commonJS({
     RandomAccessReader.prototype.createReadStream = function(options2) {
       if (options2 == null) options2 = {};
       var start = options2.start;
-      var end = options2.end;
-      if (start === end) {
+      var end2 = options2.end;
+      if (start === end2) {
         var emptyStream = new PassThrough();
         setImmediate(function() {
           emptyStream.end();
         });
         return emptyStream;
       }
-      var stream = this._readStreamForRange(start, end);
+      var stream = this._readStreamForRange(start, end2);
       var destroyed = false;
       var refUnrefFilter = new RefUnrefFilter(this);
       stream.on("error", function(err) {
@@ -1285,7 +1285,7 @@ var require_yauzl = __commonJS({
         refUnrefFilter.unref();
         stream.destroy();
       });
-      var byteCounter = new AssertByteCountStream(end - start);
+      var byteCounter = new AssertByteCountStream(end2 - start);
       refUnrefFilter.on("error", function(err) {
         setImmediate(function() {
           if (!destroyed) byteCounter.emit("error", err);
@@ -1298,7 +1298,7 @@ var require_yauzl = __commonJS({
       });
       return stream.pipe(refUnrefFilter).pipe(byteCounter);
     };
-    RandomAccessReader.prototype._readStreamForRange = function(start, end) {
+    RandomAccessReader.prototype._readStreamForRange = function(start, end2) {
       throw new Error("not implemented");
     };
     RandomAccessReader.prototype.read = function(buffer, offset, length, position, callback) {
@@ -1377,13 +1377,6 @@ var require_yauzl = __commonJS({
     }
   }
 });
-
-// server/app.ts
-import express from "express";
-
-// server/auth.ts
-import crypto8 from "node:crypto";
-import { Router as Router2 } from "express";
 
 // server/config.ts
 import crypto from "node:crypto";
@@ -1581,8 +1574,45 @@ function canAccessNewFeatures(user) {
   return Boolean(user && config.adminTgId > 0 && user.tgId === config.adminTgId);
 }
 
+// server/webapp.ts
+import crypto2 from "node:crypto";
+function verifyInitData(initData) {
+  if (!config.botToken || typeof initData !== "string" || !initData.trim()) {
+    return { ok: false, error: "no_init_data" };
+  }
+  const params = new URLSearchParams(initData);
+  const hash = params.get("hash");
+  const authDate = Number(params.get("auth_date") || 0);
+  if (!hash || hash.length !== 64 || !authDate) {
+    return { ok: false, error: "bad_init_data" };
+  }
+  if (Date.now() / 1e3 - authDate > 3600) {
+    return { ok: false, error: "expired" };
+  }
+  params.delete("hash");
+  const dataCheckString = [...params.entries()].sort(([a2], [b2]) => a2 < b2 ? -1 : a2 > b2 ? 1 : 0).map(([k, v]) => `${k}=${v}`).join("\n");
+  const secret2 = crypto2.createHmac("sha256", "WebAppData").update(config.botToken).digest();
+  const calc = crypto2.createHmac("sha256", secret2).update(dataCheckString).digest("hex");
+  const a = Buffer.from(calc);
+  const b = Buffer.from(hash);
+  if (a.length !== b.length || !crypto2.timingSafeEqual(a, b)) {
+    return { ok: false, error: "bad_hash" };
+  }
+  const userRaw = params.get("user");
+  let user;
+  try {
+    user = userRaw ? JSON.parse(userRaw) : void 0;
+  } catch {
+  }
+  return { ok: true, user };
+}
+function isAdminInitData(initData) {
+  const v = verifyInitData(initData);
+  return !!v.ok && !!v.user && v.user.id === config.adminTgId;
+}
+
 // server/db.ts
-import crypto3 from "node:crypto";
+import crypto4 from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { createClient } from "@supabase/supabase-js";
@@ -1608,25 +1638,25 @@ function parseCooldownMessage(planId) {
 }
 
 // server/promoSecurity.ts
-import crypto2 from "node:crypto";
+import crypto3 from "node:crypto";
 var ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 var NONCE_LEN = 10;
 var TAG_LEN = 10;
 var ROULETTE_PREFIX = "FRACS-";
 var rouletteNote = (userId) => `roulette:${userId}`;
 var isRouletteNote = (note) => String(note || "").startsWith("roulette:");
-var key = () => crypto2.createHmac("sha256", config.sessionSecret).update("promo-signing:v1").digest();
+var key = () => crypto3.createHmac("sha256", config.sessionSecret).update("promo-signing:v1").digest();
 function toAlphabet(buf, len) {
   let out = "";
   for (let i = 0; i < len; i++) out += ALPHABET[buf[i] % ALPHABET.length];
   return out;
 }
 function tagFor(nonce, userId, percent, validUntil) {
-  const mac2 = crypto2.createHmac("sha256", key()).update(`${nonce}|${userId}|${percent}|${validUntil}`).digest();
+  const mac2 = crypto3.createHmac("sha256", key()).update(`${nonce}|${userId}|${percent}|${validUntil}`).digest();
   return toAlphabet(mac2, TAG_LEN);
 }
 function issueRouletteCode(userId, percent, validUntil) {
-  const nonce = toAlphabet(crypto2.randomBytes(NONCE_LEN), NONCE_LEN);
+  const nonce = toAlphabet(crypto3.randomBytes(NONCE_LEN), NONCE_LEN);
   return `${ROULETTE_PREFIX}${nonce}-${tagFor(nonce, userId, percent, validUntil)}`;
 }
 function verifyRouletteCode(promo, userId) {
@@ -1635,7 +1665,7 @@ function verifyRouletteCode(promo, userId) {
   if (!m) return false;
   const expected = Buffer.from(tagFor(m[1], userId, promo.discountPercent, promo.validUntil));
   const given = Buffer.from(m[2]);
-  return expected.length === given.length && crypto2.timingSafeEqual(expected, given);
+  return expected.length === given.length && crypto3.timingSafeEqual(expected, given);
 }
 
 // server/db.ts
@@ -1679,7 +1709,7 @@ function check(r, what) {
 }
 var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 var ago = (ms) => new Date(Date.now() - ms).toISOString();
-var newId = () => crypto3.randomUUID();
+var newId = () => crypto4.randomUUID();
 var ADMIN_UNTIL = "2099-12-31T00:00:00.000Z";
 var isAdminTg = (tgId) => config.adminTgId > 0 && tgId === config.adminTgId;
 function withAdmin(u) {
@@ -1707,29 +1737,29 @@ async function getUser(id) {
   const mu = memUsers.get(id);
   return mu ? withAdmin(processMemRewards({ ...mu })) : null;
 }
-async function upsertTgUser(from) {
+async function upsertTgUser(from2) {
   if (useSupabase) {
-    const existing = check(await sb().from("users").select("first_name").eq("tg_id", from.id).maybeSingle(), "upsertTgUser.find");
+    const existing = check(await sb().from("users").select("first_name").eq("tg_id", from2.id).maybeSingle(), "upsertTgUser.find");
     const r = await sb().from("users").upsert(
-      { tg_id: from.id, username: from.username ?? null, first_name: from.first_name || existing?.first_name || "\u041F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044C" },
+      { tg_id: from2.id, username: from2.username ?? null, first_name: from2.first_name || existing?.first_name || "\u041F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044C" },
       { onConflict: "tg_id" }
     ).select("*").single();
     return userOf(check(r, "upsertTgUser"));
   }
-  const existingId = memTgUsers.get(from.id);
+  const existingId = memTgUsers.get(from2.id);
   if (existingId && memUsers.has(existingId)) {
     const u = memUsers.get(existingId);
-    if (from.username !== void 0) u.username = from.username ?? null;
-    if (from.first_name) u.firstName = from.first_name;
+    if (from2.username !== void 0) u.username = from2.username ?? null;
+    if (from2.first_name) u.firstName = from2.first_name;
     return withAdmin({ ...u });
   }
   const id = newId();
   const newUser = {
     id,
-    tgId: from.id,
+    tgId: from2.id,
     email: null,
-    username: from.username ?? null,
-    firstName: from.first_name || "\u041F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044C",
+    username: from2.username ?? null,
+    firstName: from2.first_name || "\u041F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044C",
     createdAt: (/* @__PURE__ */ new Date()).toISOString(),
     subscriptionUntil: null,
     planId: null,
@@ -1737,7 +1767,7 @@ async function upsertTgUser(from) {
     isPremium: false
   };
   memUsers.set(id, newUser);
-  memTgUsers.set(from.id, id);
+  memTgUsers.set(from2.id, id);
   return withAdmin({ ...newUser });
 }
 async function upsertEmailUser(email) {
@@ -2312,7 +2342,7 @@ async function demoCreate(userId, html2, slug) {
     memDemos.set(want, { userId, html: html2, at: Date.now() });
     return want;
   }
-  const id = crypto3.randomBytes(9).toString("base64url");
+  const id = crypto4.randomBytes(9).toString("base64url");
   if (useSupabase) {
     const r = await sb().from("demos").insert({ id, user_id: userId, size: html2.length, html: html2 });
     if (r.error) throw new Error(`[db] demoCreate: ${r.error.message}`);
@@ -3039,7 +3069,7 @@ async function listTasksForUser(userId) {
 }
 async function saveTaskSubmission(userId, taskId, caption, bytes, mime) {
   const ext = mime === "image/png" ? "png" : mime === "image/jpeg" ? "jpg" : "webp";
-  const path2 = `${userId}/${crypto3.randomUUID()}.${ext}`;
+  const path2 = `${userId}/${crypto4.randomUUID()}.${ext}`;
   const storage = sb().storage.from("fracs-task-screenshots");
   const uploaded = await storage.upload(path2, bytes, { contentType: mime, upsert: false });
   if (uploaded.error) throw new Error(`[db] screenshot upload: ${uploaded.error.message}`);
@@ -3174,7 +3204,7 @@ async function listPotokAccess(userIds) {
 var memPublicationCredits = /* @__PURE__ */ new Map();
 var memPublicationGrants = /* @__PURE__ */ new Map();
 function deterministicUuid(seed) {
-  const hex = crypto3.createHash("sha256").update(seed).digest("hex");
+  const hex = crypto4.createHash("sha256").update(seed).digest("hex");
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 async function listPublicationCredits(userIds) {
@@ -3276,11 +3306,60 @@ async function listMarketBalances(userIds) {
   return out;
 }
 
+// server/recap.ts
+var from = "2026-01-01T00:00:00+03:00";
+var end = Date.parse("2027-01-01T00:00:00+03:00");
+var recapOpen = (now = Date.now()) => now >= Date.parse(from) && now < end;
+function recapMenu(base, now = Date.now(), cabinet = base + "/app") {
+  return { inline_keyboard: [
+    [{ text: "\u041B\u0438\u0447\u043D\u044B\u0439 \u043A\u0430\u0431\u0438\u043D\u0435\u0442", url: cabinet }, { text: "\u041E\u0444\u0435\u0440\u0442\u0430", url: base + "/offer" }],
+    [{ text: "\u041A\u043E\u043D\u0444\u0438\u0434\u0435\u043D\u0446\u0438\u0430\u043B\u044C\u043D\u043E\u0441\u0442\u044C", url: base + "/privacy" }, { text: "\u0421\u043E\u0433\u043B\u0430\u0448\u0435\u043D\u0438\u0435", url: base + "/terms" }],
+    ...recapOpen(now) ? [[{ text: "\u0418\u0442\u043E\u0433\u0438 \u0433\u043E\u0434\u0430", style: "danger", web_app: { url: base + "/year.html" } }]] : []
+  ] };
+}
+async function recap(req, res) {
+  res.set("Cache-Control", "private, no-store");
+  if (!recapOpen()) return res.sendStatus(410);
+  const auth = verifyInitData(req.get("x-tg-initdata") || "");
+  const id = auth.user?.id;
+  if (!auth.ok || !id || !Number.isSafeInteger(id) || id < 1) return res.sendStatus(401);
+  try {
+    const owner = id === config.adminTgId;
+    let values;
+    if (owner) values = [39e3, 121, 10, 278600];
+    else {
+      const db = sb();
+      const { data, error } = await db.from("users").select("id").eq("tg_id", id).maybeSingle();
+      if (error) throw error;
+      const count = async (table, postcard = false) => {
+        if (!data) return 0;
+        let query = db.from(table).select("*", { count: "exact", head: true }).eq("user_id", data.id).gte("created_at", from).lt("created_at", new Date(end).toISOString());
+        if (postcard) query = query.eq("postcard_built", true);
+        const result = await query;
+        if (result.error || result.count === null) throw new Error("count");
+        return result.count;
+      };
+      values = await Promise.all([count("cards"), count("demos"), count("cards", true), count("published_sites")]);
+    }
+    if (!recapOpen()) return res.sendStatus(410);
+    return res.json({ owner, values, remaining: end - Date.now() });
+  } catch {
+    return res.sendStatus(503);
+  }
+}
+
+// server/app.ts
+import express from "express";
+
+// server/auth.ts
+import crypto8 from "node:crypto";
+import { Router as Router2 } from "express";
+
 // server/bot.ts
 import crypto7 from "node:crypto";
 
 // server/wallet.ts
-import crypto4 from "node:crypto";
+import crypto5 from "node:crypto";
 var REFERRAL_PERCENT = 15;
 var WALLET_TOPUP_MIN_RUB = 100;
 var WALLET_TOPUP_MAX_RUB = 1e6;
@@ -3309,7 +3388,7 @@ var unifiedApiResKey = (reservationId) => `market-uni-res:${reservationId}`;
 var REQ_LIST_KEY = "requisites_requests";
 var MAX_REQUISITES_REQUESTS = 200;
 var todayUtc = () => (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
-var makeRefCode = () => crypto4.randomBytes(6).toString("base64url");
+var makeRefCode = () => crypto5.randomBytes(6).toString("base64url");
 var locks = /* @__PURE__ */ new Map();
 async function withWalletLock(key5, fn) {
   const prev = locks.get(key5) ?? Promise.resolve();
@@ -3397,7 +3476,7 @@ async function creditWallet(userId, amountKopecks, kind, title, idempotencyKey, 
     }
     const w = await getWallet(userId);
     const tx = {
-      id: crypto4.randomUUID(),
+      id: crypto5.randomUUID(),
       amountKopecks: amt,
       kind,
       title: title.slice(0, 140),
@@ -3452,7 +3531,7 @@ async function debitWallet(userId, amountKopecks, kind, title, idempotencyKey, r
       }
     }
     const tx = {
-      id: crypto4.randomUUID(),
+      id: crypto5.randomUUID(),
       amountKopecks: -amt,
       kind,
       title: title.slice(0, 140),
@@ -3519,7 +3598,7 @@ async function createRequisitesRequest(input) {
   return withLock("req-list", async () => {
     const list = await settingsGet(REQ_LIST_KEY) ?? [];
     const entry = {
-      id: crypto4.randomUUID(),
+      id: crypto5.randomUUID(),
       userId: input.userId,
       kind: input.kind,
       itemId: input.itemId,
@@ -3582,7 +3661,7 @@ async function creditLocalMarketAccount(userId, amountKopecks) {
   return withLock(`lm:${userId}`, async () => {
     const cur = await getLocalMarketAccount(userId);
     const entry = {
-      id: crypto4.randomUUID(),
+      id: crypto5.randomUUID(),
       amountKopecks: Math.round(amountKopecks),
       kind: "topup",
       createdAt: (/* @__PURE__ */ new Date()).toISOString()
@@ -4054,11 +4133,11 @@ async function giftInfo() {
 }
 
 // server/util.ts
-import crypto5 from "node:crypto";
+import crypto6 from "node:crypto";
 function norm(s) {
   return s.toLowerCase().replace(/ё/g, "\u0435").replace(/[-–—_.,]/g, " ").replace(/\s+/g, " ").trim();
 }
-var randomToken = (bytes = 24) => crypto5.randomBytes(bytes).toString("base64url");
+var randomToken = (bytes = 24) => crypto6.randomBytes(bytes).toString("base64url");
 function cleanText(v, max) {
   if (typeof v !== "string") return "";
   return v.replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
@@ -4066,7 +4145,7 @@ function cleanText(v, max) {
 function safeEqual(a, b) {
   const ab = Buffer.from(a);
   const bb = Buffer.from(b);
-  return ab.length === bb.length && crypto5.timingSafeEqual(ab, bb);
+  return ab.length === bb.length && crypto6.timingSafeEqual(ab, bb);
 }
 var sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -4337,43 +4416,6 @@ import { randomUUID as randomUUID2 } from "node:crypto";
 
 // server/adminRoutes.ts
 import { Router } from "express";
-
-// server/webapp.ts
-import crypto6 from "node:crypto";
-function verifyInitData(initData) {
-  if (!config.botToken || typeof initData !== "string" || !initData.trim()) {
-    return { ok: false, error: "no_init_data" };
-  }
-  const params = new URLSearchParams(initData);
-  const hash = params.get("hash");
-  const authDate = Number(params.get("auth_date") || 0);
-  if (!hash || hash.length !== 64 || !authDate) {
-    return { ok: false, error: "bad_init_data" };
-  }
-  if (Date.now() / 1e3 - authDate > 3600) {
-    return { ok: false, error: "expired" };
-  }
-  params.delete("hash");
-  const dataCheckString = [...params.entries()].sort(([a2], [b2]) => a2 < b2 ? -1 : a2 > b2 ? 1 : 0).map(([k, v]) => `${k}=${v}`).join("\n");
-  const secret2 = crypto6.createHmac("sha256", "WebAppData").update(config.botToken).digest();
-  const calc = crypto6.createHmac("sha256", secret2).update(dataCheckString).digest("hex");
-  const a = Buffer.from(calc);
-  const b = Buffer.from(hash);
-  if (a.length !== b.length || !crypto6.timingSafeEqual(a, b)) {
-    return { ok: false, error: "bad_hash" };
-  }
-  const userRaw = params.get("user");
-  let user;
-  try {
-    user = userRaw ? JSON.parse(userRaw) : void 0;
-  } catch {
-  }
-  return { ok: true, user };
-}
-function isAdminInitData(initData) {
-  const v = verifyInitData(initData);
-  return !!v.ok && !!v.user && v.user.id === config.adminTgId;
-}
 
 // server/botTexts.ts
 var BOT_TEXTS = {
@@ -6236,20 +6278,15 @@ async function finalizeStart(chatId, user, intent, param) {
     "ref_ok",
     { name: user.firstName || "" },
     {
-      reply_markup: {
-        inline_keyboard: [
-          [{ text: "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u043B\u0438\u0447\u043D\u044B\u0439 \u043A\u0430\u0431\u0438\u043D\u0435\u0442", url: `${base}/app?token=${token}` }],
-          ...docsMarkup(false).inline_keyboard
-        ]
-      }
+      reply_markup: recapMenu(base, Date.now(), base + "/app?token=" + token)
     }
   );
 }
 var publicUrl = () => /^https:\/\/(?!localhost\b|127\.0\.0\.1\b)/i.test(config.appUrl) ? config.appUrl : "https://fracs.pro";
 function docsMarkup(includeCabinet = true) {
+  if (includeCabinet) return recapMenu(publicUrl());
   const base = publicUrl();
   const rows = [
-    ...includeCabinet ? [[{ text: "\u041B\u0438\u0447\u043D\u044B\u0439 \u043A\u0430\u0431\u0438\u043D\u0435\u0442", url: `${base}/app` }]] : [],
     [{ text: "\u041F\u043E\u043B\u0438\u0442\u0438\u043A\u0430 \u043A\u043E\u043D\u0444\u0438\u0434\u0435\u043D\u0446\u0438\u0430\u043B\u044C\u043D\u043E\u0441\u0442\u0438", url: `${base}/privacy` }],
     [{ text: "\u041F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044C\u0441\u043A\u043E\u0435 \u0441\u043E\u0433\u043B\u0430\u0448\u0435\u043D\u0438\u0435", url: `${base}/terms` }],
     [{ text: "\u041F\u0443\u0431\u043B\u0438\u0447\u043D\u0430\u044F \u043E\u0444\u0435\u0440\u0442\u0430", url: `${base}/offer` }]
@@ -11746,16 +11783,16 @@ function createClamdScanner(options2) {
         socket.setTimeout(12e3, abort);
         socket.once("secureConnect", () => {
           if (signal.aborted) return abort();
-          const size = Buffer.alloc(4), end = Buffer.alloc(4);
+          const size = Buffer.alloc(4), end2 = Buffer.alloc(4);
           size.writeUInt32BE(content.length);
-          socket.write(Buffer.concat([Buffer.from("zINSTREAM\0"), size, content, end]));
+          socket.write(Buffer.concat([Buffer.from("zINSTREAM\0"), size, content, end2]));
         });
         socket.on("data", (chunk) => {
           response = Buffer.concat([response, chunk]);
           if (response.length > 4096) return finish(new Error("invalid scanner response"));
-          const end = response.indexOf(0);
-          if (end < 0) return;
-          const result = response.subarray(0, end).toString("utf8");
+          const end2 = response.indexOf(0);
+          if (end2 < 0) return;
+          const result = response.subarray(0, end2).toString("utf8");
           if (result === "stream: OK") finish();
           else finish(new Error("file rejected or scanner unavailable"));
         });
@@ -13254,6 +13291,7 @@ function buildApp() {
     next();
   });
   app.use("/api", csrfGuard);
+  app.get("/api/year", limit("year", 40, 6e4), recap);
   app.use("/api/cities", limit("cities", 60, 6e4));
   app.use("/api/config", limit("config", 60, 6e4));
   app.use("/api/admin", adminRouter);
