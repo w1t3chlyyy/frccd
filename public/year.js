@@ -4,7 +4,27 @@ tg?.expand()
 tg?.setHeaderColor?.('#080808')
 const closeYear=()=>tg?.initData?tg.close():location.replace('/app')
 $('header button').onclick=closeYear
+let counterFrame
+function countUp(el,total,suffix){
+ cancelAnimationFrame(counterFrame)
+ const number=new Intl.NumberFormat('ru-RU')
+ const paint=n=>{el.textContent=number.format(n)+suffix}
+ el.setAttribute('aria-label',number.format(total)+suffix)
+ el.style.fontVariantNumeric='tabular-nums'
+ if(!total||matchMedia('(prefers-reduced-motion: reduce)').matches)return paint(total)
+ paint(0)
+ const duration=Math.min(1050,420+125*Math.log10(total))
+ let start
+ function step(now){
+  start??=now
+  const t=Math.min(1,(now-start)/duration)
+  paint(t===1?total:Math.floor(total*t*(2-t)))
+  if(t<1)counterFrame=requestAnimationFrame(step)
+ }
+ counterFrame=requestAnimationFrame(step)
+}
 function notice(text,retry=false){
+ cancelAnimationFrame(counterFrame)
  $('nav').replaceChildren()
  $('section').textContent=text
  $('footer').innerHTML='<button></button>'
@@ -46,7 +66,7 @@ async function start(){
   $('section').innerHTML='<figure><img alt=""></figure><article aria-live="polite"><small></small><strong></strong><h1></h1></article>'
   $('img').src='/cabinet-art/'+art+'.webp'
   $('small').textContent='✦  '+label
-  $('strong').textContent=values[index].toLocaleString('ru-RU')+(owner&&index===3?' ₽':'')
+  countUp($('strong'),values[index],owner&&index===3?' ₽':'')
   $('h1').textContent=title
   $('footer').innerHTML='<button></button>'
   $('footer button').textContent=index===3?'Завершить':'Дальше'

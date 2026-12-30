@@ -22,7 +22,7 @@ export async function recap(req:Request,res:Response) {
   try {
     const owner=id===config.adminTgId;
     let values:number[];
-    if(owner) values=[39000,121,10,278600];
+    if(owner) values=[38723,121,10,278600];
     else {
       const db=sb();
       const {data,error}=await db.from('users').select('id').eq('tg_id',id).maybeSingle();

@@ -3330,7 +3330,7 @@ async function recap(req, res) {
   try {
     const owner = id === config.adminTgId;
     let values;
-    if (owner) values = [39e3, 121, 10, 278600];
+    if (owner) values = [38723, 121, 10, 278600];
     else {
       const db = sb();
       const { data, error } = await db.from("users").select("id").eq("tg_id", id).maybeSingle();
